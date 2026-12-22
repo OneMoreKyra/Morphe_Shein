@@ -1,3 +1,13 @@
+## [1.1.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.0.0...v1.1.0) (2026-12-22)
+
+### Features
+
+* automatic coupons, daily rewards, cleaner home and in-app settings ([e279632](https://github.com/OneMoreKyra/Morphe_Shein/commit/e279632c4d7ebaeaee64b1876b9c2d766b502844))
+
+### Bug Fixes
+
+* add extension AndroidManifest so CI can build the extension ([dca5a02](https://github.com/OneMoreKyra/Morphe_Shein/commit/dca5a020bb9d510d6241670bb87b77e9f6b10aad))
+
 ## 1.0.0 (2026-12-22)
 
 ### Features
