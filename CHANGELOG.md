@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.4.0...v1.5.0) (2026-12-22)
+
+### Features
+
+* gift box rewards are claimed quietly without showing the popup ([c4dd771](https://github.com/OneMoreKyra/Morphe_Shein/commit/c4dd771d8528cd2bca3c0136d1518018ef2d9015))
+
 ## [1.4.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.3.0...v1.4.0) (2026-12-22)
 
 ### Features
