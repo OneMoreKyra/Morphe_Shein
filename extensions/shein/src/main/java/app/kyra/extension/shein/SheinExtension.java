@@ -92,8 +92,8 @@ public final class SheinExtension {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Object> runningSheets =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final Set<Object> handledRewardPopups =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static volatile long lastGiftBoxClickAt;
+    private static volatile long lastRewardClaimToastAt;
 
     private SheinExtension() {
     }
@@ -476,20 +476,139 @@ public final class SheinExtension {
                 || t.contains("add the widget") || t.contains("widget to your home screen");
     }
 
-    static boolean isRewardPopup(String t) {
-        return t.contains("aqui esta tu recompensa") || t.contains("here is your reward")
-                || (t.contains("dias de racha") && t.contains("puntos"))
-                || (t.contains("entendido") && t.contains("puntos") && t.contains("recompensa"));
+    /**
+     * Streak gift box ("Registro para 2 día / Abre tu caja de regalo
+     * ahora" with an "Ábrelo" button). The gift wording must be in the
+     * same window as the button, so "Ábrelo"/"Open it" is never tapped
+     * on product pages or anywhere else.
+     */
+    static boolean isGiftBoxPopup(String t) {
+        return t.contains("abre tu caja de regalo") || t.contains("caja de regalo ahora")
+                || (t.contains("caja de regalo") && (t.contains("registro para")
+                        || t.contains("dias racha") || t.contains("dias de racha")))
+                || t.contains("open your gift box") || t.contains("gift box now")
+                || (t.contains("gift box") && (t.contains("check-in")
+                        || t.contains("check in") || t.contains("streak")
+                        || t.contains("reward")));
     }
 
-    /** Auto-tap "Entendido" so the streak reward popup never blocks. */
-    static boolean handleRewardPopup(View root, String text) {
-        if (!isRewardPopup(text)) return false;
-        boolean first = handledRewardPopups.add(root);
-        boolean clicked = clickExact(root, "entendido") || clickExact(root, "got it");
-        if (clicked && first) {
-            toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
+    static boolean isRewardPopup(String t) {
+        return t.contains("aqui esta tu recompensa") || t.contains("here is your reward")
+                || (t.contains("felicidades") && t.contains("puntos"))
+                || (t.contains("congratulations") && t.contains("points"))
+                || ((t.contains("dias de racha") || t.contains("dias racha"))
+                        && t.contains("puntos"))
+                || ((t.contains("day streak") || t.contains("days streak"))
+                        && t.contains("points"))
+                || (t.contains("entendido") && t.contains("puntos") && t.contains("recompensa"))
+                || (t.contains("got it") && t.contains("points") && t.contains("reward"));
+    }
+
+    private static void rewardClaimedToast() {
+        long now = System.currentTimeMillis();
+        if (now - lastRewardClaimToastAt < 10000) return;
+        lastRewardClaimToastAt = now;
+        toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
+    }
+
+    /** Re-scan soon after opening the gift box to catch "Entendido". */
+    private static void scheduleFastRewardRescan() {
+        for (long delay : new long[]{350, 750}) {
+            main.postDelayed(new Runnable() {
+                public void run() {
+                    Activity a = current.get();
+                    if (a == null || a.isFinishing()) return;
+                    try {
+                        scan(a);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "fast reward rescan fail", t);
+                    }
+                }
+            }, delay);
         }
+    }
+
+    /**
+     * Hide the reward overlay before tapping its button, when it can be
+     * told apart from the page underneath: a separate dialog window, or
+     * the highest container below the decor whose own text is just the
+     * popup's. Visibility is restored shortly after, so a reused window
+     * can never stay invisible; by then the claim has normally closed
+     * the popup, and if it has not, the next scan hides/taps it again.
+     */
+    private static void hideRewardOverlay(View root, View button) {
+        try {
+            Activity a = current.get();
+            View decor = a != null && a.getWindow() != null
+                    ? a.getWindow().getDecorView() : null;
+            View target = null;
+            if (root != decor) {
+                target = root;
+            } else {
+                View cur = button.getParent() instanceof View
+                        ? (View) button.getParent() : null;
+                while (cur != null && cur != decor) {
+                    String own = viewText(cur);
+                    if (own.length() > 500
+                            || !(isGiftBoxPopup(own) || isRewardPopup(own))) break;
+                    target = cur;
+                    cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+                }
+            }
+            if (target == null || target == decor
+                    || target.getVisibility() != View.VISIBLE) return;
+            final View hide = target;
+            hide.setVisibility(View.INVISIBLE);
+            main.postDelayed(new Runnable() {
+                public void run() {
+                    try {
+                        if (hide.getVisibility() == View.INVISIBLE) {
+                            hide.setVisibility(View.VISIBLE);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 1600);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Claim the streak reward quietly while SHEIN is in the foreground:
+     * tap "Ábrelo" on the gift box, then "Entendido" on the points
+     * popup, hiding the overlay first so it never interrupts. Only the
+     * completed claim shows a status toast.
+     */
+    static boolean handleRewardPopup(View root, String text) {
+        if (isGiftBoxPopup(text)) {
+            View open = findClickableExact(root, "abrelo");
+            if (open == null) open = findClickableExact(root, "open it");
+            if (open == null) return false;
+            long now = System.currentTimeMillis();
+            if (now - lastGiftBoxClickAt < 2000) return true;
+            lastGiftBoxClickAt = now;
+            hideRewardOverlay(root, open);
+            boolean clicked;
+            try {
+                clicked = open.performClick();
+            } catch (Throwable ignored) {
+                clicked = false;
+            }
+            if (clicked) scheduleFastRewardRescan();
+            return clicked;
+        }
+        if (!isRewardPopup(text)) return false;
+        View ok = findClickableExact(root, "entendido");
+        if (ok == null) ok = findClickableExact(root, "got it");
+        if (ok == null) return false;
+        hideRewardOverlay(root, ok);
+        boolean clicked;
+        try {
+            clicked = ok.performClick();
+        } catch (Throwable ignored) {
+            clicked = false;
+        }
+        if (clicked) rewardClaimedToast();
         return clicked;
     }
 
@@ -533,7 +652,12 @@ public final class SheinExtension {
         }
     }
 
-    /** H5/WebView versions of the reward/widget popups. Never taps "Agregar ahora". */
+    /**
+     * H5/WebView versions of the reward/widget popups, including the
+     * streak gift box: hide its overlay, tap "Ábrelo", then tap
+     * "Entendido" on the points popup. Never taps "Agregar ahora", and
+     * "Ábrelo"/"Open it" only with gift-box wording on the same page.
+     */
     static void scanWebPopups() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post(new Runnable() {
@@ -548,28 +672,26 @@ public final class SheinExtension {
                 if (!w.isShown()) continue;
                 String js = "(function(){try{"
                         + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();};"
+                        + "var txt=function(e){return norm(e.innerText||e.textContent).replace(/\\s+/g,' ').trim();};"
                         + "var body=norm(document.body?document.body.innerText:'');"
                         + "var els=document.querySelectorAll('button,a,[role=button],div,span');"
-                        + "if(body.indexOf('aqui esta tu recompensa')>=0||(body.indexOf('dias de racha')>=0&&body.indexOf('puntos')>=0)){"
-                        + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent).trim();"
-                        + "  if(t==='entendido'||t==='got it'){e.click();return 'reward';}}}"
-                        + "if(body.indexOf('agrega el widget')>=0||body.indexOf('widget a tu pantalla de inicio')>=0){"
-                        + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent).trim();"
-                        + "  if(t==='agregar ahora')continue;"
-                        + "  if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'){var r=e.getBoundingClientRect();"
-                        + "   if(r.width>=8&&r.height>=8){e.click();return 'widget';}}}"
-                        + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent);"
-                        + "  if(t.indexOf('agrega el widget')>=0&&t.length<220){var c=e;"
-                        + "   for(var k=0;k<6&&c.parentElement;k++){var pt=norm(c.parentElement.innerText||'');"
-                        + "    if(pt.length>=220)break;c=c.parentElement;}"
-                        + "   c.style.display='none';return 'widget';}}}"
+                        + "var findBtn=function(names){var best=null,bestArea=1e18,bestPref=false;for(var i=0;i<els.length;i++){var e=els[i];if(names.indexOf(txt(e))<0)continue;var r=e.getBoundingClientRect();if(r.width<8||r.height<8)continue;var pref=(e.tagName==='BUTTON'||e.tagName==='A'||e.getAttribute('role')==='button');var area=r.width*r.height;if((pref&&!bestPref)||(pref===bestPref&&area<bestArea)){best=e;bestArea=area;bestPref=pref;}}return best;};"
+                        + "var hideOverlay=function(btn){var best=null,c=btn.parentElement;while(c&&c!==document.body){var t=norm(c.innerText||'');if(t.length>500)break;var cs=window.getComputedStyle(c);var r=c.getBoundingClientRect();if((cs.position==='fixed'||cs.position==='absolute')&&r.height>=window.innerHeight*0.4)best=c;c=c.parentElement;}if(best){best.style.visibility='hidden';best.style.pointerEvents='none';setTimeout(function(){best.style.visibility='';best.style.pointerEvents='';},4000);}};"
+                        + "var gift=(body.indexOf('abre tu caja de regalo')>=0||body.indexOf('caja de regalo ahora')>=0||(body.indexOf('caja de regalo')>=0&&(body.indexOf('registro para')>=0||body.indexOf('dias racha')>=0||body.indexOf('dias de racha')>=0))||body.indexOf('open your gift box')>=0||body.indexOf('gift box now')>=0||(body.indexOf('gift box')>=0&&(body.indexOf('check-in')>=0||body.indexOf('check in')>=0||body.indexOf('streak')>=0||body.indexOf('reward')>=0)));"
+                        + "if(gift){var b=findBtn(['abrelo','open it']);if(b){var now=Date.now();if(window.__morpheGiftAt&&now-window.__morpheGiftAt<2000)return 'giftwait';window.__morpheGiftAt=now;hideOverlay(b);b.click();return 'gift';}}"
+                        + "var reward=(body.indexOf('aqui esta tu recompensa')>=0||body.indexOf('here is your reward')>=0||(body.indexOf('felicidades')>=0&&body.indexOf('puntos')>=0)||(body.indexOf('congratulations')>=0&&body.indexOf('points')>=0)||((body.indexOf('dias de racha')>=0||body.indexOf('dias racha')>=0)&&body.indexOf('puntos')>=0)||((body.indexOf('day streak')>=0||body.indexOf('days streak')>=0)&&body.indexOf('points')>=0)||(body.indexOf('entendido')>=0&&body.indexOf('puntos')>=0&&body.indexOf('recompensa')>=0)||(body.indexOf('got it')>=0&&body.indexOf('points')>=0&&body.indexOf('reward')>=0));"
+                        + "if(reward){var b2=findBtn(['entendido','got it']);if(b2){var now2=Date.now();if(window.__morpheRewardAt&&now2-window.__morpheRewardAt<2000)return 'rewardwait';window.__morpheRewardAt=now2;hideOverlay(b2);b2.click();return 'reward';}}"
+                        + "if(body.indexOf('agrega el widget')>=0||body.indexOf('widget a tu pantalla de inicio')>=0){ for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);  if(t==='agregar ahora')continue;  if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'){var r=e.getBoundingClientRect();   if(r.width>=8&&r.height>=8){e.click();return 'widget';}}}"
+                        + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent);  if(t.indexOf('agrega el widget')>=0&&t.length<220){var c=e;   for(var k=0;k<6&&c.parentElement;k++){var pt=norm(c.parentElement.innerText||'');    if(pt.length>=220)break;c=c.parentElement;}   c.style.display='none';return 'widget';}}}"
                         + "return '';}catch(err){return '';}})()";
                 w.evaluateJavascript(js, new android.webkit.ValueCallback<String>() {
                     public void onReceiveValue(String v) {
                         try {
                             String r = v == null ? "" : v.replaceAll("^\"|\"$", "").trim();
-                            if (r.equals("reward")) {
-                                toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
+                            if (r.equals("gift")) {
+                                scheduleFastRewardRescan();
+                            } else if (r.equals("reward")) {
+                                rewardClaimedToast();
                             } else if (r.equals("widget")) {
                                 toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
                             }
