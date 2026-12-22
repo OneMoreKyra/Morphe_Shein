@@ -302,6 +302,10 @@ public final class SheinExtension {
 
     static void collectViews(View v, List<View> out, int depth) {
         if (v == null || depth > 22 || out.size() > 3000) return;
+        // Never read our own coupon panel back as if it were SHEIN's text:
+        // its "ahorro $X" rows would fake the saving of every later code.
+        Object tag = v.getTag();
+        if (tag instanceof Integer && (Integer) tag == COUPON_PANEL_TAG) return;
         out.add(v);
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -800,6 +804,7 @@ public final class SheinExtension {
                     }
                 });
                 layout.addView(save);
+
             }
 
             TextView note = new TextView(a);
@@ -1252,7 +1257,16 @@ public final class SheinExtension {
         panelSetCodes(codes);
         panelTitle(t("Probando cupones (0/" + codes.size() + ")",
                 "Trying coupons (0/" + codes.size() + ")"));
+        // Saving already in place before trying anything (the recommended
+        // coupon). A code only counts as applied if it beats this; the
+        // recommended saving must never be credited to a tried code.
         double baseline = savingAmount(screenText());
+        for (int retry = 0; baseline <= 0 && retry < 3 && sheetAlive(root); retry++) {
+            Thread.sleep(700);
+            baseline = savingAmount(screenText());
+        }
+        boolean baselineKnown = baseline > 0;
+        double prevAmt = baseline;
         String best = null;
         double bestAmt = baseline;
         String lastApplied = null;
@@ -1266,6 +1280,12 @@ public final class SheinExtension {
             panelUpdate(i, t("Probando…", "Trying…"), 0xFFE91E63);
             toast(t("Probando cupón " + code + " (" + (i + 1) + "/" + codes.size() + ")",
                     "Trying coupon " + code + " (" + (i + 1) + "/" + codes.size() + ")"), false, TOAST_COUPON_TRYING);
+            // Saving in place right before this code: the code is only
+            // credited with what it improves over this, not with a saving
+            // that was already there from the recommended/previous coupon.
+            double beforeAmt = prevAmt;
+            double readBefore = savingAmount(screenText());
+            if (readBefore > 0) beforeAmt = readBefore;
             if (!applyCode(root, code)) {
                 panelUpdate(i, t("No se pudo aplicar", "Could not apply"), 0xFFD32F2F);
                 panelTitle(t("Cupones automáticos: detenido",
@@ -1280,7 +1300,7 @@ public final class SheinExtension {
                 p.edit().putLong("lastCouponRun", System.currentTimeMillis()).apply();
             }
             lastApplied = code;
-            double amt = baseline;
+            double amt = beforeAmt;
             long[] waits = {500, 1000, 1500};
             for (long w : waits) {
                 Thread.sleep(w);
@@ -1301,16 +1321,30 @@ public final class SheinExtension {
                 return;
             }
             if (!sheetAlive(root)) break;
-            if (amt > baseline + 0.01) {
-                panelUpdate(i, t("Aplicado · ahorro $"
+            if (!baselineKnown && amt > 0) {
+                // The recommended saving only became readable after the
+                // first try, so it cannot be credited to this code: it
+                // becomes the bar the rest have to beat.
+                baseline = amt;
+                bestAmt = amt;
+                baselineKnown = true;
+                panelUpdate(i, t("Sin mejora", "No improvement"), 0xFF999999);
+            } else if (amt > beforeAmt + 0.01 && amt > baseline + 0.01) {
+                // Real improvement over what was already applied: only
+                // then is it "applied", with its own extra saving.
+                panelUpdate(i, t("Aplicado · ahorro extra $"
                                 + String.format(Locale.US, "%.2f", amt - baseline),
-                        "Applied · saves $"
+                        "Applied · extra saving $"
                                 + String.format(Locale.US, "%.2f", amt - baseline)),
                         0xFF2E7D32);
-            } else {
+            } else if (amt < beforeAmt - 0.01) {
                 panelUpdate(i, t("Rechazado", "Rejected"), 0xFF999999);
+            } else {
+                // Same saving as before trying it: the code did not add
+                // anything, whatever saving was already on screen.
+                panelUpdate(i, t("Sin mejora", "No improvement"), 0xFF999999);
             }
-            if (amt > bestAmt + 0.01) {
+            if (amt > beforeAmt + 0.01 && amt > bestAmt + 0.01) {
                 bestAmt = amt;
                 best = code;
                 if (!succeeded.contains(code)) {
@@ -1320,15 +1354,18 @@ public final class SheinExtension {
                     p.edit().putString("successCodes", sb.toString()).apply();
                 }
             }
+            prevAmt = amt;
         }
 
         if (best != null) {
-            double saving = bestAmt > baseline ? bestAmt - baseline : bestAmt;
+            // best is only set on a real improvement over the recommended
+            // saving, so the star and the extra amount are truly its own.
+            double saving = bestAmt - baseline;
             panelUpdate(codes.indexOf(best),
-                    t("★ Mejor aplicado" + (saving > 0
-                                    ? " · ahorro $" + String.format(Locale.US, "%.2f", saving) : ""),
-                            "★ Best applied" + (saving > 0
-                                    ? " · saves $" + String.format(Locale.US, "%.2f", saving) : "")),
+                    t("★ Mejor aplicado · ahorro extra $"
+                                    + String.format(Locale.US, "%.2f", saving),
+                            "★ Best applied · extra saving $"
+                                    + String.format(Locale.US, "%.2f", saving)),
                     0xFF2E7D32);
             panelTitle(t("Mejor cupón aplicado: " + best,
                     "Best coupon applied: " + best));
@@ -1337,9 +1374,9 @@ public final class SheinExtension {
                 Thread.sleep(2500);
             }
             toast(t("Mejor cupón aplicado: " + best
-                            + (saving > 0 ? " (ahorro aprox. $" + String.format(Locale.US, "%.2f", saving) + ")" : ""),
+                            + " (ahorro extra $" + String.format(Locale.US, "%.2f", saving) + ")",
                     "Best coupon applied: " + best
-                            + (saving > 0 ? " (saves about $" + String.format(Locale.US, "%.2f", saving) + ")" : "")), false, TOAST_COUPON_BEST);
+                            + " (extra saving $" + String.format(Locale.US, "%.2f", saving) + ")"), false, TOAST_COUPON_BEST);
         } else if (started) {
             if (sheetAlive(root) && baseline > 0 && savingAmount(screenText()) < baseline - 0.01) {
                 final String amtStr = String.format(Locale.US, "%.2f", baseline);
@@ -1355,12 +1392,12 @@ public final class SheinExtension {
                 Thread.sleep(1500);
             }
             panelTitle(baseline > 0
-                    ? t("Ningún cupón superó el recomendado",
+                    ? t("Ningún cupón superó al recomendado",
                             "No coupon beat the recommended one")
                     : t("Ningún cupón funcionó esta vez",
                             "No coupon worked this time"));
             toast(baseline > 0
-                    ? t("Ningún cupón superó el recomendado ($"
+                    ? t("Ningún cupón superó al recomendado ($"
                             + String.format(Locale.US, "%.2f", baseline) + ")",
                             "No coupon beat the recommended one ($"
                                     + String.format(Locale.US, "%.2f", baseline) + ")")
