@@ -35,7 +35,7 @@ Promotional popups no longer interrupt your shopping.
 
 🎟️ **Automatic coupons**
 
-When you open the coupon sheet at checkout, available coupon codes from public pages are tried for you and the one that saves you the most is kept. You can also add your own codes.
+When you open the coupon sheet at checkout, available coupon codes from public pages are tried for you, each one shown live in the sheet with its result, and the one that saves you the most is kept. You can also add your own codes.
 
 </td>
 </tr>
@@ -67,7 +67,7 @@ Hide promotional banners and floating offers so you see products first.
 
 ⚙️ **In-app settings**
 
-A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where you can turn each feature on or off and choose whether status messages are shown, right inside the app without re-patching.
+A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where you can turn each feature on or off and choose exactly which status messages you want to see, right inside the app without re-patching.
 
 </td>
 </tr>
@@ -124,7 +124,7 @@ Las promociones ya no interrumpen tus compras.
 
 🎟️ **Automatic coupons** (cupones automáticos)
 
-Al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas y se queda el que más te ahorre. También puedes añadir tus propios códigos.
+Al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas, cada uno visible en la hoja con su resultado en vivo, y se queda el que más te ahorre. También puedes añadir tus propios códigos.
 
 </td>
 </tr>
@@ -156,7 +156,7 @@ Oculta los banners promocionales y las ofertas flotantes para ver primero los pr
 
 ⚙️ **In-app settings** (ajustes dentro de la app)
 
-Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función y elegir si se muestran los mensajes de estado, desde la misma app sin reparchear.
+Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función y elegir exactamente qué mensajes de estado quieres ver, desde la misma app sin reparchear.
 
 </td>
 </tr>
