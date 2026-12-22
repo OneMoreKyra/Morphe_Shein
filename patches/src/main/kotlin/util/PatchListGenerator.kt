@@ -10,8 +10,9 @@ import java.util.jar.JarFile
 fun main(args: Array<String>) {
     require(args.size == 1) { "Expected a patch bundle path." }
     val bundle = File(args[0])
-    val version = JarFile(bundle).use { it.manifest?.mainAttributes?.getValue("Version") }
-        ?: error("Patch bundle has no Version in its manifest: $bundle")
+    val version =
+        JarFile(bundle).use { it.manifest?.mainAttributes?.getValue("Version") }
+            ?: error("Patch bundle has no Version in its manifest: $bundle")
     val patches = loadPatchesFromJar(setOf(bundle)).sortedBy { it.name }
     val arr = JsonArray()
     for (patch in patches) {
@@ -28,14 +29,16 @@ fun main(args: Array<String>) {
             c.addProperty("description", compat.description)
             c.addProperty("apkFileType", compat.apkFileType?.name)
             c.addProperty("appIconColor", compat.appIconColor?.let { "#%06X".format(it) })
-            val sigs = JsonArray(); compat.signatures?.forEach { sigs.add(it) }
+            val sigs = JsonArray()
+            compat.signatures?.forEach { sigs.add(it) }
             c.add("signatures", sigs)
             c.addProperty("formFactor", compat.formFactor?.name)
             val targets = JsonArray()
             compat.targets.forEach { t ->
                 val to = JsonObject()
                 to.addProperty("version", t.version)
-                val vc = JsonObject(); t.versionCodes?.forEach { (k, v) -> vc.addProperty(k.name, v) }
+                val vc = JsonObject()
+                t.versionCodes?.forEach { (k, v) -> vc.addProperty(k.name, v) }
                 to.add("versionCodes", if (t.versionCodes == null) null else vc)
                 to.addProperty("isExperimental", t.isExperimental)
                 to.addProperty("minSdk", t.minSdk)
@@ -66,6 +69,11 @@ fun main(args: Array<String>) {
     root.addProperty("version", version)
     root.add("patches", arr)
     File("../patches-list.json").writeText(
-        GsonBuilder().serializeNulls().disableHtmlEscaping().setPrettyPrinting().create().toJson(root) + "\n"
+        GsonBuilder()
+            .serializeNulls()
+            .disableHtmlEscaping()
+            .setPrettyPrinting()
+            .create()
+            .toJson(root) + "\n",
     )
 }

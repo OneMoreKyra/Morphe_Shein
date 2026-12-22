@@ -11,12 +11,13 @@ object ShowPopFingerprint : Fingerprint(
     name = "showPop",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
-    parameters = listOf(
-        "Landroid/app/Activity;",
-        "[Lcom/shein/pop/model/PopTriggerType;",
-        "Landroidx/fragment/app/Fragment;",
-        "Lcom/shein/pop/core/PopProcessController;"
-    )
+    parameters =
+        listOf(
+            "Landroid/app/Activity;",
+            "[Lcom/shein/pop/model/PopTriggerType;",
+            "Landroidx/fragment/app/Fragment;",
+            "Lcom/shein/pop/core/PopProcessController;",
+        ),
 )
 
 object InternalShowPopFingerprint : Fingerprint(
@@ -24,12 +25,13 @@ object InternalShowPopFingerprint : Fingerprint(
     name = "internalShowPop",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
-    parameters = listOf(
-        "Landroid/app/Activity;",
-        "Lcom/shein/pop/model/PopContentData;",
-        "Landroidx/fragment/app/Fragment;",
-        "Lcom/shein/pop/core/PopProcessController;"
-    )
+    parameters =
+        listOf(
+            "Landroid/app/Activity;",
+            "Lcom/shein/pop/model/PopContentData;",
+            "Landroidx/fragment/app/Fragment;",
+            "Lcom/shein/pop/core/PopProcessController;",
+        ),
 )
 
 object ShowPopByManualFingerprint : Fingerprint(
@@ -37,11 +39,12 @@ object ShowPopByManualFingerprint : Fingerprint(
     name = "showPopByManual",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
-    parameters = listOf(
-        "Landroid/app/Activity;",
-        "Landroidx/fragment/app/Fragment;",
-        "Lcom/shein/pop/core/PopProcessController;"
-    )
+    parameters =
+        listOf(
+            "Landroid/app/Activity;",
+            "Landroidx/fragment/app/Fragment;",
+            "Lcom/shein/pop/core/PopProcessController;",
+        ),
 )
 
 // Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
@@ -52,5 +55,5 @@ object ApplicationOnCreateFingerprint : Fingerprint(
     name = "onCreate",
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
     returnType = "V",
-    parameters = emptyList()
+    parameters = emptyList(),
 )
