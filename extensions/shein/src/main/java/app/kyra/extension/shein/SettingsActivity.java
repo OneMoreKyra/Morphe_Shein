@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -24,7 +25,10 @@ import android.widget.TextView;
  * SHEIN pink accent on the switches and the save button. Organized in
  * sections (Features / Toasts / Coupons) with a tab bar instead of one
  * long scroll; the Toasts section has a switch per kind of status
- * message, under the master "show toast as status" switch.
+ * message, under the master "show toast as status" switch (toasts are
+ * off by default). Each feature row carries a small sub-line with a
+ * real image from SHEIN itself and a short note on which part of the
+ * app that feature affects.
  *
  * Declared in the patched app's manifest by the In-app settings patch and
  * opened from the "Morphe SHEIN" entry on SHEIN's settings screen.
@@ -92,31 +96,55 @@ public final class SettingsActivity extends Activity {
                 SheinExtension.t("Funciones", "Features"));
         boolean first = true;
         if ((features & SheinExtension.FEATURE_PROMO_POPUPS) != 0) {
-            first = toggleRow(featuresCard, first,
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Sin popups promocionales", "Disable promo popups"),
-                    "promoPopups");
+                    "promoPopups",
+                    SheinExtension.t(
+                            "Afecta a los anuncios y ofertas que saltan en pantalla al abrir la app o al comprar.",
+                            "Affects the ads and offers that pop up when you open the app or while shopping."),
+                    "sui_icon_activity", "sui_icon_flashsale",
+                    "sui_img_exclusiveoffer_16px");
         }
         if (hasCoupons) {
-            first = toggleRow(featuresCard, first,
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Cupones automáticos", "Automatic coupons"),
-                    "coupons");
+                    "coupons",
+                    SheinExtension.t(
+                            "Afecta a la hoja «Mis cupones» al pagar: prueba códigos y deja aplicado el mejor.",
+                            "Affects the \u201cMy coupons\u201d sheet at checkout: it tries codes and keeps the best one applied."),
+                    "sui_icon_coupon_discount", "sui_icon_coupon_orange",
+                    "sui_icon_me_coupon");
         }
         if ((features & SheinExtension.FEATURE_DAILY_REWARDS) != 0) {
-            first = toggleRow(featuresCard, first,
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Recompensas diarias y juegos",
                             "Daily rewards and games"),
-                    "dailyRewards");
+                    "dailyRewards",
+                    SheinExtension.t(
+                            "Afecta a la pantalla de puntos: la racha diaria, el registro diario y los juegos.",
+                            "Affects the points screen: the daily streak, the daily check-in and the games."),
+                    "sui_icon_home_check_in_gold", "ic_two_gold_coin",
+                    "sui_icon_points_orange");
         }
         if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
-            first = toggleRow(featuresCard, first,
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Sin popups de recompensas ni widget",
                             "No reward or widget popups"),
-                    "rewardWidgetPopups");
+                    "rewardWidgetPopups",
+                    SheinExtension.t(
+                            "La caja de regalo de la racha se reclama sola y el aviso para agregar el widget se cierra sin interrumpirte.",
+                            "The streak gift box is claimed for you and the add-the-widget prompt is dismissed without interrupting you."),
+                    "ic_gift_box", "sui_icon_me_free_gift",
+                    "checkout_img_club_gift");
         }
         if ((features & SheinExtension.FEATURE_CLEANER_HOME) != 0) {
-            toggleRow(featuresCard, first,
+            featureToggleRow(featuresCard, first,
                     SheinExtension.t("Inicio más limpio", "Cleaner home screen"),
-                    "cleanerHome");
+                    "cleanerHome",
+                    SheinExtension.t(
+                            "Afecta a la pantalla de inicio: oculta los banners promocionales y las ofertas flotantes.",
+                            "Affects the home screen: hides promotional banners and floating offers."),
+                    "sui_icon_home_s", "ic_widget_flash_super_deal");
         }
 
         // --- Section: Toasts ---
@@ -125,10 +153,10 @@ public final class SettingsActivity extends Activity {
                 SheinExtension.t("Estado", "Status"));
         toggleRow(masterCard, true,
                 SheinExtension.t("Mostrar toast como status", "Show toast as status"),
-                "showToastStatus");
+                "showToastStatus", false);
         masterCard.addView(note(SheinExtension.t(
-                "Interruptor general: desactivado, el mod trabaja en silencio y no se muestra ningún aviso.",
-                "Master switch: off, the mod works silently and no message is shown.")));
+                "Interruptor general: desactivado, el mod trabaja en silencio y no se muestra ningún aviso. Viene desactivado por defecto.",
+                "Master switch: off, the mod works silently and no message is shown. It is off by default.")));
 
         LinearLayout toastCard = card(toastsSection,
                 SheinExtension.t("Avisos individuales", "Individual messages"));
@@ -136,38 +164,38 @@ public final class SettingsActivity extends Activity {
         if ((features & SheinExtension.FEATURE_PROMO_POPUPS) != 0) {
             toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Popup promocional omitido", "Promo popup skipped"),
-                    SheinExtension.TOAST_PROMO_POPUP);
+                    SheinExtension.TOAST_PROMO_POPUP, false);
         }
         if (hasCoupons) {
             toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Cupón probado", "Coupon being tried"),
-                    SheinExtension.TOAST_COUPON_TRYING);
+                    SheinExtension.TOAST_COUPON_TRYING, false);
             toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Mejor cupón aplicado", "Best coupon applied"),
-                    SheinExtension.TOAST_COUPON_BEST);
+                    SheinExtension.TOAST_COUPON_BEST, false);
         }
         if ((features & (SheinExtension.FEATURE_DAILY_REWARDS
                 | SheinExtension.FEATURE_REWARD_WIDGET_POPUPS)) != 0) {
             toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Recompensa o juego reclamado",
                             "Reward or game claimed"),
-                    SheinExtension.TOAST_REWARD_CLAIMED);
+                    SheinExtension.TOAST_REWARD_CLAIMED, false);
         }
         if ((features & SheinExtension.FEATURE_DAILY_REWARDS) != 0) {
             toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Buscando recompensas al abrir",
                             "Looking for rewards on open"),
-                    SheinExtension.TOAST_GAMES_SEARCHING);
+                    SheinExtension.TOAST_GAMES_SEARCHING, false);
         }
         if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
             toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Popup de recompensa o widget oculto",
                             "Reward or widget popup hidden"),
-                    SheinExtension.TOAST_REWARD_WIDGET_POPUP);
+                    SheinExtension.TOAST_REWARD_WIDGET_POPUP, false);
         }
         toastCard.addView(note(SheinExtension.t(
-                "Cada aviso se puede activar o desactivar por separado.",
-                "Each message can be turned on or off on its own.")));
+                "Cada aviso se puede activar o desactivar por separado. Vienen desactivados por defecto.",
+                "Each message can be turned on or off on its own. They are off by default.")));
 
         // --- Section: Coupons ---
         if (hasCoupons) {
@@ -441,9 +469,19 @@ public final class SettingsActivity extends Activity {
         return card;
     }
 
-    /** Label on the left, pink switch on the right; returns false for chaining. */
+    /** Label on the left, pink switch on the right; on by default. */
     private boolean toggleRow(LinearLayout card, boolean first,
                               String label, final String key) {
+        return toggleRow(card, first, label, key, true);
+    }
+
+    /**
+     * Label on the left, pink switch on the right; returns false for
+     * chaining. The default only applies until the user touches the
+     * switch: a saved choice always wins.
+     */
+    private boolean toggleRow(LinearLayout card, boolean first,
+                              String label, final String key, boolean def) {
         if (!first) {
             View divider = new View(this);
             divider.setBackgroundColor(DIVIDER);
@@ -467,7 +505,7 @@ public final class SettingsActivity extends Activity {
 
         final Switch sw = new Switch(this);
         sw.setShowText(false);
-        sw.setChecked(SheinExtension.pref(key, true));
+        sw.setChecked(SheinExtension.pref(key, def));
         int[][] states = new int[][]{
                 new int[]{android.R.attr.state_checked},
                 new int[]{-android.R.attr.state_checked}};
@@ -488,6 +526,77 @@ public final class SettingsActivity extends Activity {
             }
         });
         card.addView(row);
+        return false;
+    }
+
+    /**
+     * A feature switch plus a small sub-line under it: a real image from
+     * SHEIN itself and a short note on which part of the app the feature
+     * affects, so it is clear what turning it off changes.
+     */
+    private boolean featureToggleRow(LinearLayout card, boolean first,
+                                     String label, String key,
+                                     String description,
+                                     String... imageNames) {
+        toggleRow(card, first, label, key, true);
+
+        LinearLayout sub = new LinearLayout(this);
+        sub.setOrientation(LinearLayout.HORIZONTAL);
+        sub.setGravity(Gravity.CENTER_VERTICAL);
+        sub.setPadding(dp(16), 0, dp(16), dp(12));
+
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setContentDescription(label);
+        image.setPadding(dp(6), dp(6), dp(6), dp(6));
+        GradientDrawable imageBg = new GradientDrawable();
+        imageBg.setColor(BACKGROUND);
+        imageBg.setCornerRadius(dp(12));
+        image.setBackground(imageBg);
+        if (!loadSheinImage(image, imageNames)) {
+            // Another SHEIN version without that image: text only,
+            // never break the settings screen over a thumbnail.
+            image.setVisibility(View.GONE);
+        }
+        sub.addView(image, new LinearLayout.LayoutParams(dp(56), dp(56)));
+
+        TextView text = new TextView(this);
+        text.setText(description);
+        text.setTextSize(13);
+        text.setTextColor(TEXT_MUTED);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        textLp.setMargins(dp(12), 0, 0, 0);
+        sub.addView(text, textLp);
+
+        card.addView(sub);
+        return false;
+    }
+
+    /**
+     * Loads one of SHEIN's own drawables by name from the patched app's
+     * resources, trying each candidate in order. Returns false when none
+     * of them exists in this SHEIN version.
+     */
+    private boolean loadSheinImage(ImageView image, String... names) {
+        for (String name : names) {
+            try {
+                int id = getResources().getIdentifier(
+                        name, "drawable", getPackageName());
+                if (id == 0) {
+                    id = getResources().getIdentifier(
+                            name, "drawable", "com.zzkko");
+                }
+                if (id == 0) continue;
+                android.graphics.drawable.Drawable drawable =
+                        getResources().getDrawable(id, getTheme());
+                if (drawable == null) continue;
+                image.setImageDrawable(drawable);
+                return true;
+            } catch (Throwable ignored) {
+                // Try the next candidate name.
+            }
+        }
         return false;
     }
 

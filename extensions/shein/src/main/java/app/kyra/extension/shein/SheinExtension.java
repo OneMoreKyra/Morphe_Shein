@@ -218,15 +218,19 @@ public final class SheinExtension {
         return spanish() ? es : en;
     }
 
-    /** Status toast; silent when "show toast as status" is off. */
+    /**
+     * Status toast; silent when "show toast as status" is off. Toasts are
+     * OFF by default: they only show if the user turned them on in
+     * Settings > Toasts (a saved choice always wins over the default).
+     */
     static void toast(final String msg, boolean throttle) {
         toast(msg, throttle, null);
     }
 
     /** Status toast of one kind; also silent when that kind is switched off. */
     static void toast(final String msg, boolean throttle, String type) {
-        if (!pref("showToastStatus", true)) return;
-        if (type != null && !pref(type, true)) return;
+        if (!pref("showToastStatus", false)) return;
+        if (type != null && !pref(type, false)) return;
         long now = System.currentTimeMillis();
         if (throttle && now - lastToastAt < 3000) return;
         lastToastAt = now;
@@ -904,29 +908,29 @@ public final class SheinExtension {
                         "cleanerHome", true);
             }
             addToggle(a, layout, t("Mostrar toast como status", "Show toast as status"),
-                    "showToastStatus", true);
+                    "showToastStatus", false);
             if ((features & FEATURE_PROMO_POPUPS) != 0) {
                 addToggle(a, layout, t("Toast: popup promocional omitido",
-                        "Toast: promo popup skipped"), TOAST_PROMO_POPUP, true);
+                        "Toast: promo popup skipped"), TOAST_PROMO_POPUP, false);
             }
             if ((features & FEATURE_COUPONS) != 0) {
                 addToggle(a, layout, t("Toast: cupón probado",
-                        "Toast: coupon being tried"), TOAST_COUPON_TRYING, true);
+                        "Toast: coupon being tried"), TOAST_COUPON_TRYING, false);
                 addToggle(a, layout, t("Toast: mejor cupón aplicado",
-                        "Toast: best coupon applied"), TOAST_COUPON_BEST, true);
+                        "Toast: best coupon applied"), TOAST_COUPON_BEST, false);
             }
             if ((features & (FEATURE_DAILY_REWARDS | FEATURE_REWARD_WIDGET_POPUPS)) != 0) {
                 addToggle(a, layout, t("Toast: recompensa o juego reclamado",
-                        "Toast: reward or game claimed"), TOAST_REWARD_CLAIMED, true);
+                        "Toast: reward or game claimed"), TOAST_REWARD_CLAIMED, false);
             }
             if ((features & FEATURE_DAILY_REWARDS) != 0) {
                 addToggle(a, layout, t("Toast: buscando recompensas al abrir",
-                        "Toast: looking for rewards on open"), TOAST_GAMES_SEARCHING, true);
+                        "Toast: looking for rewards on open"), TOAST_GAMES_SEARCHING, false);
             }
             if ((features & FEATURE_REWARD_WIDGET_POPUPS) != 0) {
                 addToggle(a, layout, t("Toast: popup de recompensa o widget oculto",
                         "Toast: reward or widget popup hidden"),
-                        TOAST_REWARD_WIDGET_POPUP, true);
+                        TOAST_REWARD_WIDGET_POPUP, false);
             }
 
             if ((features & FEATURE_COUPONS) != 0) {
