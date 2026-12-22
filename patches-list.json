@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.3",
+  "version": "1.7.0-dev.4",
   "patches": [
     {
       "name": "Automatic coupons",
@@ -62,7 +62,7 @@
     },
     {
       "name": "Customize home and profile",
-      "description": "Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app.",
+      "description": "Hide and reorder the sections of your home and profile screens, or single buttons inside them, editing on a real capture of your own app.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -121,6 +121,64 @@
     {
       "name": "Disable promo popups",
       "description": "Blocks promotional popups so they do not interrupt shopping.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide link-your-email banner",
+      "description": "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide promoted products",
+      "description": "Hides the promoted products under your profile shortcuts and sponsored rows on the home screen. Your searches are not touched.",
       "default": true,
       "category": null,
       "compatiblePackages": [

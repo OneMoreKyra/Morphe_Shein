@@ -1,3 +1,9 @@
+## [1.7.0-dev.4](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2026-12-22)
+
+### Features
+
+* customize single buttons and hide the email banner and promoted products ([5e53ed4](https://github.com/OneMoreKyra/Morphe_Shein/commit/5e53ed4fcac59c4bce213e829c5f649111d9411b))
+
 ## [1.7.0-dev.3](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2026-12-22)
 
 ### Features
