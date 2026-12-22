@@ -20,7 +20,6 @@ import android.view.ViewParent;
 import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -669,11 +668,12 @@ public final class SettingsActivity extends Activity {
 
     /**
      * Editor over a real capture of the user's own home/profile
-     * screen, cut into section slices stacked in the chosen order.
-     * Each slice has a "−" badge to hide it ("+" to bring it back,
-     * shown dimmed) and a drag handle to reorder, like One UI's
-     * quick panel editor. No preset picture: without a capture yet,
-     * it asks the user to open that tab once first.
+     * screen, cut into section cards stacked in the chosen order.
+     * Each card has its own title bar with a small drag handle and
+     * an eye to hide it; a hidden section collapses to a thin grey
+     * row that brings it back when tapped, like One UI's quick
+     * panel editor. No preset picture: without a capture yet, it
+     * asks the user to open that tab once first.
      */
     private void buildEditor(final String screen) {
         editorScreen = screen;
@@ -717,8 +717,8 @@ public final class SettingsActivity extends Activity {
         editorHidden.addAll(LayoutCustomizer.savedHidden(screen));
 
         TextView hint = note(SheinExtension.t(
-                "Toca − para ocultar una sección y arrastra ≡ para cambiar el orden. Es tu captura real: así se ve tu cuenta.",
-                "Tap − to hide a section and drag ≡ to change the order. This is your real capture: this is how your account looks."));
+                "Toca el ojo para ocultar una sección y arrastra ≡ para reordenar.",
+                "Tap the eye to hide a section and drag ≡ to reorder."));
         hint.setPadding(dp(16), dp(12), dp(16), dp(8));
         root.addView(hint);
 
@@ -988,19 +988,90 @@ public final class SettingsActivity extends Activity {
     private View sliceView(final int index, int width) {
         final LayoutCustomizer.Section section = editorSections.get(index);
         final boolean hidden = editorHidden.contains(section.key);
+        String name = section.label != null && !section.label.isEmpty()
+                ? section.label
+                : SheinExtension.t("Sección", "Section");
 
-        FrameLayout frame = new FrameLayout(this);
-        GradientDrawable frameBg = new GradientDrawable();
-        frameBg.setColor(Color.WHITE);
-        frameBg.setCornerRadius(dp(12));
-        frameBg.setStroke(dp(1), index == dragIndex ? PINK : DIVIDER);
-        frame.setBackground(frameBg);
-        frame.setElevation(dp(1));
-        LinearLayout.LayoutParams frameLp = new LinearLayout.LayoutParams(
+        if (hidden) {
+            // Collapsed thin grey row: tap to show the section again.
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            GradientDrawable rowBg = new GradientDrawable();
+            rowBg.setColor(0xFFEEEEEE);
+            rowBg.setCornerRadius(dp(12));
+            rowBg.setStroke(dp(1), index == dragIndex ? PINK : DIVIDER);
+            row.setBackground(rowBg);
+            row.setPadding(dp(6), dp(10), dp(14), dp(10));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.setMargins(0, 0, 0, dp(10));
+            row.setLayoutParams(rowLp);
+            row.addView(dragHandle(index, row));
+            TextView text = new TextView(this);
+            text.setText(name + SheinExtension.t(
+                    " · Oculta · toca para mostrar",
+                    " · Hidden · tap to show"));
+            text.setTextSize(13);
+            text.setTextColor(TEXT_MUTED);
+            text.setSingleLine(true);
+            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(text, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(eyeView(true, new View.OnClickListener() {
+                public void onClick(View v) {
+                    editorHidden.remove(section.key);
+                    rebuildSlices();
+                }
+            }));
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    editorHidden.remove(section.key);
+                    rebuildSlices();
+                }
+            });
+            return row;
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.WHITE);
+        cardBg.setCornerRadius(dp(12));
+        cardBg.setStroke(dp(1), index == dragIndex ? PINK : DIVIDER);
+        card.setBackground(cardBg);
+        card.setClipToOutline(true);
+        card.setElevation(dp(1));
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        frameLp.setMargins(0, 0, 0, dp(10));
-        frame.setLayoutParams(frameLp);
+        cardLp.setMargins(0, 0, 0, dp(10));
+        card.setLayoutParams(cardLp);
+
+        // Title bar: drag handle, section name and eye, nothing
+        // floating over the capture itself.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(6), dp(4), dp(8), dp(4));
+        bar.addView(dragHandle(index, card));
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(14);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(TEXT);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bar.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(eyeView(false, new View.OnClickListener() {
+            public void onClick(View v) {
+                editorHidden.add(section.key);
+                rebuildSlices();
+            }
+        }));
+        card.addView(bar);
 
         int left = Math.max(0, Math.min(section.left,
                 editorBitmap.getWidth() - 1));
@@ -1010,93 +1081,77 @@ public final class SettingsActivity extends Activity {
                 editorBitmap.getWidth() - left));
         int cropHeight = Math.max(1, Math.min(section.bottom - top,
                 editorBitmap.getHeight() - top));
+        // Fixed-height thumbnail: tall sections show their top part
+        // instead of dominating the editor.
+        int thumbHeight = dp(108);
+        int shownHeight = Math.min(cropHeight, Math.max(1,
+                Math.round(cropWidth * (thumbHeight / (float) width))));
         Bitmap crop = Bitmap.createBitmap(
-                editorBitmap, left, top, cropWidth, cropHeight);
+                editorBitmap, left, top, cropWidth, shownHeight);
         ImageView image = new ImageView(this);
         image.setImageBitmap(crop);
-        image.setScaleType(ImageView.ScaleType.FIT_XY);
-        image.setAlpha(hidden ? 0.3f : 1f);
-        int imageHeight = Math.max(dp(40),
-                Math.round(cropHeight * (width / (float) cropWidth)));
-        frame.addView(image, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, imageHeight));
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        card.addView(image, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, thumbHeight));
+        return card;
+    }
 
-        // Hide/show badge, top left, like One UI's "−".
-        TextView badge = new TextView(this);
-        badge.setText(hidden ? "+" : "−");
-        badge.setTextSize(18);
-        badge.setTypeface(Typeface.DEFAULT_BOLD);
-        badge.setTextColor(Color.WHITE);
-        badge.setGravity(Gravity.CENTER);
-        GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setShape(GradientDrawable.OVAL);
-        badgeBg.setColor(hidden ? 0xFF4CAF50 : 0xFFE53935);
-        badgeBg.setStroke(dp(2), Color.WHITE);
-        badge.setBackground(badgeBg);
-        badge.setElevation(dp(3));
-        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
-                dp(32), dp(32));
-        badgeLp.gravity = Gravity.TOP | Gravity.START;
-        badgeLp.setMargins(dp(8), dp(8), 0, 0);
-        badge.setLayoutParams(badgeLp);
-        badge.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (editorHidden.contains(section.key)) {
-                    editorHidden.remove(section.key);
-                } else {
-                    editorHidden.add(section.key);
-                }
-                rebuildSlices();
-            }
-        });
-        frame.addView(badge);
-
-        // Section label chip, bottom left.
-        if (section.label != null && !section.label.isEmpty()) {
-            TextView label = new TextView(this);
-            label.setText(section.label);
-            label.setTextSize(12);
-            label.setTextColor(Color.WHITE);
-            label.setPadding(dp(10), dp(4), dp(10), dp(4));
-            GradientDrawable labelBg = new GradientDrawable();
-            labelBg.setColor(0xAA000000);
-            labelBg.setCornerRadius(dp(12));
-            label.setBackground(labelBg);
-            FrameLayout.LayoutParams labelLp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            labelLp.gravity = Gravity.BOTTOM | Gravity.START;
-            labelLp.setMargins(dp(8), 0, dp(56), dp(8));
-            label.setLayoutParams(labelLp);
-            frame.addView(label);
-        }
-
-        // Drag handle, right center.
+    /** Small drag handle that lives inside the card's title bar. */
+    private TextView dragHandle(final int index, final View slice) {
         TextView handle = new TextView(this);
         handle.setText("≡");
-        handle.setTextSize(22);
-        handle.setTypeface(Typeface.DEFAULT_BOLD);
-        handle.setTextColor(TEXT);
+        handle.setTextSize(18);
+        handle.setTextColor(TEXT_MUTED);
         handle.setGravity(Gravity.CENTER);
-        GradientDrawable handleBg = new GradientDrawable();
-        handleBg.setColor(0xEEFFFFFF);
-        handleBg.setCornerRadius(dp(12));
-        handleBg.setStroke(dp(1), DIVIDER);
-        handle.setBackground(handleBg);
-        handle.setElevation(dp(3));
-        FrameLayout.LayoutParams handleLp = new FrameLayout.LayoutParams(
-                dp(44), dp(56));
-        handleLp.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
-        handleLp.setMargins(0, 0, dp(8), 0);
-        handle.setLayoutParams(handleLp);
-        final FrameLayout sliceFrame = frame;
+        handle.setContentDescription(SheinExtension.t(
+                "Arrastrar para reordenar", "Drag to reorder"));
+        handle.setLayoutParams(new LinearLayout.LayoutParams(
+                dp(36), dp(40)));
         handle.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View v, MotionEvent event) {
-                return onDragHandleTouch(index, sliceFrame, event);
+                return onDragHandleTouch(index, slice, event);
             }
         });
-        frame.addView(handle);
-        return frame;
+        return handle;
+    }
+
+    /** Eye (visible) / crossed eye (hidden), drawn in SHEIN pink/grey. */
+    private View eyeView(final boolean hidden,
+                         View.OnClickListener listener) {
+        View eye = new View(this) {
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                float w = getWidth();
+                float h = getHeight();
+                float cx = w / 2f;
+                float cy = h / 2f;
+                android.graphics.Paint paint = new android.graphics.Paint(
+                        android.graphics.Paint.ANTI_ALIAS_FLAG);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(2));
+                paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                paint.setColor(hidden ? TEXT_MUTED : PINK);
+                android.graphics.Path almond = new android.graphics.Path();
+                almond.moveTo(cx - dp(11), cy);
+                almond.quadTo(cx, cy - dp(10), cx + dp(11), cy);
+                almond.quadTo(cx, cy + dp(10), cx - dp(11), cy);
+                canvas.drawPath(almond, paint);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawCircle(cx, cy, dp(3.5f), paint);
+                if (hidden) {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    canvas.drawLine(cx - dp(10), cy + dp(9),
+                            cx + dp(10), cy - dp(9), paint);
+                }
+            }
+        };
+        eye.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        eye.setContentDescription(hidden
+                ? SheinExtension.t("Mostrar sección", "Show section")
+                : SheinExtension.t("Ocultar sección", "Hide section"));
+        eye.setOnClickListener(listener);
+        return eye;
     }
 
     /**
