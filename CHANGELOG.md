@@ -1,1 +1,15 @@
+## 1.0.0 (2026-12-22)
+
+### Features
+
+* Add SHEIN 15.0.1 patches ([fae57ad](https://github.com/OneMoreKyra/Morphe_Shein/commit/fae57ad2fb3bcb0550ecc9a5574e994f56dc58e6))
+
+### Bug Fixes
+
+* Add gradlew delegating to CI Gradle ([7aae351](https://github.com/OneMoreKyra/Morphe_Shein/commit/7aae351c57165d0f0ccf16c39ff030b8b47bc0eb))
+* Add package-lock.json for CI cache ([88d83ef](https://github.com/OneMoreKyra/Morphe_Shein/commit/88d83ef28ee6992b326c57f460c48d6dc014f116))
+* Add smali version catalog entry ([0e4245b](https://github.com/OneMoreKyra/Morphe_Shein/commit/0e4245b30cb7e8d595ffe7681218f473752d9cb9))
+* Build patches without Gradle wrapper in CI ([781723f](https://github.com/OneMoreKyra/Morphe_Shein/commit/781723f4cfabd1bd1f41660e4cf5e6d315f58b20))
+* Retry release build ([7b6d497](https://github.com/OneMoreKyra/Morphe_Shein/commit/7b6d497f85cf01df45aeb99691cdb74a97b7b566))
+
 # Changelog

@@ -17,7 +17,7 @@
           "signatures": [
             "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
           ],
-          "formFactor": null,
+          "formFactor": "MOBILE",
           "targets": [
             {
               "version": "15.0.1",
