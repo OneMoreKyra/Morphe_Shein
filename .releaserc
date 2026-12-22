@@ -16,7 +16,7 @@
       "publicKeyPath": "morphe-signing.pub"
     }}],
     "gradle-semantic-release-plugin",
-    ["@semantic-release/exec", {"prepareCmd": "./gradlew generatePatchesList && jq '.version=\"${nextRelease.version}\"' patches-list.json > patches-list.json.tmp && mv patches-list.json.tmp patches-list.json"}],
+    ["@semantic-release/exec", {"prepareCmd": "gradle generatePatchesList && jq '.version=\"${nextRelease.version}\"' patches-list.json > patches-list.json.tmp && mv patches-list.json.tmp patches-list.json"}],
     ["@semantic-release/git", {"assets": ["CHANGELOG.md", "gradle.properties", "patches-list.json"], "message": "chore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"}],
     ["@semantic-release/github", {"assets": [{"path": "patches/build/libs/patches-!(*sources*|*javadoc*).mpp?(.asc)"}], "successComment": false}],
     ["@semantic-release/exec", {"successCmd": "git add patches-bundle.json && git commit -m \"chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]\" && git pull --rebase --autostash origin ${branch.name} && git push origin HEAD:${branch.name}"}]
