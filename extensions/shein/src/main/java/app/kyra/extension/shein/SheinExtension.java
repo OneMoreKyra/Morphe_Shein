@@ -75,7 +75,7 @@ public final class SheinExtension {
 
     private static final String TAG = "MorpheShein";
     private static final String PREFS = "morphe_shein";
-    private static final int SETTINGS_ENTRY_TAG = 7712401;
+    static final int SETTINGS_ENTRY_TAG = 7712401;
     private static final String[] BUNDLED_CODES = {"M5965V7", "ZBCMKM4", "TLRC33H", "362P265"};
 
     private static volatile int features;
@@ -83,6 +83,7 @@ public final class SheinExtension {
     private static volatile Context ctx;
     private static volatile SharedPreferences prefs;
     private static volatile WeakReference<Activity> current = new WeakReference<>(null);
+    private static volatile WeakReference<Activity> lastMainTabs = new WeakReference<>(null);
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static long lastToastAt;
     private static volatile boolean gamesRunning;
@@ -115,14 +116,26 @@ public final class SheinExtension {
                 ((Application) context).registerActivityLifecycleCallbacks(
                         new Application.ActivityLifecycleCallbacks() {
                             public void onActivityCreated(Activity a, Bundle b) {
+                                if (isMainTabsActivity(a)) {
+                                    lastMainTabs = new WeakReference<>(a);
+                                }
                             }
 
                             public void onActivityStarted(Activity a) {
+                                if (isMainTabsActivity(a)) {
+                                    lastMainTabs = new WeakReference<>(a);
+                                }
                             }
 
                             public void onActivityResumed(Activity a) {
                                 current = new WeakReference<>(a);
+                                if (isMainTabsActivity(a)) {
+                                    lastMainTabs = new WeakReference<>(a);
+                                }
                                 startScanLoop();
+                                if ((features & FEATURE_CUSTOMIZE) != 0) {
+                                    LayoutCustomizer.onActivityResumed(a);
+                                }
                             }
 
                             public void onActivityPaused(Activity a) {
@@ -137,12 +150,31 @@ public final class SheinExtension {
                             }
 
                             public void onActivityDestroyed(Activity a) {
+                                if (lastMainTabs.get() == a) {
+                                    lastMainTabs = new WeakReference<>(null);
+                                }
                             }
                         });
             }
         } catch (Throwable t) {
             Log.w(TAG, "init fail", t);
         }
+    }
+
+    static boolean isMainTabsActivity(Activity a) {
+        return a != null && a.getClass().getName().contains("MainTabsActivity");
+    }
+
+    static Activity currentActivity() {
+        Activity a = current.get();
+        if (a == null || a.isFinishing() || a.isDestroyed()) return null;
+        return a;
+    }
+
+    static Activity lastMainTabsActivity() {
+        Activity a = lastMainTabs.get();
+        if (a == null || a.isFinishing() || a.isDestroyed()) return null;
+        return a;
     }
 
     /** Called at the start of SHEIN's promo popup entry points. */
@@ -1194,7 +1226,7 @@ public final class SheinExtension {
 
     // ---------- live coupon panel inside the coupon sheet ----------
 
-    private static final int COUPON_PANEL_TAG = 7712403;
+    static final int COUPON_PANEL_TAG = 7712403;
     private static volatile View couponPanel;
     private static int couponPanelMissingScans;
     private static volatile LinearLayout couponPanelRows;

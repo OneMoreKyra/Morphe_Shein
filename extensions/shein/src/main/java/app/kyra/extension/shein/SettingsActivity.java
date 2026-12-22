@@ -9,6 +9,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -21,6 +23,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -682,33 +685,22 @@ public final class SettingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACKGROUND);
-        root.addView(editorHeader(screen));
-
         java.io.File capture = LayoutCustomizer.captureFile(this, screen);
         java.util.List<LayoutCustomizer.Section> captured =
                 LayoutCustomizer.capturedSections(screen);
-        if (!capture.exists() || captured.isEmpty()) {
-            LinearLayout content = new LinearLayout(this);
-            content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(dp(16), dp(16), dp(16), dp(24));
-            LinearLayout card = card(content, SheinExtension.t(
-                    "Falta tu captura", "Your capture is missing"));
-            boolean profile = LayoutCustomizer.SCREEN_PROFILE.equals(screen);
-            card.addView(note(SheinExtension.t(
-                    profile
-                            ? "Abre una vez tu pantalla de perfil (Yo) en SHEIN y vuelve aquí: el ajuste se hace sobre una captura real de tu app, con tus secciones tal como las ves. La captura se guarda solo en tu teléfono."
-                            : "Abre una vez la pantalla de inicio (Comprar) en SHEIN y vuelve aquí: el ajuste se hace sobre una captura real de tu app, con tus secciones tal como las ves. La captura se guarda solo en tu teléfono.",
-                    profile
-                            ? "Open your profile screen (Me) in SHEIN once and come back: editing happens on a real capture of your app, with your sections as you see them. The capture is stored only on your phone."
-                            : "Open the home screen (Shop) in SHEIN once and come back: editing happens on a real capture of your app, with your sections as you see them. The capture is stored only on your phone.")));
-            root.addView(content);
-            setContentView(root);
-            return;
+        boolean hasCapture = capture.exists() && capture.length() > 0
+                && !captured.isEmpty();
+        if (hasCapture) {
+            editorBitmap = BitmapFactory.decodeFile(capture.getAbsolutePath());
+            if (editorBitmap == null) {
+                LayoutCustomizer.clearCapture(this, screen);
+                hasCapture = false;
+            }
         }
-
-        editorBitmap = BitmapFactory.decodeFile(capture.getAbsolutePath());
-        if (editorBitmap == null) {
-            finish();
+        root.addView(editorHeader(screen, hasCapture));
+        if (!hasCapture) {
+            buildMissingCaptureUi(root, screen);
+            setContentView(root);
             return;
         }
         // Start from the saved layout, then any new captured sections.
@@ -801,12 +793,131 @@ public final class SettingsActivity extends Activity {
         setContentView(root);
     }
 
-    private LinearLayout editorHeader(String screen) {
+    private void buildMissingCaptureUi(LinearLayout root, final String screen) {
+        boolean profile = LayoutCustomizer.SCREEN_PROFILE.equals(screen);
+        boolean autoDone = getIntent() != null
+                && getIntent().getBooleanExtra("autoCaptureDone", false);
+        String autoError = getIntent() != null
+                ? getIntent().getStringExtra("autoCaptureError") : null;
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(24));
+
+        if (!autoDone) {
+            LinearLayout card = card(content, SheinExtension.t(
+                    "Obteniendo tu captura", "Getting your capture"));
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(8), dp(16), dp(12));
+
+            ProgressBar spinner = new ProgressBar(this);
+            spinner.setIndeterminate(true);
+            spinner.setIndeterminateTintList(ColorStateList.valueOf(PINK));
+            LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                    dp(28), dp(28));
+            row.addView(spinner, spLp);
+
+            TextView msg = new TextView(this);
+            msg.setText(SheinExtension.t(
+                    profile
+                            ? "Abriendo tu perfil (Yo) un momento para capturar tus secciones reales. La captura se guarda solo en tu teléfono."
+                            : "Abriendo tu inicio (Comprar) un momento para capturar tus secciones reales. La captura se guarda solo en tu teléfono.",
+                    profile
+                            ? "Opening your profile (Me) for a moment to capture your real sections. The capture is stored only on your phone."
+                            : "Opening your home (Shop) for a moment to capture your real sections. The capture is stored only on your phone."));
+            msg.setTextSize(13);
+            msg.setTextColor(TEXT_MUTED);
+            LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            msgLp.setMargins(dp(14), 0, 0, 0);
+            row.addView(msg, msgLp);
+            card.addView(row);
+
+            root.addView(content);
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                public void run() {
+                    if (isFinishing() || isDestroyed()) return;
+                    LayoutCustomizer.startAutoCapture(
+                            SettingsActivity.this, screen);
+                }
+            }, 350L);
+            return;
+        }
+
+        LinearLayout card = card(content, SheinExtension.t(
+                "Falta tu captura", "Your capture is missing"));
+        String reasonText;
+        if ("login".equals(autoError)) {
+            reasonText = SheinExtension.t(
+                    "Parece que no has iniciado sesión en SHEIN. Inicia sesión primero y vuelve a intentarlo.",
+                    "It looks like you are not signed in to SHEIN. Sign in first and try again.");
+        } else if ("wrong_tab".equals(autoError)) {
+            reasonText = SheinExtension.t(
+                    profile
+                            ? "No pudimos cambiar automáticamente a la pestaña de perfil (Yo). Ábrela una vez y vuelve a intentarlo."
+                            : "No pudimos cambiar automáticamente a la pestaña de inicio (Comprar). Ábrela una vez y vuelve a intentarlo.",
+                    profile
+                            ? "We could not switch to the profile tab (Me) automatically. Open it once and try again."
+                            : "We could not switch to the home tab (Shop) automatically. Open it once and try again.");
+        } else if ("no_sections".equals(autoError)) {
+            reasonText = SheinExtension.t(
+                    profile
+                            ? "Se abrió tu perfil (Yo), pero todavía no cargaban las secciones. Espera a que termine de cargar e inténtalo de nuevo."
+                            : "Se abrió tu inicio (Comprar), pero todavía no cargaban las secciones. Espera a que termine de cargar e inténtalo de nuevo.",
+                    profile
+                            ? "Your profile (Me) opened, but its sections had not loaded yet. Wait for it to finish loading and try again."
+                            : "Your home (Shop) opened, but its sections had not loaded yet. Wait for it to finish loading and try again.");
+        } else {
+            reasonText = SheinExtension.t(
+                    profile
+                            ? "No se pudo obtener la captura automáticamente. Puedes reintentar o abrir una vez tu pantalla de perfil (Yo) y volver aquí."
+                            : "No se pudo obtener la captura automáticamente. Puedes reintentar o abrir una vez tu pantalla de inicio (Comprar) y volver aquí.",
+                    profile
+                            ? "Could not capture the screen automatically. You can retry or open your profile screen (Me) once and come back here."
+                            : "Could not capture the screen automatically. You can retry or open the home screen (Shop) once and come back here.");
+        }
+        card.addView(note(reasonText));
+
+        TextView retry = new TextView(this);
+        retry.setText(SheinExtension.t(
+                "Reintentar captura automática", "Retry automatic capture"));
+        retry.setTextColor(Color.WHITE);
+        retry.setTextSize(15);
+        retry.setTypeface(Typeface.DEFAULT_BOLD);
+        retry.setGravity(Gravity.CENTER);
+        retry.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable retryBg = new GradientDrawable();
+        retryBg.setColor(PINK);
+        retryBg.setCornerRadius(dp(24));
+        retry.setBackground(retryBg);
+        LinearLayout.LayoutParams retryLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        retryLp.setMargins(dp(16), dp(4), dp(16), dp(12));
+        retry.setLayoutParams(retryLp);
+        retry.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                LayoutCustomizer.startAutoCapture(
+                        SettingsActivity.this, screen);
+            }
+        });
+        card.addView(retry);
+
+        card.addView(note(SheinExtension.t(
+                "La captura se guarda solo en tu teléfono y nunca sale del dispositivo.",
+                "The capture is stored only on your phone and never leaves your device.")));
+        root.addView(content);
+    }
+
+    private LinearLayout editorHeader(final String screen,
+                                      boolean showRefresh) {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackgroundColor(Color.WHITE);
-        header.setPadding(dp(8), dp(10), dp(16), dp(10));
+        header.setPadding(dp(8), dp(10), dp(12), dp(10));
         header.setElevation(dp(2));
 
         TextView back = new TextView(this);
@@ -840,7 +951,27 @@ public final class SettingsActivity extends Activity {
         subtitle.setTextSize(13);
         subtitle.setTextColor(TEXT_MUTED);
         titles.addView(subtitle);
-        header.addView(titles);
+        header.addView(titles, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (showRefresh) {
+            TextView refresh = new TextView(this);
+            refresh.setText("↻");
+            refresh.setTextSize(22);
+            refresh.setTypeface(Typeface.DEFAULT_BOLD);
+            refresh.setTextColor(PINK);
+            refresh.setGravity(Gravity.CENTER);
+            refresh.setContentDescription(SheinExtension.t(
+                    "Actualizar captura", "Refresh capture"));
+            refresh.setPadding(dp(10), dp(4), dp(10), dp(4));
+            refresh.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    LayoutCustomizer.startAutoCapture(
+                            SettingsActivity.this, screen);
+                }
+            });
+            header.addView(refresh);
+        }
         return header;
     }
 

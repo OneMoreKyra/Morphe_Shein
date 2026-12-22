@@ -2,9 +2,11 @@ package app.kyra.extension.shein;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * "Customize home and profile", One UI style: the user hides and
@@ -60,6 +63,9 @@ final class LayoutCustomizer {
     static final String SCREEN_PROFILE = "profile";
 
     private static final String TAG = "MorpheShein";
+    private static final long AUTO_CAPTURE_TIMEOUT_MS = 10000L;
+    private static final long AUTO_CAPTURE_POLL_MS = 350L;
+    private static final long AUTO_CAPTURE_SETTLE_MS = 450L;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     /** One detected section of the home/profile screen. */
@@ -94,6 +100,19 @@ final class LayoutCustomizer {
     private static long lastWebRequestAt;
     private static long lastWebApplyAt;
     private static String lastAppliedSignature = "";
+    private static volatile boolean captureInFlight;
+    private static volatile long captureStartedAt;
+
+    // On-demand auto-capture state (triggered when a capture is missing).
+    private static String pendingScreen;
+    private static long pendingDeadline;
+    private static int pendingTabClicks;
+    private static long pendingLastTabClickAt;
+    private static boolean pendingScrollResetTried;
+    private static long pendingMatchedAt;
+    private static boolean pendingSawMainTabs;
+    private static boolean pendingLoopScheduled;
+    private static String lastAutoReason = "timeout";
 
     private LayoutCustomizer() {
     }
@@ -107,6 +126,30 @@ final class LayoutCustomizer {
     static File captureFile(Context context, String screen) {
         return new File(context.getFilesDir(),
                 "morphe_shein_capture_" + screen + ".png");
+    }
+
+    static boolean hasValidCapture(Context context, String screen) {
+        File file = captureFile(context, screen);
+        return file.exists() && file.length() > 0
+                && !capturedSections(screen).isEmpty();
+    }
+
+    static void clearCapture(Context context, String screen) {
+        try {
+            File file = captureFile(context, screen);
+            if (file.exists()) file.delete();
+        } catch (Throwable ignored) {
+        }
+        SharedPreferences p = prefs();
+        if (p != null) {
+            p.edit()
+                    .remove("capture_" + screen + "_sections")
+                    .remove("capture_" + screen + "_width")
+                    .remove("capture_" + screen + "_height")
+                    .apply();
+        }
+        lastCaptureSignature.remove(screen);
+        lastCaptureAt.remove(screen);
     }
 
     static List<String> savedOrder(String screen) {
@@ -215,6 +258,9 @@ final class LayoutCustomizer {
      */
     static void handle(Activity activity, View decor) {
         try {
+            // While an explicit auto-capture is running, let its fast loop
+            // manage tab selection, restore, and capture without racing.
+            if (pendingScreen != null) return;
             String screen = detectScreen(activity, decor);
             if (screen == null) {
                 // Leaving home/profile: never leave a recycled view
@@ -254,53 +300,221 @@ final class LayoutCustomizer {
         }
     }
 
+    // ---------- visible / on-screen view collection ----------
+
+    private static boolean isOwnView(View v) {
+        Object tag = v.getTag();
+        if (!(tag instanceof Integer)) return false;
+        int id = (Integer) tag;
+        return id == SheinExtension.COUPON_PANEL_TAG
+                || id == SheinExtension.SETTINGS_ENTRY_TAG;
+    }
+
+    private static boolean isHorizontalPager(View v) {
+        String cls = v.getClass().getName();
+        return cls.contains("ViewPager") || cls.contains("HorizontalScrollView");
+    }
+
+    /**
+     * Collects visible views inside {@code root}. Unlike
+     * {@link SheinExtension#collectViews}, this prunes GONE/INVISIBLE
+     * subtrees and off-screen horizontal pager pages, and uses higher
+     * depth/count limits so hidden sibling tabs in MainTabsActivity
+     * never hide the active tab (such as Profile / Yo).
+     */
+    private static void collectVisibleViews(View root, View decor,
+                                            List<View> out) {
+        int decorLeft = 0;
+        int decorWidth = 0;
+        if (decor != null && decor.getWidth() > 0) {
+            int[] decorLoc = new int[2];
+            decor.getLocationOnScreen(decorLoc);
+            decorLeft = decorLoc[0];
+            decorWidth = decor.getWidth();
+        }
+        collectVisibleViews(root, decorLeft, decorWidth, out, 0);
+    }
+
+    private static void collectVisibleViews(View v, int decorLeft,
+                                            int decorWidth, List<View> out,
+                                            int depth) {
+        if (v == null || depth > 48 || out.size() > 12000) return;
+        if (isOwnView(v)) return;
+        boolean ours = modified.containsKey(v);
+        if (!ours && v.getVisibility() != View.VISIBLE) return;
+        out.add(v);
+        if (!(v instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) v;
+        if (decorWidth > 0 && isHorizontalPager(g)) {
+            int[] loc = new int[2];
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View child = g.getChildAt(i);
+                if (child == null) continue;
+                child.getLocationOnScreen(loc);
+                int left = loc[0];
+                int right = left + child.getWidth();
+                if (right <= decorLeft + 4 || left >= decorLeft + decorWidth - 4) {
+                    continue;
+                }
+                collectVisibleViews(child, decorLeft, decorWidth, out,
+                        depth + 1);
+            }
+            return;
+        }
+        for (int i = 0; i < g.getChildCount(); i++) {
+            collectVisibleViews(g.getChildAt(i), decorLeft, decorWidth, out,
+                    depth + 1);
+        }
+    }
+
     // ---------- screen detection ----------
 
     private static String detectScreen(Activity activity, View decor) {
-        String cls = activity.getClass().getName();
-        if (!cls.contains("MainTabsActivity")) return null;
-        String text = visibleText(decor);
-        if (text.contains("mis cupones") || text.contains("aplicar cupon")
-                || text.contains("my coupons") || text.contains("checkout")
-                || text.contains("finalizar compra")) {
+        if (!SheinExtension.isMainTabsActivity(activity)) return null;
+        String text = visibleText(decor, decor);
+        if (isCheckoutOrCouponText(text)) {
             return null;
         }
-        boolean profileText = (text.contains("mi perfil")
-                || text.contains("my profile"))
-                && (text.contains("mis pedidos") || text.contains("my orders"));
-        boolean profileClass = hasViewClass(decor, "MainMe", "MeFragment");
-        if (profileText || profileClass) return SCREEN_PROFILE;
 
-        int navHits = 0;
-        String[] nav = {"comprar", "categoria", "trends", "cesta", "yo",
-                "shop", "category", "cart", "me"};
-        for (String label : nav) {
-            if (text.contains(" " + label + " ")
-                    || text.startsWith(label + " ")
-                    || text.endsWith(" " + label)) {
-                navHits++;
-            }
+        int profileScore = profileAnchorScore(text);
+        boolean profileClass = hasViewClass(decor,
+                "MainMe", "MeFragment", "ProfileFragment", "MeTab");
+        if (profileScore >= 3 || (profileScore >= 2 && profileClass)
+                || profileClass) {
+            return SCREEN_PROFILE;
         }
+
+        int navHits = bottomNavHitCount(decor, text);
         boolean homeClass = hasViewClass(decor,
-                "ShopTab", "HomeV2", "HomeH5");
-        boolean homeText = text.contains("venta flash")
-                || text.contains("flash sale")
-                || text.contains("envio gratis")
-                || text.contains("free shipping")
-                || text.contains("novedades")
-                || text.contains("recien llegado")
-                || text.contains("new in");
-        if ((homeClass || homeText) && navHits >= 3
-                && !text.contains("mis pedidos")
-                && !text.contains("lista de deseos")) {
+                "ShopTab", "HomeV2", "HomeH5", "HomeFragment");
+        int homeHits = homeAnchorScore(text);
+        if ((homeClass || homeHits >= 2) && navHits >= 3
+                && profileScore < 2) {
             return SCREEN_HOME;
         }
         return null;
     }
 
+    private static boolean isCheckoutOrCouponText(String text) {
+        if (text.contains("aplicar cupon") || text.contains("finalizar compra")
+                || text.contains("checkout") || text.contains("total estimado")) {
+            return true;
+        }
+        return text.contains("seleccionar todo")
+                && (text.contains("pagar") || text.contains("subtotal"));
+    }
+
+    private static int profileAnchorScore(String text) {
+        int score = 0;
+        String[] strong = {"mis pedidos", "my orders", "mi perfil",
+                "my profile", "shein saver", "shein club"};
+        for (String s : strong) {
+            if (text.contains(s)) score += 2;
+        }
+        String[] supporting = {"lista de deseos", "wishlist", "por pagar",
+                "unpaid", "procesando", "processing", "enviado", "shipped",
+                "por resenar", "devolucion", "returns", "cartera", "wallet",
+                "tarjeta de regalo", "gift card", "servicio al cliente",
+                "customer service", "check in diario", "check-in",
+                "vistos recientemente", "recently viewed", "siguiendo",
+                "following", "puntos", "points", "cupones", "coupons"};
+        for (String s : supporting) {
+            if (text.contains(s)) score += 1;
+        }
+        return score;
+    }
+
+    private static int homeAnchorScore(String text) {
+        int score = 0;
+        String[] anchors = {"venta flash", "flash sale", "envio gratis",
+                "free shipping", "novedades", "recien llegado", "new in",
+                "super ofertas", "ofertas", "mujer", "hombre", "ninos",
+                "belleza", "hogar", "todo", "buscar", "search"};
+        for (String s : anchors) {
+            if (text.contains(s)) score++;
+        }
+        return score;
+    }
+
+    private static int bottomNavHitCount(View decor, String text) {
+        String[] nav = {"comprar", "inicio", "categoria", "categorias",
+                "trends", "tendencias", "cesta", "carrito", "bolsa",
+                "yo", "perfil", "shop", "home", "category", "categories",
+                "cart", "bag", "me"};
+        Set<String> matched = new HashSet<>();
+        for (String label : nav) {
+            if (text.contains(" " + label + " ")
+                    || text.startsWith(label + " ")
+                    || text.endsWith(" " + label)) {
+                matched.add(canonicalNavTab(label));
+            }
+        }
+        if (matched.size() < 3 && decor.getHeight() > 0) {
+            float density = decor.getResources().getDisplayMetrics().density;
+            int[] decorLoc = new int[2];
+            decor.getLocationOnScreen(decorLoc);
+            int bottomThreshold = decorLoc[1] + decor.getHeight()
+                    - (int) (100 * density);
+            int[] loc = new int[2];
+            List<View> all = new ArrayList<>();
+            collectVisibleViews(decor, decor, all);
+            for (View v : all) {
+                if (!v.isShown() || v.getAlpha() <= 0.01f) continue;
+                v.getLocationOnScreen(loc);
+                if (loc[1] < bottomThreshold) continue;
+                String label = viewLabelNorm(v);
+                if (label.isEmpty()) continue;
+                for (String key : nav) {
+                    if (label.equals(key)) {
+                        matched.add(canonicalNavTab(key));
+                        break;
+                    }
+                }
+            }
+        }
+        return matched.size();
+    }
+
+    private static String canonicalNavTab(String label) {
+        if ("comprar".equals(label) || "inicio".equals(label)
+                || "shop".equals(label) || "home".equals(label)) {
+            return "home";
+        }
+        if ("categoria".equals(label) || "categorias".equals(label)
+                || "category".equals(label) || "categories".equals(label)) {
+            return "category";
+        }
+        if ("trends".equals(label) || "tendencias".equals(label)) {
+            return "trends";
+        }
+        if ("cesta".equals(label) || "carrito".equals(label)
+                || "bolsa".equals(label) || "cart".equals(label)
+                || "bag".equals(label)) {
+            return "cart";
+        }
+        if ("yo".equals(label) || "perfil".equals(label)
+                || "me".equals(label)) {
+            return "me";
+        }
+        return label;
+    }
+
+    private static String viewLabelNorm(View v) {
+        String label = "";
+        if (v instanceof TextView) {
+            CharSequence t = ((TextView) v).getText();
+            if (t != null) label = t.toString();
+        }
+        if (label.trim().isEmpty()) {
+            CharSequence cd = v.getContentDescription();
+            if (cd != null) label = cd.toString();
+        }
+        return SheinExtension.norm(label);
+    }
+
     private static boolean hasViewClass(View decor, String... needles) {
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
+        collectVisibleViews(decor, decor, all);
         for (View v : all) {
             if (!v.isShown()) continue;
             String cls = v.getClass().getName();
@@ -312,17 +526,45 @@ final class LayoutCustomizer {
     }
 
     private static String visibleText(View root) {
+        return visibleText(root, null);
+    }
+
+    private static String visibleText(View root, View decor) {
         StringBuilder sb = new StringBuilder();
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(root, all, 0);
+        collectVisibleViews(root, decor, all);
+        int decorLeft = 0;
+        int decorTop = 0;
+        int decorRight = Integer.MAX_VALUE;
+        int decorBottom = Integer.MAX_VALUE;
+        if (decor != null && decor.getWidth() > 0 && decor.getHeight() > 0) {
+            int[] decorLoc = new int[2];
+            decor.getLocationOnScreen(decorLoc);
+            decorLeft = decorLoc[0];
+            decorTop = decorLoc[1];
+            decorRight = decorLeft + decor.getWidth();
+            decorBottom = decorTop + decor.getHeight();
+        }
+        int[] loc = new int[2];
         for (View x : all) {
-            if (!x.isShown() && !modified.containsKey(x)) continue;
+            boolean ours = modified.containsKey(x);
+            if (!ours && (!x.isShown() || x.getAlpha() <= 0.01f)) continue;
+            if (decor != null && !ours) {
+                int w = x.getWidth();
+                int h = x.getHeight();
+                if (w <= 0 || h <= 0) continue;
+                x.getLocationOnScreen(loc);
+                if (loc[0] + w <= decorLeft || loc[0] >= decorRight
+                        || loc[1] + h <= decorTop || loc[1] >= decorBottom) {
+                    continue;
+                }
+            }
             if (x instanceof TextView) {
                 CharSequence t = ((TextView) x).getText();
-                if (t != null) sb.append(t).append(' ');
+                if (t != null && t.length() > 0) sb.append(t).append(' ');
             }
             CharSequence cd = x.getContentDescription();
-            if (cd != null) sb.append(cd).append(' ');
+            if (cd != null && cd.length() > 0) sb.append(cd).append(' ');
         }
         return SheinExtension.norm(sb.toString());
     }
@@ -333,9 +575,10 @@ final class LayoutCustomizer {
      * Sections are the direct children of the screen's main scrolling
      * container (RecyclerView on the profile screen), filtered to big
      * blocks and labelled by their first visible text. Side-by-side
-     * cards on the same row are merged into one section. The profile
-     * header (avatar, name, settings gear) and the bottom bar are
-     * never editable.
+     * cards on the same row are merged into one section. If a wrapper
+     * holds all sections inside one tall container, we drill into it.
+     * The profile header (avatar, name, settings gear) and the bottom
+     * bar are never editable.
      */
     static List<Section> detectSections(String screen, View decor) {
         List<Section> out = new ArrayList<>();
@@ -347,22 +590,77 @@ final class LayoutCustomizer {
         decor.getLocationOnScreen(decorLoc);
 
         ViewGroup container = findScrollContainer(decor);
-        if (container == null) return out;
-        ViewGroup parent = container;
-        // ScrollView with a single wrapper: the wrapper's children are
-        // the sections.
-        if (container.getChildCount() == 1
-                && container.getChildAt(0) instanceof ViewGroup
-                && container.getChildAt(0).getHeight() > container.getHeight()) {
-            parent = (ViewGroup) container.getChildAt(0);
+        if (container != null) {
+            ViewGroup parent = container;
+            for (int depth = 0; depth < 4; depth++) {
+                if (parent.getChildCount() == 1
+                        && parent.getChildAt(0) instanceof ViewGroup) {
+                    ViewGroup only = (ViewGroup) parent.getChildAt(0);
+                    if (only.getChildCount() >= 2
+                            || only.getHeight() > container.getHeight()) {
+                        parent = only;
+                        continue;
+                    }
+                }
+                break;
+            }
+            out = extractSectionsFromParent(screen, decor, parent, decorLoc,
+                    decorWidth, decorHeight, density);
+            // Drill into a single tall wrapper when needed (e.g. a
+            // RecyclerView header or ScrollView holding nested blocks).
+            ViewGroup cursor = parent;
+            for (int depth = 0; depth < 3 && out.size() < 2; depth++) {
+                ViewGroup next = findTallestWrapperChild(cursor, decorWidth,
+                        decorHeight, density);
+                if (next == null) break;
+                List<Section> nested = extractSectionsFromParent(screen, decor,
+                        next, decorLoc, decorWidth, decorHeight, density);
+                if (nested.size() >= 2) {
+                    out = nested;
+                    break;
+                }
+                cursor = next;
+            }
         }
+        return out;
+    }
 
+    private static ViewGroup findTallestWrapperChild(ViewGroup parent,
+                                                     int decorWidth,
+                                                     int decorHeight,
+                                                     float density) {
+        ViewGroup best = null;
+        int bestHeight = 0;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (!(child instanceof ViewGroup) || !child.isShown()) continue;
+            if (child.getWidth() < decorWidth * 0.7f) continue;
+            int h = child.getHeight();
+            if (h < 120 * density || h > decorHeight * 1.5f) {
+                // Allow taller wrappers too if they hold multiple children.
+                if (((ViewGroup) child).getChildCount() < 2) continue;
+            }
+            if (((ViewGroup) child).getChildCount() < 2) continue;
+            if (h > bestHeight) {
+                bestHeight = h;
+                best = (ViewGroup) child;
+            }
+        }
+        return best;
+    }
+
+    private static List<Section> extractSectionsFromParent(
+            String screen, View decor, ViewGroup parent, int[] decorLoc,
+            int decorWidth, int decorHeight, float density) {
+        List<Section> out = new ArrayList<>();
         List<Section> raw = new ArrayList<>();
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
+            if (child == null || isOwnView(child)) continue;
             boolean ours = modified.containsKey(child);
             if (!ours && (!child.isShown()
-                    || child.getVisibility() != View.VISIBLE)) {
+                    || child.getVisibility() != View.VISIBLE
+                    || child.getAlpha() <= 0.01f)) {
                 continue;
             }
             int width = child.getWidth();
@@ -372,9 +670,10 @@ final class LayoutCustomizer {
                 height = original != null && original.layoutHeight > 0
                         ? original.layoutHeight : (int) (64 * density);
             }
-            if (width < decorWidth * 0.5f) continue;
-            if (height < 30 * density) continue;
-            if (height > decorHeight * 0.55f) continue;
+            if (!ours && width < decorWidth * 0.4f) continue;
+            if (ours && width <= 0) width = decorWidth;
+            if (height < 28 * density) continue;
+            if (!ours && height > decorHeight * 0.70f) continue;
 
             int[] loc = new int[2];
             child.getLocationOnScreen(loc);
@@ -392,8 +691,11 @@ final class LayoutCustomizer {
             int right = left + width;
             int bottom = top + height;
             if (bottom <= 0 || top >= decorHeight) continue;
+            if (right <= 0 || left >= decorWidth) continue;
             // Bottom navigation bar is fixed, never a section.
-            if (top > decorHeight - 72 * density) continue;
+            if (top > decorHeight - 68 * density && height < 80 * density) {
+                continue;
+            }
 
             String text = visibleText(child);
             if (isBottomNav(text)) continue;
@@ -432,9 +734,12 @@ final class LayoutCustomizer {
                             ? section.label
                             : last.label + " · " + section.label;
                 }
-                String mergedText = "";
-                for (View v : last.views) mergedText += visibleText(v) + " ";
-                last.key = keyFor(screen, mergedText, last.label, out.size());
+                StringBuilder mergedText = new StringBuilder();
+                for (View v : last.views) {
+                    mergedText.append(visibleText(v)).append(' ');
+                }
+                last.key = keyFor(screen, mergedText.toString(), last.label,
+                        out.size());
             } else {
                 out.add(section);
             }
@@ -466,23 +771,56 @@ final class LayoutCustomizer {
 
     private static ViewGroup findScrollContainer(View decor) {
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
+        collectVisibleViews(decor, decor, all);
+        int decorWidth = decor.getWidth();
+        int decorHeight = decor.getHeight();
+        int[] decorLoc = new int[2];
+        decor.getLocationOnScreen(decorLoc);
+        int[] loc = new int[2];
+
         ViewGroup best = null;
-        long bestArea = 0;
+        long bestScore = 0;
         for (View v : all) {
-            if (!(v instanceof ViewGroup) || !v.isShown()) continue;
+            if (!(v instanceof ViewGroup) || !v.isShown()
+                    || v.getAlpha() <= 0.01f) {
+                continue;
+            }
             String cls = v.getClass().getName();
+            if (isHorizontalPager(v)) continue;
+            boolean canScrollV = v.canScrollVertically(1)
+                    || v.canScrollVertically(-1);
+            boolean canScrollH = v.canScrollHorizontally(1)
+                    || v.canScrollHorizontally(-1);
+            if (canScrollH && !canScrollV) continue;
+
             boolean scrollable = cls.contains("RecyclerView")
                     || cls.contains("ScrollView")
-                    || cls.contains("NestedScroll");
+                    || cls.contains("NestedScroll")
+                    || cls.contains("ListView")
+                    || canScrollV;
             if (!scrollable) continue;
-            if (v.getWidth() < decor.getWidth() * 0.8f) continue;
-            if (v.getHeight() < decor.getHeight() * 0.35f) continue;
-            long area = (long) v.getWidth() * v.getHeight();
-            // Prefer a RecyclerView over a plain scroller of similar size.
-            if (cls.contains("RecyclerView")) area = area * 2;
-            if (area > bestArea) {
-                bestArea = area;
+
+            int w = v.getWidth();
+            int h = v.getHeight();
+            if (w < decorWidth * 0.7f) continue;
+            if (h < decorHeight * 0.3f) continue;
+
+            v.getLocationOnScreen(loc);
+            int centerX = loc[0] + w / 2;
+            if (centerX < decorLoc[0] + decorWidth * 0.15f
+                    || centerX > decorLoc[0] + decorWidth * 0.85f) {
+                continue;
+            }
+
+            long score = (long) w * h;
+            // Prefer a RecyclerView and containers that actually scroll.
+            if (cls.contains("RecyclerView")) score = score * 2;
+            if (canScrollV) score = score + (score / 2);
+            if (((ViewGroup) v).getChildCount() >= 2) {
+                score = score + (score / 4);
+            }
+            if (score > bestScore) {
+                bestScore = score;
                 best = (ViewGroup) v;
             }
         }
@@ -490,8 +828,8 @@ final class LayoutCustomizer {
     }
 
     private static boolean isBottomNav(String text) {
-        String[] nav = {"comprar", "categoria", "trends", "cesta",
-                "shop", "category", "cart"};
+        String[] nav = {"comprar", "inicio", "categoria", "trends",
+                "tendencias", "cesta", "carrito", "shop", "category", "cart"};
         int hits = 0;
         for (String label : nav) if (text.contains(label)) hits++;
         return hits >= 3;
@@ -500,13 +838,15 @@ final class LayoutCustomizer {
     private static boolean isProfileHeader(String text) {
         return (text.contains("mi perfil") || text.contains("my profile"))
                 && !text.contains("mis pedidos")
-                && !text.contains("shein saver");
+                && !text.contains("my orders")
+                && !text.contains("shein saver")
+                && !text.contains("shein club");
     }
 
     /** First meaningful visible text inside a section, for its label. */
     private static String firstLabel(View root) {
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(root, all, 0);
+        collectVisibleViews(root, null, all);
         String best = "";
         int bestTop = Integer.MAX_VALUE;
         int[] loc = new int[2];
@@ -581,68 +921,388 @@ final class LayoutCustomizer {
 
     // ---------- real capture of the user's app ----------
 
+    private interface SaveCallback {
+        void onDone(boolean ok, String error);
+    }
+
+    private static boolean hasBlockingOverlay(View decor) {
+        for (View root : SheinExtension.allWindowRoots()) {
+            if (root == decor || root == null || isOwnView(root)) continue;
+            if (!root.isShown() || root.getAlpha() <= 0.05f) continue;
+            if (root.getWidth() > decor.getWidth() * 0.5f
+                    && root.getHeight() > decor.getHeight() * 0.3f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLoginScreenText(String text) {
+        return (text.contains("iniciar sesion") || text.contains("contrasena")
+                || text.contains("password"))
+                && !text.contains("mis pedidos")
+                && !text.contains("my orders");
+    }
+
     /**
      * Refreshes the capture the editor works on. Only at the top of
-     * the screen, never with a popup on top, throttled, and never
-     * while a saved layout is hiding sections (the capture must show
-     * everything so hidden sections can be brought back; resetting
-     * the layout lets it refresh). The image stays in the app's
-     * private storage.
+     * the screen when a capture already exists, never with a modal
+     * popup on top, throttled, and never while a saved layout is
+     * hiding sections (the capture must show everything so hidden
+     * sections can be brought back; resetting the layout lets it
+     * refresh). The image stays in the app's private storage.
      */
     private static void maybeCapture(final Activity activity, final View decor,
                                      final String screen,
                                      final List<Section> sections) {
         try {
-            File file = captureFile(activity, screen);
-            boolean hasCapture = file.exists()
-                    && !capturedSections(screen).isEmpty();
+            long now = System.currentTimeMillis();
+            if (captureInFlight && now - captureStartedAt < 6000L) return;
+
+            boolean hasCapture = hasValidCapture(activity, screen);
             if (hasCapture && !savedHidden(screen).isEmpty()) return;
             if (hasCapture && !savedOrder(screen).isEmpty()) return;
 
-            // No popup/dialog window over the screen.
-            for (View root : SheinExtension.allWindowRoots()) {
-                if (root != decor && root.isShown()
-                        && root.getWidth() > decor.getWidth() * 0.4f) {
+            if (hasBlockingOverlay(decor)) return;
+            String text = visibleText(decor, decor);
+            if (isLoginScreenText(text)) return;
+
+            // When refreshing an existing capture, stay strictly at top.
+            // When no capture exists yet, allow capturing even if slightly
+            // scrolled or if a pull-to-refresh header offsets the list.
+            if (hasCapture) {
+                ViewGroup container = findScrollContainer(decor);
+                if (container != null && container.canScrollVertically(-1)) {
                     return;
                 }
             }
-            String text = visibleText(decor);
-            if (text.contains("iniciar sesion") || text.contains("contrasena")
-                    || text.contains("password")) {
-                return;
-            }
-            // Only from the top, so the editor slices match what the
-            // user sees when opening the tab.
-            ViewGroup container = findScrollContainer(decor);
-            if (container != null && container.canScrollVertically(-1)) {
-                return;
-            }
-            StringBuilder signature = new StringBuilder();
-            for (Section s : sections) {
-                signature.append(s.key).append(':')
-                        .append(s.top / 8).append(':')
-                        .append(s.height() / 8).append(';');
-            }
-            long now = System.currentTimeMillis();
+            String signature = sectionsSignature(sections);
             Long last = lastCaptureAt.get(screen);
-            if (hasCapture && signature.toString()
+            if (hasCapture && signature
                     .equals(lastCaptureSignature.get(screen))) {
                 return;
             }
-            if (last != null && now - last < 20000) return;
+            long minInterval = hasCapture ? 20000L : 2000L;
+            if (last != null && now - last < minInterval) return;
             lastCaptureAt.put(screen, now);
-            lastCaptureSignature.put(screen, signature.toString());
 
-            final List<Section> snapshot = copySections(sections);
-            captureBitmap(activity, decor, new BitmapCallback() {
-                public void onBitmap(Bitmap bitmap) {
-                    if (bitmap == null) return;
-                    saveCapture(activity, screen, bitmap, snapshot,
-                            decor.getWidth(), decor.getHeight());
-                }
-            });
+            captureAndSave(activity, decor, screen, sections, signature, null);
         } catch (Throwable t) {
             Log.w(TAG, "capture fail", t);
+        }
+    }
+
+    private static String sectionsSignature(List<Section> sections) {
+        StringBuilder signature = new StringBuilder();
+        for (Section s : sections) {
+            signature.append(s.key).append(':')
+                    .append(s.top / 8).append(':')
+                    .append(s.height() / 8).append(';');
+        }
+        return signature.toString();
+    }
+
+    private static void captureAndSave(final Activity activity,
+                                       final View decor,
+                                       final String screen,
+                                       final List<Section> sections,
+                                       final String signature,
+                                       final SaveCallback done) {
+        final Context appContext = activity.getApplicationContext();
+        final int decorWidth = decor.getWidth();
+        final int decorHeight = decor.getHeight();
+        final List<Section> snapshot = copySections(sections);
+        captureInFlight = true;
+        captureStartedAt = System.currentTimeMillis();
+        captureBitmap(activity, decor, new BitmapCallback() {
+            public void onBitmap(Bitmap bitmap) {
+                if (bitmap == null) {
+                    captureInFlight = false;
+                    if (done != null) done.onDone(false, "capture_failed");
+                    return;
+                }
+                saveCapture(appContext, screen, bitmap, snapshot,
+                        decorWidth, decorHeight, signature, done);
+            }
+        });
+    }
+
+    // ---------- automatic capture when missing ----------
+
+    /**
+     * Brings SHEIN's MainTabsActivity to the front, switches to the
+     * requested tab if needed, captures its real sections, and reopens
+     * SettingsActivity in editor mode once done.
+     */
+    static void startAutoCapture(Activity caller, String screen) {
+        if (caller == null || screen == null) return;
+        pendingScreen = screen;
+        pendingDeadline = System.currentTimeMillis() + AUTO_CAPTURE_TIMEOUT_MS;
+        pendingTabClicks = 0;
+        pendingLastTabClickAt = 0;
+        pendingScrollResetTried = false;
+        pendingMatchedAt = 0;
+        pendingSawMainTabs = false;
+        lastAutoReason = "timeout";
+
+        Intent target = null;
+        Activity mainTabs = SheinExtension.lastMainTabsActivity();
+        if (mainTabs != null) {
+            target = new Intent(caller, mainTabs.getClass());
+        } else {
+            try {
+                target = caller.getPackageManager()
+                        .getLaunchIntentForPackage(caller.getPackageName());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (target == null) {
+            pendingScreen = null;
+            openEditorAfterCapture(caller, screen, "no_main");
+            return;
+        }
+        target.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try {
+            caller.startActivity(target);
+            caller.finish();
+            scheduleAutoCaptureTick(350L);
+        } catch (Throwable t) {
+            Log.w(TAG, "auto capture launch fail", t);
+            pendingScreen = null;
+            openEditorAfterCapture(caller, screen, "no_main");
+        }
+    }
+
+    static void onActivityResumed(Activity a) {
+        if (pendingScreen == null || a == null) return;
+        if (SheinExtension.isMainTabsActivity(a)) {
+            pendingSawMainTabs = true;
+            scheduleAutoCaptureTick(250L);
+        } else if (pendingSawMainTabs
+                && !(a instanceof SettingsActivity)) {
+            // The user navigated elsewhere after returning to SHEIN;
+            // cancel quietly instead of stealing focus back.
+            cancelAutoCapture();
+        }
+    }
+
+    private static void cancelAutoCapture() {
+        pendingScreen = null;
+        pendingMatchedAt = 0;
+        pendingSawMainTabs = false;
+        lastAppliedSignature = "";
+    }
+
+    private static void scheduleAutoCaptureTick(long delayMs) {
+        if (pendingLoopScheduled || pendingScreen == null) return;
+        pendingLoopScheduled = true;
+        main.postDelayed(new Runnable() {
+            public void run() {
+                pendingLoopScheduled = false;
+                autoCaptureTick();
+            }
+        }, delayMs);
+    }
+
+    private static void autoCaptureTick() {
+        final String targetScreen = pendingScreen;
+        if (targetScreen == null) return;
+        long now = System.currentTimeMillis();
+        if (now > pendingDeadline) {
+            String reason = lastAutoReason;
+            Context ctx = SheinExtension.appContext();
+            cancelAutoCapture();
+            if (ctx != null) openEditorAfterCapture(ctx, targetScreen, reason);
+            return;
+        }
+        if (captureInFlight && now - captureStartedAt < 6000L) {
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+        final Activity a = SheinExtension.currentActivity();
+        if (a == null) {
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+        if (!SheinExtension.isMainTabsActivity(a)) {
+            if (pendingSawMainTabs) {
+                cancelAutoCapture();
+                return;
+            }
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+        pendingSawMainTabs = true;
+        if (a.getWindow() == null) {
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+        final View decor = a.getWindow().getDecorView();
+        if (decor.getWidth() <= 0 || decor.getHeight() <= 0) {
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        // Restore any hidden/reordered views before screen detection so
+        // hidden anchor sections (like "Mis pedidos") remain visible
+        // for both detection and the fresh capture.
+        if (!modified.isEmpty()) {
+            restoreAllModified();
+            pendingMatchedAt = 0;
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        String text = visibleText(decor, decor);
+        if (isLoginScreenText(text)) {
+            lastAutoReason = "login";
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        String screen = detectScreen(a, decor);
+        if (!targetScreen.equals(screen)) {
+            lastAutoReason = "wrong_tab";
+            if (pendingTabClicks < 2 && now - pendingLastTabClickAt >= 1400L) {
+                pendingLastTabClickAt = now;
+                pendingTabClicks++;
+                trySelectTab(decor, targetScreen);
+                pendingMatchedAt = 0;
+            }
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        ViewGroup container = findScrollContainer(decor);
+        if (container != null && container.canScrollVertically(-1)
+                && !pendingScrollResetTried) {
+            pendingScrollResetTried = true;
+            scrollToTop(container);
+            pendingMatchedAt = 0;
+            scheduleAutoCaptureTick(450L);
+            return;
+        }
+
+        List<Section> sections = detectSections(targetScreen, decor);
+        if (sections.size() < 2) {
+            requestWebSections(targetScreen, decor);
+            List<Section> fromWeb = freshWebSections(targetScreen);
+            if (fromWeb != null && fromWeb.size() >= 2) {
+                sections = fromWeb;
+            }
+        }
+        if (sections.size() < 2) {
+            lastAutoReason = "no_sections";
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        if (pendingMatchedAt == 0) {
+            pendingMatchedAt = now;
+            scheduleAutoCaptureTick(AUTO_CAPTURE_SETTLE_MS);
+            return;
+        }
+        if (now - pendingMatchedAt < AUTO_CAPTURE_SETTLE_MS) {
+            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+            return;
+        }
+
+        lastAutoReason = "capture_failed";
+        final Context appContext = a.getApplicationContext();
+        captureAndSave(a, decor, targetScreen, sections,
+                sectionsSignature(sections), new SaveCallback() {
+                    public void onDone(boolean ok, String error) {
+                        if (ok) {
+                            cancelAutoCapture();
+                            openEditorAfterCapture(appContext, targetScreen,
+                                    null);
+                        } else if (pendingScreen != null) {
+                            lastAutoReason = error != null
+                                    ? error : "capture_failed";
+                            pendingMatchedAt = 0;
+                            scheduleAutoCaptureTick(AUTO_CAPTURE_POLL_MS);
+                        }
+                    }
+                });
+    }
+
+    private static boolean trySelectTab(View decor, String screen) {
+        String[] targets = SCREEN_PROFILE.equals(screen)
+                ? new String[]{"yo", "me", "perfil", "profile"}
+                : new String[]{"comprar", "shop", "inicio", "home"};
+        float density = decor.getResources().getDisplayMetrics().density;
+        int decorWidth = decor.getWidth();
+        int[] decorLoc = new int[2];
+        decor.getLocationOnScreen(decorLoc);
+        int bottomThreshold = decorLoc[1] + decor.getHeight()
+                - (int) (100 * density);
+        int[] loc = new int[2];
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(decor, decor, all);
+        for (View v : all) {
+            if (!v.isShown() || v.getAlpha() <= 0.01f) continue;
+            v.getLocationOnScreen(loc);
+            if (loc[1] < bottomThreshold) continue;
+            String label = viewLabelNorm(v);
+            if (label.isEmpty()) continue;
+            boolean match = false;
+            for (String target : targets) {
+                if (label.equals(target)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) continue;
+            View cur = v;
+            for (int i = 0; i < 5 && cur != null && cur != decor; i++) {
+                if (cur.isClickable() && cur.isEnabled()
+                        && cur.getWidth() > 0
+                        && cur.getWidth() < decorWidth * 0.35f) {
+                    try {
+                        return cur.performClick();
+                    } catch (Throwable ignored) {
+                        return false;
+                    }
+                }
+                cur = cur.getParent() instanceof View
+                        ? (View) cur.getParent() : null;
+            }
+        }
+        return false;
+    }
+
+    private static void scrollToTop(ViewGroup container) {
+        try {
+            if (container.getClass().getName().contains("RecyclerView")) {
+                Method method = container.getClass()
+                        .getMethod("scrollToPosition", int.class);
+                method.invoke(container, 0);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            container.scrollTo(0, 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void openEditorAfterCapture(Context context, String screen,
+                                               String errorReason) {
+        try {
+            Intent intent = new Intent(context, SettingsActivity.class);
+            intent.putExtra("customizeScreen", screen);
+            intent.putExtra("autoCaptureDone", true);
+            if (errorReason != null) {
+                intent.putExtra("autoCaptureError", errorReason);
+            }
+            if (!(context instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+        } catch (Throwable t) {
+            Log.w(TAG, "reopen editor fail", t);
         }
     }
 
@@ -665,20 +1325,53 @@ final class LayoutCustomizer {
         void onBitmap(Bitmap bitmap);
     }
 
+    /** True when sampled pixels across the bitmap are all identical. */
+    private static boolean isBlankBitmap(Bitmap bitmap) {
+        int w = bitmap.getWidth();
+        int h = bitmap.getHeight();
+        if (w <= 0 || h <= 0) return true;
+        int first = bitmap.getPixel(w / 2, h / 2);
+        int cols = 8;
+        int rows = 16;
+        for (int r = 0; r < rows; r++) {
+            int y = Math.min(h - 1, (h * (r * 2 + 1)) / (rows * 2));
+            for (int c = 0; c < cols; c++) {
+                int x = Math.min(w - 1, (w * (c * 2 + 1)) / (cols * 2));
+                if (bitmap.getPixel(x, y) != first) return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * Captures the window with PixelCopy (it includes WebView/H5
-     * content), falling back to drawing the decor view.
+     * content), falling back to drawing the decor view if PixelCopy
+     * is unavailable, fails, times out, or returns a blank frame.
      */
     private static void captureBitmap(final Activity activity, final View decor,
                                       final BitmapCallback callback) {
         final int width = decor.getWidth();
         final int height = decor.getHeight();
-        if (width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || activity.getWindow() == null) {
             callback.onBitmap(null);
             return;
         }
-        final Bitmap bitmap = Bitmap.createBitmap(
-                width, height, Bitmap.Config.ARGB_8888);
+        final Bitmap bitmap;
+        try {
+            bitmap = Bitmap.createBitmap(width, height,
+                    Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) {
+            callback.onBitmap(null);
+            return;
+        }
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final Runnable timeout = new Runnable() {
+            public void run() {
+                if (finished.compareAndSet(false, true)) {
+                    drawFallback(decor, bitmap, callback);
+                }
+            }
+        };
         try {
             Class<?> pixelCopy = Class.forName("android.view.PixelCopy");
             Class<?> listenerClass = Class.forName(
@@ -689,10 +1382,25 @@ final class LayoutCustomizer {
                     new InvocationHandler() {
                         public Object invoke(Object proxy, Method method,
                                              Object[] args) {
+                            String name = method.getName();
+                            if ("hashCode".equals(name)) {
+                                return System.identityHashCode(proxy);
+                            }
+                            if ("equals".equals(name)) {
+                                return proxy == (args != null && args.length > 0
+                                        ? args[0] : null);
+                            }
+                            if ("toString".equals(name)) {
+                                return "PixelCopyListener";
+                            }
+                            if (!finished.compareAndSet(false, true)) {
+                                return null;
+                            }
+                            main.removeCallbacks(timeout);
                             int result = args != null && args.length > 0
                                     && args[0] instanceof Integer
                                     ? (Integer) args[0] : -1;
-                            if (result == 0) {
+                            if (result == 0 && !isBlankBitmap(bitmap)) {
                                 callback.onBitmap(bitmap);
                             } else {
                                 drawFallback(decor, bitmap, callback);
@@ -703,20 +1411,34 @@ final class LayoutCustomizer {
             Method request = pixelCopy.getMethod("request",
                     android.view.Window.class, Bitmap.class,
                     listenerClass, Handler.class);
+            main.postDelayed(timeout, 2500L);
             request.invoke(null, activity.getWindow(), bitmap, listener, main);
         } catch (Throwable t) {
-            drawFallback(decor, bitmap, callback);
+            main.removeCallbacks(timeout);
+            if (finished.compareAndSet(false, true)) {
+                drawFallback(decor, bitmap, callback);
+            }
         }
     }
 
-    private static void drawFallback(View decor, Bitmap bitmap,
-                                     BitmapCallback callback) {
-        try {
-            Canvas canvas = new Canvas(bitmap);
-            decor.draw(canvas);
-            callback.onBitmap(bitmap);
-        } catch (Throwable t) {
-            callback.onBitmap(null);
+    private static void drawFallback(final View decor, final Bitmap bitmap,
+                                     final BitmapCallback callback) {
+        Runnable task = new Runnable() {
+            public void run() {
+                try {
+                    bitmap.eraseColor(Color.WHITE);
+                    Canvas canvas = new Canvas(bitmap);
+                    decor.draw(canvas);
+                    callback.onBitmap(isBlankBitmap(bitmap) ? null : bitmap);
+                } catch (Throwable t) {
+                    callback.onBitmap(null);
+                }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run();
+        } else {
+            main.post(task);
         }
     }
 
@@ -724,40 +1446,86 @@ final class LayoutCustomizer {
                                     final Bitmap bitmap,
                                     final List<Section> sections,
                                     final int decorWidth,
-                                    final int decorHeight) {
+                                    final int decorHeight,
+                                    final String signature,
+                                    final SaveCallback done) {
         new Thread(new Runnable() {
             public void run() {
+                boolean ok = false;
+                String error = "save_failed";
+                Bitmap scaled = bitmap;
                 try {
                     int targetWidth = Math.min(720, bitmap.getWidth());
                     float scale = targetWidth / (float) bitmap.getWidth();
-                    Bitmap scaled = scale < 1f
-                            ? Bitmap.createScaledBitmap(bitmap, targetWidth,
-                                    Math.max(1, Math.round(
-                                            bitmap.getHeight() * scale)), true)
-                            : bitmap;
-                    File file = captureFile(context, screen);
-                    FileOutputStream out = new FileOutputStream(file);
-                    scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
-                    out.close();
-                    float boundScale = scaled.getWidth()
-                            / (float) Math.max(1, decorWidth);
-                    List<Section> scaledSections = new ArrayList<>();
-                    for (Section s : sections) {
-                        Section copy = new Section();
-                        copy.key = s.key;
-                        copy.label = s.label;
-                        copy.left = Math.round(s.left * boundScale);
-                        copy.top = Math.round(s.top * boundScale);
-                        copy.right = Math.round(s.right * boundScale);
-                        copy.bottom = Math.round(s.bottom * boundScale);
-                        copy.right = Math.min(copy.right, scaled.getWidth());
-                        copy.bottom = Math.min(copy.bottom, scaled.getHeight());
-                        if (copy.height() > 0) scaledSections.add(copy);
+                    if (scale < 1f) {
+                        scaled = Bitmap.createScaledBitmap(bitmap, targetWidth,
+                                Math.max(1, Math.round(
+                                        bitmap.getHeight() * scale)), true);
                     }
-                    storeCaptureMeta(screen, scaledSections,
-                            scaled.getWidth(), scaled.getHeight());
+                    File file = captureFile(context, screen);
+                    File parent = file.getParentFile();
+                    if (parent != null && !parent.exists()) parent.mkdirs();
+                    File tmp = new File(file.getAbsolutePath() + ".tmp");
+                    FileOutputStream out = new FileOutputStream(tmp);
+                    boolean compressed = scaled.compress(
+                            Bitmap.CompressFormat.PNG, 100, out);
+                    out.flush();
+                    out.close();
+                    if (!compressed) {
+                        tmp.delete();
+                        error = "compress_failed";
+                    } else {
+                        boolean moved = tmp.renameTo(file);
+                        if (!moved) {
+                            if (file.exists()) file.delete();
+                            moved = tmp.renameTo(file);
+                        }
+                        if (!moved) {
+                            tmp.delete();
+                            error = "rename_failed";
+                        } else {
+                            float boundScale = scaled.getWidth()
+                                    / (float) Math.max(1, decorWidth);
+                            List<Section> scaledSections = new ArrayList<>();
+                            for (Section s : sections) {
+                                Section copy = new Section();
+                                copy.key = s.key;
+                                copy.label = s.label;
+                                copy.left = Math.round(s.left * boundScale);
+                                copy.top = Math.round(s.top * boundScale);
+                                copy.right = Math.round(s.right * boundScale);
+                                copy.bottom = Math.round(s.bottom * boundScale);
+                                copy.right = Math.min(copy.right,
+                                        scaled.getWidth());
+                                copy.bottom = Math.min(copy.bottom,
+                                        scaled.getHeight());
+                                if (copy.height() > 0) scaledSections.add(copy);
+                            }
+                            if (scaledSections.isEmpty()) {
+                                file.delete();
+                                error = "no_sections";
+                            } else {
+                                storeCaptureMeta(screen, scaledSections,
+                                        scaled.getWidth(), scaled.getHeight());
+                                lastCaptureSignature.put(screen, signature);
+                                ok = true;
+                                error = null;
+                            }
+                        }
+                    }
                 } catch (Throwable t) {
                     Log.w(TAG, "save capture fail", t);
+                } finally {
+                    captureInFlight = false;
+                }
+                final boolean resultOk = ok;
+                final String resultError = error;
+                if (done != null) {
+                    main.post(new Runnable() {
+                        public void run() {
+                            done.onDone(resultOk, resultError);
+                        }
+                    });
                 }
             }
         }).start();
@@ -782,12 +1550,15 @@ final class LayoutCustomizer {
         // Still run when the signature matches but views were recycled
         // (a tracked view now shows a different section).
         boolean recycled = false;
-        for (Map.Entry<View, Original> entry : modified.entrySet()) {
-            View view = entry.getKey();
-            if (view.isAttachedToWindow()
-                    && !sectionContains(desired, view, entry.getValue().key)) {
-                recycled = true;
-                break;
+        synchronized (modified) {
+            for (Map.Entry<View, Original> entry : modified.entrySet()) {
+                View view = entry.getKey();
+                if (view.isAttachedToWindow()
+                        && !sectionContains(desired, view,
+                                entry.getValue().key)) {
+                    recycled = true;
+                    break;
+                }
             }
         }
         // New holder views for the same sections (recycled list) also
@@ -1087,7 +1858,8 @@ final class LayoutCustomizer {
     private static void requestWebSections(final String screen,
                                            final View decor) {
         long now = System.currentTimeMillis();
-        if (now - lastWebRequestAt < 3000) return;
+        long minInterval = pendingScreen != null ? 1200L : 3000L;
+        if (now - lastWebRequestAt < minInterval) return;
         final WebView webView = largestWebView(decor);
         if (webView == null) return;
         lastWebRequestAt = now;
@@ -1097,6 +1869,8 @@ final class LayoutCustomizer {
         webView.getLocationOnScreen(webLoc);
         final int offsetX = webLoc[0] - decorLoc[0];
         final int offsetY = webLoc[1] - decorLoc[1];
+        final int webWidth = webView.getWidth();
+        final int webHeight = webView.getHeight();
         String js = "(function(){try{" + WEB_BLOCKS_JS
                 + "var list=blocks();"
                 + "var out=[window.innerWidth+'|'+window.innerHeight];"
@@ -1118,7 +1892,7 @@ final class LayoutCustomizer {
                     try {
                         List<Section> sections = parseWebSections(
                                 screen, unescapeJsString(value), decor,
-                                offsetX, offsetY);
+                                offsetX, offsetY, webWidth, webHeight);
                         if (sections.size() >= 2) {
                             webSections.put(screen, sections);
                             webSectionsAt.put(screen,
@@ -1134,17 +1908,18 @@ final class LayoutCustomizer {
 
     private static List<Section> parseWebSections(String screen, String payload,
                                                   View decor,
-                                                  int offsetX, int offsetY) {
+                                                  int offsetX, int offsetY,
+                                                  int webWidth, int webHeight) {
         List<Section> out = new ArrayList<>();
         if (payload == null || payload.isEmpty()) return out;
         String[] lines = payload.split("\n");
         if (lines.length < 2) return out;
         String[] size = lines[0].split("\\|");
         if (size.length < 2) return out;
-        float scaleX = decor.getWidth()
-                / (float) Math.max(1, parseFloat(size[0]));
-        float scaleY = decor.getHeight()
-                / (float) Math.max(1, parseFloat(size[1]));
+        int refW = webWidth > 0 ? webWidth : decor.getWidth();
+        int refH = webHeight > 0 ? webHeight : decor.getHeight();
+        float scaleX = refW / (float) Math.max(1, parseFloat(size[0]));
+        float scaleY = refH / (float) Math.max(1, parseFloat(size[1]));
         for (int i = 1; i < lines.length; i++) {
             String[] parts = lines[i].split("\t", -1);
             if (parts.length < 7) continue;
