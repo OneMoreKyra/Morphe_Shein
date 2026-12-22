@@ -20,16 +20,58 @@ Shop without popups interrupting you, with automatic coupons and daily rewards.
 
 ### Patches
 
-| App | Package | Supported version | Patches |
-| --- | --- | --- | --- |
-| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups, Automatic coupons, Daily rewards, Hide reward and widget popups, Cleaner home screen, In-app settings |
+**App:** SHEIN `com.zzkko` · **Supported version:** 15.0.1
 
-- **Disable promo popups** — promotional popups no longer interrupt your shopping.
-- **Automatic coupons** — when you open the coupon sheet at checkout, available coupon codes from public pages are tried for you and the one that saves you the most is kept. You can also add your own codes.
-- **Daily rewards** — claim the daily check-in, points and game rewards automatically while you are on the rewards screen.
-- **Hide reward and widget popups** — skip the "you earned points" and "add our widget" popups, plus the floating offers that follow you around the app.
-- **Cleaner home screen** — hide promotional banners and floating offers so you see products first.
-- **In-app settings** — a "Morphe SHEIN" entry on SHEIN's settings screen lets you turn each feature on or off, and choose whether status messages are shown, right inside the app without re-patching.
+<table>
+<tr>
+<td width="50%" valign="top">
+
+🚫 **Disable promo popups**
+
+Promotional popups no longer interrupt your shopping.
+
+</td>
+<td width="50%" valign="top">
+
+🎟️ **Automatic coupons**
+
+When you open the coupon sheet at checkout, available coupon codes from public pages are tried for you and the one that saves you the most is kept. You can also add your own codes.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🎁 **Daily rewards**
+
+Claim the daily check-in, points and game rewards automatically while you are on the rewards screen.
+
+</td>
+<td width="50%" valign="top">
+
+🙈 **Hide reward and widget popups**
+
+Skip the "you earned points" and "add our widget" popups, plus the floating offers that follow you around the app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+✨ **Cleaner home screen**
+
+Hide promotional banners and floating offers so you see products first.
+
+</td>
+<td width="50%" valign="top">
+
+⚙️ **In-app settings**
+
+A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where you can turn each feature on or off and choose whether status messages are shown, right inside the app without re-patching.
+
+</td>
+</tr>
+</table>
 
 All patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
 
@@ -67,16 +109,58 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 ### Parches
 
-| App | Paquete | Versión compatible | Parches |
-| --- | --- | --- | --- |
-| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups, Automatic coupons, Daily rewards, Hide reward and widget popups, Cleaner home screen, In-app settings |
+**App:** SHEIN `com.zzkko` · **Versión compatible:** 15.0.1
 
-- **Disable promo popups** (sin popups promocionales) — las promociones ya no interrumpen tus compras.
-- **Automatic coupons** (cupones automáticos) — al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas y se queda el que más te ahorre. También puedes añadir tus propios códigos.
-- **Daily rewards** (recompensas diarias) — reclama automáticamente el check-in diario, los puntos y las recompensas de los juegos mientras estás en la pantalla de recompensas.
-- **Hide reward and widget popups** (sin popups de recompensas ni de widget) — salta los popups de "ganaste puntos" y "agrega nuestro widget", además de las ofertas flotantes que te siguen por la app.
-- **Cleaner home screen** (inicio más limpio) — oculta los banners promocionales y las ofertas flotantes para ver primero los productos.
-- **In-app settings** (ajustes dentro de la app) — una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN te deja activar o desactivar cada función, y elegir si se muestran los mensajes de estado, desde la misma app sin reparchear.
+<table>
+<tr>
+<td width="50%" valign="top">
+
+🚫 **Disable promo popups** (sin popups promocionales)
+
+Las promociones ya no interrumpen tus compras.
+
+</td>
+<td width="50%" valign="top">
+
+🎟️ **Automatic coupons** (cupones automáticos)
+
+Al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas y se queda el que más te ahorre. También puedes añadir tus propios códigos.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🎁 **Daily rewards** (recompensas diarias)
+
+Reclama automáticamente el check-in diario, los puntos y las recompensas de los juegos mientras estás en la pantalla de recompensas.
+
+</td>
+<td width="50%" valign="top">
+
+🙈 **Hide reward and widget popups** (sin popups de recompensas ni de widget)
+
+Salta los popups de "ganaste puntos" y "agrega nuestro widget", además de las ofertas flotantes que te siguen por la app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+✨ **Cleaner home screen** (inicio más limpio)
+
+Oculta los banners promocionales y las ofertas flotantes para ver primero los productos.
+
+</td>
+<td width="50%" valign="top">
+
+⚙️ **In-app settings** (ajustes dentro de la app)
+
+Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función y elegir si se muestran los mensajes de estado, desde la misma app sin reparchear.
+
+</td>
+</tr>
+</table>
 
 Todos los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
 
