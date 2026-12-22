@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T01:28:09",
-  "description": "## [1.1.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.0.0...v1.1.0) (2026-12-22)\n\n### Features\n\n* automatic coupons, daily rewards, cleaner home and in-app settings ([e279632](https://github.com/OneMoreKyra/Morphe_Shein/commit/e279632c4d7ebaeaee64b1876b9c2d766b502844))\n\n### Bug Fixes\n\n* add extension AndroidManifest so CI can build the extension ([dca5a02](https://github.com/OneMoreKyra/Morphe_Shein/commit/dca5a020bb9d510d6241670bb87b77e9f6b10aad))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.1.0/patches-1.1.0.mpp",
+  "created_at": "2026-12-22T01:44:19",
+  "description": "## [1.2.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.1.0...v1.2.0) (2026-12-22)\n\n### Features\n\n* **settings:** open mod settings in its own SHEIN-styled screen ([bb09c8b](https://github.com/OneMoreKyra/Morphe_Shein/commit/bb09c8bf6d0a2cb904d184b9ab75ab9784ac3ab4))\n\n### Documentation\n\n* **readme:** show each patch in its own card ([980a39b](https://github.com/OneMoreKyra/Morphe_Shein/commit/980a39b17a253c310d3e561fbe2b43b07cf393d2))\n\n### Release\n\n* **commits:** sign automatic release commits as OneMoreKyra ([878f739](https://github.com/OneMoreKyra/Morphe_Shein/commit/878f7397869118572e4b4d9ee34288c4b927ba0c))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.2.0/patches-1.2.0.mpp",
   "signature_download_url": "",
-  "version": "1.1.0"
+  "version": "1.2.0"
 }
