@@ -1,3 +1,17 @@
+## [1.2.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.1.0...v1.2.0) (2026-12-22)
+
+### Features
+
+* **settings:** open mod settings in its own SHEIN-styled screen ([bb09c8b](https://github.com/OneMoreKyra/Morphe_Shein/commit/bb09c8bf6d0a2cb904d184b9ab75ab9784ac3ab4))
+
+### Documentation
+
+* **readme:** show each patch in its own card ([980a39b](https://github.com/OneMoreKyra/Morphe_Shein/commit/980a39b17a253c310d3e561fbe2b43b07cf393d2))
+
+### Release
+
+* **commits:** sign automatic release commits as OneMoreKyra ([878f739](https://github.com/OneMoreKyra/Morphe_Shein/commit/878f7397869118572e4b4d9ee34288c4b927ba0c))
+
 ## [1.1.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.0.0...v1.1.0) (2026-12-22)
 
 ### Features
