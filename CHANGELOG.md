@@ -1,3 +1,9 @@
+## [1.7.0-dev.3](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2026-12-22)
+
+### Features
+
+* make the customize editor cleaner and easier to use ([9df014e](https://github.com/OneMoreKyra/Morphe_Shein/commit/9df014e190100173c95a561b469dd43a13cecb93))
+
 ## [1.7.0-dev.2](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-22)
 
 ### Bug Fixes
