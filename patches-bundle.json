@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T18:24:15",
-  "description": "## [1.7.0-dev.2](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-22)\n\n### Bug Fixes\n\n* fix section capture and automatically capture missing screenshots ([63763d3](https://github.com/OneMoreKyra/Morphe_Shein/commit/63763d3bec884e91a9db08491063e31d8a4faf9a))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.2/patches-1.7.0-dev.2.mpp",
+  "created_at": "2026-12-22T18:41:45",
+  "description": "## [1.7.0-dev.3](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2026-12-22)\n\n### Features\n\n* make the customize editor cleaner and easier to use ([9df014e](https://github.com/OneMoreKyra/Morphe_Shein/commit/9df014e190100173c95a561b469dd43a13cecb93))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.3/patches-1.7.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.2"
+  "version": "1.7.0-dev.3"
 }
