@@ -1,0 +1,35 @@
+{
+  "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
+  "version": "1.0.0",
+  "patches": [
+    {
+      "name": "Disable promo popups",
+      "description": "Blocks promotional popups so they do not interrupt shopping.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": null,
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    }
+  ]
+}

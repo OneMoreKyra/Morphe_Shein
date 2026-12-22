@@ -1,16 +1,45 @@
 package app.kyra.patches.shein
 
 import app.morphe.patcher.Fingerprint
+import com.android.tools.smali.dexlib2.AccessFlags
 
-// Classes verified present in SHEIN 15.0.1 (2851) base.apk dex:
-// com/shein/pop/*, com/shein/cart/manager/CartLureBubbleHandler,
-// com/zzkko/bussiness/checkout/dialog/ApplyCouponCodeDialog.
-// Method-level fingerprints still need jadx/dexdump method dump to pin
-// exact show/prepare signatures before first build; do not guess them.
-object CartLureBubbleFingerprint : Fingerprint(
-    definingClass = "Lcom/shein/cart/manager/CartLureBubbleHandler;"
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes2.dex:
+// PopPageData.showPop / internalShowPop / showPopByManual are the
+// public final entry points that display promotional popups.
+object ShowPopFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/pop/model/PopPageData;",
+    name = "showPop",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/app/Activity;",
+        "[Lcom/shein/pop/model/PopTriggerType;",
+        "Landroidx/fragment/app/Fragment;",
+        "Lcom/shein/pop/core/PopProcessController;"
+    )
 )
 
-object ApplyCouponDialogFingerprint : Fingerprint(
-    definingClass = "Lcom/zzkko/bussiness/checkout/dialog/ApplyCouponCodeDialog;"
+object InternalShowPopFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/pop/model/PopPageData;",
+    name = "internalShowPop",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/app/Activity;",
+        "Lcom/shein/pop/model/PopContentData;",
+        "Landroidx/fragment/app/Fragment;",
+        "Lcom/shein/pop/core/PopProcessController;"
+    )
+)
+
+object ShowPopByManualFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/pop/model/PopPageData;",
+    name = "showPopByManual",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = listOf(
+        "Landroid/app/Activity;",
+        "Landroidx/fragment/app/Fragment;",
+        "Lcom/shein/pop/core/PopProcessController;"
+    )
 )
