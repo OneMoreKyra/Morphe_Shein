@@ -117,6 +117,7 @@ public final class SheinExtension {
 
                             public void onActivityPaused(Activity a) {
                                 if (current.get() == a) current = new WeakReference<>(null);
+                                removeSettingsEntry(a);
                             }
 
                             public void onActivityStopped(Activity a) {
@@ -561,11 +562,61 @@ public final class SheinExtension {
 
     // ---------- in-app settings ----------
 
-    private static boolean isSettingsScreen(Activity a, String text) {
-        if (a.getClass().getName().contains("SettingActivity")) return true;
-        return (text.contains("ajustes") && text.contains("notificaciones"))
-                || (text.contains("configuracion") && text.contains("idioma"))
-                || (text.contains("settings") && text.contains("notifications"));
+    /** Text of the views actually on screen (hidden tabs/fragments excluded). */
+    private static String visibleText(View root) {
+        StringBuilder sb = new StringBuilder();
+        List<View> all = new ArrayList<>();
+        collectViews(root, all, 0);
+        for (View x : all) {
+            if (!x.isShown()) continue;
+            if (x instanceof TextView) {
+                CharSequence t = ((TextView) x).getText();
+                if (t != null) sb.append(t).append(' ');
+            }
+            CharSequence cd = x.getContentDescription();
+            if (cd != null) sb.append(cd).append(' ');
+        }
+        return norm(sb.toString());
+    }
+
+    /**
+     * True only on SHEIN's own Settings screen. The exact activity class is
+     * definitive; otherwise several rows that only exist there must be
+     * visible at once. Reading every text in the hierarchy (including
+     * hidden tabs) made the entry pill appear all over the app, e.g. over
+     * the cart's buy button, so only visible text counts and shopping
+     * screens are ruled out explicitly.
+     */
+    private static boolean isSettingsScreen(Activity a, View decor) {
+        String cls = a.getClass().getName();
+        if (cls.endsWith(".SettingActivity") || cls.endsWith("/SettingActivity")) return true;
+        String text = visibleText(decor);
+        if (text.contains("carrito") || text.contains("mis cupones")
+                || text.contains("aplicar cupon") || text.contains("my coupons")) {
+            return false;
+        }
+        String[] rows = {"mi libreta de direcciones", "mis opciones de pago",
+                "administrar mi cuenta", "preferencias de contacto",
+                "lista de contactos bloqueados", "borrar cache",
+                "politica de privacidad y cookies", "terminos y condiciones",
+                "calificacion y comentarios", "my address book",
+                "my payment options", "manage my account", "contact preferences",
+                "blocked contacts", "clear cache", "privacy policy",
+                "terms and conditions", "rate and review"};
+        int hits = 0;
+        for (String row : rows) if (text.contains(row)) hits++;
+        return hits >= 3;
+    }
+
+    private static void removeSettingsEntry(Activity a) {
+        try {
+            if (a == null || a.getWindow() == null) return;
+            View decor = a.getWindow().getDecorView();
+            if (!(decor instanceof FrameLayout)) return;
+            View existing = ((FrameLayout) decor).findViewWithTag(SETTINGS_ENTRY_TAG);
+            if (existing != null) ((FrameLayout) decor).removeView(existing);
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -578,7 +629,7 @@ public final class SheinExtension {
         if (!(decor instanceof FrameLayout)) return;
         FrameLayout frame = (FrameLayout) decor;
         View existing = frame.findViewWithTag(SETTINGS_ENTRY_TAG);
-        boolean show = featureOn(FEATURE_SETTINGS, "settingsEntry") && isSettingsScreen(a, decorText);
+        boolean show = featureOn(FEATURE_SETTINGS, "settingsEntry") && isSettingsScreen(a, decor);
         if (!show) {
             if (existing != null) frame.removeView(existing);
             return;
