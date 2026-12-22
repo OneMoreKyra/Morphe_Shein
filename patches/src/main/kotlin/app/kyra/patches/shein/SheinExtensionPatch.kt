@@ -15,6 +15,7 @@ internal const val FEATURE_DAILY_REWARDS = 4
 internal const val FEATURE_REWARD_WIDGET_POPUPS = 8
 internal const val FEATURE_CLEANER_HOME = 16
 internal const val FEATURE_SETTINGS = 32
+internal const val FEATURE_CUSTOMIZE = 64
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -82,6 +83,13 @@ val cleanerHomePatch = featurePatch(
     name = "Cleaner home screen",
     description = "Hides promotional banners and floating offers on the home screen.",
     feature = FEATURE_CLEANER_HOME
+)
+
+@Suppress("unused")
+val customizeHomeProfilePatch = featurePatch(
+    name = "Customize home and profile",
+    description = "Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app.",
+    feature = FEATURE_CUSTOMIZE
 )
 
 // Internal patch, not shown in the patch list: declares the mod settings

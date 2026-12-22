@@ -62,6 +62,7 @@ public final class SheinExtension {
     public static final int FEATURE_REWARD_WIDGET_POPUPS = 8;
     public static final int FEATURE_CLEANER_HOME = 16;
     public static final int FEATURE_SETTINGS = 32;
+    public static final int FEATURE_CUSTOMIZE = 64;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -161,6 +162,14 @@ public final class SheinExtension {
 
     static int featuresMask() {
         return features;
+    }
+
+    static SharedPreferences prefs() {
+        return prefs;
+    }
+
+    static Context appContext() {
+        return ctx;
     }
 
     static String userCodes() {
@@ -324,6 +333,9 @@ public final class SheinExtension {
         if (featureOn(FEATURE_CLEANER_HOME, "cleanerHome")
                 && a.getClass().getName().contains("MainTabsActivity")) {
             hidePromoBanners(decor, 0);
+        }
+        if ((features & FEATURE_CUSTOMIZE) != 0) {
+            LayoutCustomizer.handle(a, decor);
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")) scanWebPopups();
         if (featureOn(FEATURE_DAILY_REWARDS, "dailyRewards")) maybeStartGames(a);
@@ -906,6 +918,10 @@ public final class SheinExtension {
             if ((features & FEATURE_CLEANER_HOME) != 0) {
                 addToggle(a, layout, t("Inicio más limpio", "Cleaner home screen"),
                         "cleanerHome", true);
+            }
+            if ((features & FEATURE_CUSTOMIZE) != 0) {
+                addToggle(a, layout, t("Perfil a tu gusto", "Profile your way"),
+                        "profileCustom", true);
             }
             addToggle(a, layout, t("Mostrar toast como status", "Show toast as status"),
                     "showToastStatus", false);

@@ -71,6 +71,18 @@ A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where 
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+🎨 **Customize home and profile**
+
+Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel.
+
+</td>
+<td width="50%" valign="top">
+
+</td>
+</tr>
 </table>
 
 All patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
@@ -160,6 +172,18 @@ Oculta los banners promocionales y las ofertas flotantes para ver primero los pr
 ⚙️ **In-app settings** (ajustes dentro de la app)
 
 Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función y elegir exactamente qué mensajes de estado quieres ver, desde la misma app sin reparchear.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🎨 **Customize home and profile** (inicio y perfil a tu gusto)
+
+Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono.
+
+</td>
+<td width="50%" valign="top">
 
 </td>
 </tr>

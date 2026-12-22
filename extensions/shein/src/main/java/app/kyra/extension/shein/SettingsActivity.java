@@ -1,18 +1,23 @@
 package app.kyra.extension.shein;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -57,6 +62,16 @@ public final class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         density = getResources().getDisplayMetrics().density;
+
+        // Same activity, editor mode: customize home/profile on a real
+        // capture of the user's own app. Reusing this activity avoids
+        // declaring a new one in the patched manifest.
+        String customizeScreen = getIntent() != null
+                ? getIntent().getStringExtra("customizeScreen") : null;
+        if (customizeScreen != null) {
+            buildEditor(customizeScreen);
+            return;
+        }
 
         Window window = getWindow();
         window.setStatusBarColor(Color.WHITE);
@@ -137,14 +152,29 @@ public final class SettingsActivity extends Activity {
                     "ic_gift_box", "sui_icon_me_free_gift",
                     "checkout_img_club_gift");
         }
-        if ((features & SheinExtension.FEATURE_CLEANER_HOME) != 0) {
-            featureToggleRow(featuresCard, first,
+        boolean hasCustomize =
+                (features & SheinExtension.FEATURE_CUSTOMIZE) != 0;
+        if ((features & SheinExtension.FEATURE_CLEANER_HOME) != 0
+                || hasCustomize) {
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Inicio más limpio", "Cleaner home screen"),
                     "cleanerHome",
                     SheinExtension.t(
-                            "Afecta a la pantalla de inicio: oculta los banners promocionales y las ofertas flotantes.",
-                            "Affects the home screen: hides promotional banners and floating offers."),
+                            "Afecta a la pantalla de inicio: oculta los banners promocionales y las ofertas flotantes. Con Personalizar eliges qué secciones se ven y en qué orden.",
+                            "Affects the home screen: hides promotional banners and floating offers. With Customize you choose which sections show and in what order."),
+                    hasCustomize ? LayoutCustomizer.SCREEN_HOME : null,
                     "sui_icon_home_s", "ic_widget_flash_super_deal");
+        }
+        if (hasCustomize) {
+            featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Perfil a tu gusto", "Profile your way"),
+                    "profileCustom",
+                    SheinExtension.t(
+                            "Afecta a tu pantalla de perfil (Yo): oculta y reordena sus secciones a tu gusto, sobre una captura real de tu app.",
+                            "Affects your profile screen (Me): hide and reorder its sections your way, on a real capture of your app."),
+                    LayoutCustomizer.SCREEN_PROFILE,
+                    "sui_icon_me_2xs_fill", "ico_default_avatar",
+                    "ic_kids_profile");
         }
 
         // --- Section: Toasts ---
@@ -538,6 +568,21 @@ public final class SettingsActivity extends Activity {
                                      String label, String key,
                                      String description,
                                      String... imageNames) {
+        return featureToggleRow(card, first, label, key, description,
+                null, imageNames);
+    }
+
+    /**
+     * Same, plus a "Customize" button at the bottom right of the row
+     * that opens the section editor for that screen. The button works
+     * even when the switch is off; the switch only governs whether
+     * the saved layout is applied.
+     */
+    private boolean featureToggleRow(LinearLayout card, boolean first,
+                                     String label, String key,
+                                     String description,
+                                     final String customizeScreen,
+                                     String... imageNames) {
         toggleRow(card, first, label, key, true);
 
         LinearLayout sub = new LinearLayout(this);
@@ -570,7 +615,433 @@ public final class SettingsActivity extends Activity {
         sub.addView(text, textLp);
 
         card.addView(sub);
+
+        if (customizeScreen != null) {
+            LinearLayout buttonRow = new LinearLayout(this);
+            buttonRow.setOrientation(LinearLayout.HORIZONTAL);
+            buttonRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            buttonRow.setPadding(dp(16), 0, dp(16), dp(12));
+            TextView customize = new TextView(this);
+            customize.setText(SheinExtension.t(
+                    "Personalizar  ›", "Customize  ›"));
+            customize.setTextSize(14);
+            customize.setTypeface(Typeface.DEFAULT_BOLD);
+            customize.setTextColor(PINK);
+            customize.setGravity(Gravity.CENTER);
+            customize.setPadding(dp(16), dp(8), dp(16), dp(8));
+            GradientDrawable buttonBg = new GradientDrawable();
+            buttonBg.setColor(0xFFFFF0F5);
+            buttonBg.setCornerRadius(dp(20));
+            buttonBg.setStroke(dp(1), PINK);
+            customize.setBackground(buttonBg);
+            customize.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent intent = new Intent(
+                            SettingsActivity.this, SettingsActivity.class);
+                    intent.putExtra("customizeScreen", customizeScreen);
+                    startActivity(intent);
+                }
+            });
+            buttonRow.addView(customize);
+            card.addView(buttonRow);
+        }
         return false;
+    }
+
+    // ---------- customize editor (real capture, One UI style) ----------
+
+    private String editorScreen;
+    private Bitmap editorBitmap;
+    private final java.util.List<LayoutCustomizer.Section> editorSections =
+            new java.util.ArrayList<>();
+    private final java.util.Set<String> editorHidden =
+            new java.util.HashSet<>();
+    private LinearLayout editorSlices;
+    private int dragIndex = -1;
+    private int dragTarget = -1;
+    private float dragStartY;
+    private View dragView;
+
+    /**
+     * Editor over a real capture of the user's own home/profile
+     * screen, cut into section slices stacked in the chosen order.
+     * Each slice has a "−" badge to hide it ("+" to bring it back,
+     * shown dimmed) and a drag handle to reorder, like One UI's
+     * quick panel editor. No preset picture: without a capture yet,
+     * it asks the user to open that tab once first.
+     */
+    private void buildEditor(final String screen) {
+        editorScreen = screen;
+        Window window = getWindow();
+        window.setStatusBarColor(Color.WHITE);
+        window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BACKGROUND);
+        root.addView(editorHeader(screen));
+
+        java.io.File capture = LayoutCustomizer.captureFile(this, screen);
+        java.util.List<LayoutCustomizer.Section> captured =
+                LayoutCustomizer.capturedSections(screen);
+        if (!capture.exists() || captured.isEmpty()) {
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(16), dp(16), dp(16), dp(24));
+            LinearLayout card = card(content, SheinExtension.t(
+                    "Falta tu captura", "Your capture is missing"));
+            boolean profile = LayoutCustomizer.SCREEN_PROFILE.equals(screen);
+            card.addView(note(SheinExtension.t(
+                    profile
+                            ? "Abre una vez tu pantalla de perfil (Yo) en SHEIN y vuelve aquí: el ajuste se hace sobre una captura real de tu app, con tus secciones tal como las ves. La captura se guarda solo en tu teléfono."
+                            : "Abre una vez la pantalla de inicio (Comprar) en SHEIN y vuelve aquí: el ajuste se hace sobre una captura real de tu app, con tus secciones tal como las ves. La captura se guarda solo en tu teléfono.",
+                    profile
+                            ? "Open your profile screen (Me) in SHEIN once and come back: editing happens on a real capture of your app, with your sections as you see them. The capture is stored only on your phone."
+                            : "Open the home screen (Shop) in SHEIN once and come back: editing happens on a real capture of your app, with your sections as you see them. The capture is stored only on your phone.")));
+            root.addView(content);
+            setContentView(root);
+            return;
+        }
+
+        editorBitmap = BitmapFactory.decodeFile(capture.getAbsolutePath());
+        if (editorBitmap == null) {
+            finish();
+            return;
+        }
+        // Start from the saved layout, then any new captured sections.
+        java.util.Map<String, LayoutCustomizer.Section> byKey =
+                new java.util.LinkedHashMap<>();
+        for (LayoutCustomizer.Section s : captured) byKey.put(s.key, s);
+        editorSections.clear();
+        for (String key : LayoutCustomizer.savedOrder(screen)) {
+            LayoutCustomizer.Section s = byKey.remove(key);
+            if (s != null) editorSections.add(s);
+        }
+        editorSections.addAll(byKey.values());
+        editorHidden.clear();
+        editorHidden.addAll(LayoutCustomizer.savedHidden(screen));
+
+        TextView hint = note(SheinExtension.t(
+                "Toca − para ocultar una sección y arrastra ≡ para cambiar el orden. Es tu captura real: así se ve tu cuenta.",
+                "Tap − to hide a section and drag ≡ to change the order. This is your real capture: this is how your account looks."));
+        hint.setPadding(dp(16), dp(12), dp(16), dp(8));
+        root.addView(hint);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        editorSlices = new LinearLayout(this);
+        editorSlices.setOrientation(LinearLayout.VERTICAL);
+        editorSlices.setPadding(dp(16), dp(4), dp(16), dp(16));
+        scroll.addView(editorSlices);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        rebuildSlices();
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setBackgroundColor(Color.WHITE);
+        actions.setPadding(dp(16), dp(12), dp(16), dp(16));
+        actions.setElevation(dp(4));
+
+        TextView reset = new TextView(this);
+        reset.setText(SheinExtension.t("Restablecer", "Reset"));
+        reset.setTextSize(15);
+        reset.setTypeface(Typeface.DEFAULT_BOLD);
+        reset.setTextColor(PINK);
+        reset.setGravity(Gravity.CENTER);
+        reset.setPadding(dp(18), dp(12), dp(18), dp(12));
+        GradientDrawable resetBg = new GradientDrawable();
+        resetBg.setColor(Color.WHITE);
+        resetBg.setCornerRadius(dp(24));
+        resetBg.setStroke(dp(1), PINK);
+        reset.setBackground(resetBg);
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                LayoutCustomizer.resetLayout(screen);
+                editorHidden.clear();
+                editorSections.clear();
+                editorSections.addAll(
+                        LayoutCustomizer.capturedSections(screen));
+                rebuildSlices();
+            }
+        });
+        actions.addView(reset);
+
+        View spacer = new View(this);
+        actions.addView(spacer, new LinearLayout.LayoutParams(
+                0, dp(1), 1f));
+
+        TextView save = new TextView(this);
+        save.setText(SheinExtension.t("Guardar", "Save"));
+        save.setTextSize(15);
+        save.setTypeface(Typeface.DEFAULT_BOLD);
+        save.setTextColor(Color.WHITE);
+        save.setGravity(Gravity.CENTER);
+        save.setPadding(dp(28), dp(12), dp(28), dp(12));
+        GradientDrawable saveBg = new GradientDrawable();
+        saveBg.setColor(PINK);
+        saveBg.setCornerRadius(dp(24));
+        save.setBackground(saveBg);
+        save.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                java.util.List<String> order = new java.util.ArrayList<>();
+                for (LayoutCustomizer.Section s : editorSections) {
+                    order.add(s.key);
+                }
+                LayoutCustomizer.saveLayout(screen, order, editorHidden);
+                finish();
+            }
+        });
+        actions.addView(save);
+        root.addView(actions);
+        setContentView(root);
+    }
+
+    private LinearLayout editorHeader(String screen) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundColor(Color.WHITE);
+        header.setPadding(dp(8), dp(10), dp(16), dp(10));
+        header.setElevation(dp(2));
+
+        TextView back = new TextView(this);
+        back.setText("‹");
+        back.setTextSize(30);
+        back.setTextColor(TEXT);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(dp(10), 0, dp(10), dp(4));
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        header.addView(back);
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        boolean profile = LayoutCustomizer.SCREEN_PROFILE.equals(screen);
+        title.setText(profile
+                ? SheinExtension.t("Personalizar perfil", "Customize profile")
+                : SheinExtension.t("Personalizar inicio", "Customize home"));
+        title.setTextSize(18);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(TEXT);
+        titles.addView(title);
+        TextView subtitle = new TextView(this);
+        subtitle.setText(SheinExtension.t(
+                "Oculta y reordena las secciones a tu gusto",
+                "Hide and reorder sections your way"));
+        subtitle.setTextSize(13);
+        subtitle.setTextColor(TEXT_MUTED);
+        titles.addView(subtitle);
+        header.addView(titles);
+        return header;
+    }
+
+    /** Rebuilds the section slices in the current editor order. */
+    private void rebuildSlices() {
+        if (editorSlices == null || editorBitmap == null) return;
+        editorSlices.removeAllViews();
+        int width = getResources().getDisplayMetrics().widthPixels - dp(32);
+        for (int i = 0; i < editorSections.size(); i++) {
+            editorSlices.addView(sliceView(i, width));
+        }
+    }
+
+    private View sliceView(final int index, int width) {
+        final LayoutCustomizer.Section section = editorSections.get(index);
+        final boolean hidden = editorHidden.contains(section.key);
+
+        FrameLayout frame = new FrameLayout(this);
+        GradientDrawable frameBg = new GradientDrawable();
+        frameBg.setColor(Color.WHITE);
+        frameBg.setCornerRadius(dp(12));
+        frameBg.setStroke(dp(1), index == dragIndex ? PINK : DIVIDER);
+        frame.setBackground(frameBg);
+        frame.setElevation(dp(1));
+        LinearLayout.LayoutParams frameLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        frameLp.setMargins(0, 0, 0, dp(10));
+        frame.setLayoutParams(frameLp);
+
+        int left = Math.max(0, Math.min(section.left,
+                editorBitmap.getWidth() - 1));
+        int top = Math.max(0, Math.min(section.top,
+                editorBitmap.getHeight() - 1));
+        int cropWidth = Math.max(1, Math.min(section.right - left,
+                editorBitmap.getWidth() - left));
+        int cropHeight = Math.max(1, Math.min(section.bottom - top,
+                editorBitmap.getHeight() - top));
+        Bitmap crop = Bitmap.createBitmap(
+                editorBitmap, left, top, cropWidth, cropHeight);
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(crop);
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
+        image.setAlpha(hidden ? 0.3f : 1f);
+        int imageHeight = Math.max(dp(40),
+                Math.round(cropHeight * (width / (float) cropWidth)));
+        frame.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, imageHeight));
+
+        // Hide/show badge, top left, like One UI's "−".
+        TextView badge = new TextView(this);
+        badge.setText(hidden ? "+" : "−");
+        badge.setTextSize(18);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setTextColor(Color.WHITE);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setShape(GradientDrawable.OVAL);
+        badgeBg.setColor(hidden ? 0xFF4CAF50 : 0xFFE53935);
+        badgeBg.setStroke(dp(2), Color.WHITE);
+        badge.setBackground(badgeBg);
+        badge.setElevation(dp(3));
+        FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
+                dp(32), dp(32));
+        badgeLp.gravity = Gravity.TOP | Gravity.START;
+        badgeLp.setMargins(dp(8), dp(8), 0, 0);
+        badge.setLayoutParams(badgeLp);
+        badge.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (editorHidden.contains(section.key)) {
+                    editorHidden.remove(section.key);
+                } else {
+                    editorHidden.add(section.key);
+                }
+                rebuildSlices();
+            }
+        });
+        frame.addView(badge);
+
+        // Section label chip, bottom left.
+        if (section.label != null && !section.label.isEmpty()) {
+            TextView label = new TextView(this);
+            label.setText(section.label);
+            label.setTextSize(12);
+            label.setTextColor(Color.WHITE);
+            label.setPadding(dp(10), dp(4), dp(10), dp(4));
+            GradientDrawable labelBg = new GradientDrawable();
+            labelBg.setColor(0xAA000000);
+            labelBg.setCornerRadius(dp(12));
+            label.setBackground(labelBg);
+            FrameLayout.LayoutParams labelLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            labelLp.gravity = Gravity.BOTTOM | Gravity.START;
+            labelLp.setMargins(dp(8), 0, dp(56), dp(8));
+            label.setLayoutParams(labelLp);
+            frame.addView(label);
+        }
+
+        // Drag handle, right center.
+        TextView handle = new TextView(this);
+        handle.setText("≡");
+        handle.setTextSize(22);
+        handle.setTypeface(Typeface.DEFAULT_BOLD);
+        handle.setTextColor(TEXT);
+        handle.setGravity(Gravity.CENTER);
+        GradientDrawable handleBg = new GradientDrawable();
+        handleBg.setColor(0xEEFFFFFF);
+        handleBg.setCornerRadius(dp(12));
+        handleBg.setStroke(dp(1), DIVIDER);
+        handle.setBackground(handleBg);
+        handle.setElevation(dp(3));
+        FrameLayout.LayoutParams handleLp = new FrameLayout.LayoutParams(
+                dp(44), dp(56));
+        handleLp.gravity = Gravity.CENTER_VERTICAL | Gravity.END;
+        handleLp.setMargins(0, 0, dp(8), 0);
+        handle.setLayoutParams(handleLp);
+        final FrameLayout sliceFrame = frame;
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent event) {
+                return onDragHandleTouch(index, sliceFrame, event);
+            }
+        });
+        frame.addView(handle);
+        return frame;
+    }
+
+    /**
+     * Drag to reorder, like One UI's panel editor: the slice follows
+     * the finger, the others shift to make room, and the new order
+     * is committed on release. Views are never rebuilt mid-gesture,
+     * which would break the touch sequence.
+     */
+    private boolean onDragHandleTouch(int index, View slice,
+                                      MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragIndex = index;
+                dragTarget = index;
+                dragView = slice;
+                dragStartY = event.getRawY();
+                slice.bringToFront();
+                slice.setElevation(dp(6));
+                if (editorSlices.getParent() instanceof View) {
+                    ((View) editorSlices.getParent())
+                            .requestDisallowInterceptTouchEvent(true);
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (dragIndex < 0 || dragView == null) return true;
+                float dy = event.getRawY() - dragStartY;
+                dragView.setTranslationY(dy);
+                // Slot tops from the current slice heights.
+                int count = editorSlices.getChildCount();
+                int[] tops = new int[count];
+                int cursor = 0;
+                for (int i = 0; i < count; i++) {
+                    tops[i] = cursor;
+                    cursor += editorSlices.getChildAt(i).getHeight()
+                            + dp(10);
+                }
+                int draggedHeight = dragView.getHeight() + dp(10);
+                int center = tops[dragIndex] + Math.round(dy)
+                        + dragView.getHeight() / 2;
+                int target = dragIndex;
+                for (int i = 0; i < count; i++) {
+                    int slotCenter = tops[i]
+                            + editorSlices.getChildAt(i).getHeight() / 2;
+                    if (center > slotCenter) target = i;
+                }
+                dragTarget = Math.max(0, Math.min(count - 1, target));
+                for (int i = 0; i < count; i++) {
+                    if (i == dragIndex) continue;
+                    View child = editorSlices.getChildAt(i);
+                    float shift = 0f;
+                    if (dragTarget > dragIndex
+                            && i > dragIndex && i <= dragTarget) {
+                        shift = -draggedHeight;
+                    } else if (dragTarget < dragIndex
+                            && i < dragIndex && i >= dragTarget) {
+                        shift = draggedHeight;
+                    }
+                    child.setTranslationY(shift);
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (dragIndex >= 0 && dragTarget >= 0
+                        && dragTarget != dragIndex
+                        && event.getActionMasked()
+                                == MotionEvent.ACTION_UP) {
+                    LayoutCustomizer.Section moved =
+                            editorSections.remove(dragIndex);
+                    editorSections.add(dragTarget, moved);
+                }
+                dragIndex = -1;
+                dragTarget = -1;
+                dragView = null;
+                rebuildSlices();
+                return true;
+            default:
+                return false;
+        }
     }
 
     /**
