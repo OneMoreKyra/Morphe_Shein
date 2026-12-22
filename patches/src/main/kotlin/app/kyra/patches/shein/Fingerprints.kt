@@ -43,3 +43,14 @@ object ShowPopByManualFingerprint : Fingerprint(
         "Lcom/shein/pop/core/PopProcessController;"
     )
 )
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
+// the app's Application subclass. The class and method names are not
+// obfuscated, which keeps this working across nearby app versions.
+object ApplicationOnCreateFingerprint : Fingerprint(
+    definingClass = "Lcom/zzkko/app/ZzkkoApplication;",
+    name = "onCreate",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = emptyList()
+)

@@ -4,7 +4,7 @@
 
 **Patches for SHEIN, applied with [Morphe](https://morphe.software/)**
 
-Shop without promotional popups interrupting you.
+Shop without popups interrupting you, with automatic coupons and daily rewards.
 
 [![Latest release](https://img.shields.io/github/v/release/OneMoreKyra/Morphe_Shein?label=release)](https://github.com/OneMoreKyra/Morphe_Shein/releases)
 [![Downloads](https://img.shields.io/github/downloads/OneMoreKyra/Morphe_Shein/total?label=downloads)](https://github.com/OneMoreKyra/Morphe_Shein/releases)
@@ -22,9 +22,16 @@ Shop without promotional popups interrupting you.
 
 | App | Package | Supported version | Patches |
 | --- | --- | --- | --- |
-| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups |
+| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups, Automatic coupons, Daily rewards, Hide reward and widget popups, Cleaner home screen, In-app settings |
 
-- **Disable promo popups** — promotional popups no longer interrupt your shopping. Enabled by default.
+- **Disable promo popups** — promotional popups no longer interrupt your shopping.
+- **Automatic coupons** — when you open the coupon sheet at checkout, available coupon codes from public pages are tried for you and the one that saves you the most is kept. You can also add your own codes.
+- **Daily rewards** — claim the daily check-in, points and game rewards automatically while you are on the rewards screen.
+- **Hide reward and widget popups** — skip the "you earned points" and "add our widget" popups, plus the floating offers that follow you around the app.
+- **Cleaner home screen** — hide promotional banners and floating offers so you see products first.
+- **In-app settings** — a "Morphe SHEIN" entry on SHEIN's settings screen lets you turn each feature on or off, and choose whether status messages are shown, right inside the app without re-patching.
+
+All patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
 
 ### How to use
 
@@ -42,12 +49,12 @@ Shop without promotional popups interrupting you.
 
 ### Coming soon
 
-These features are **not included yet** — for now, "Disable promo popups" is the only patch. They are planned for upcoming releases:
+These features are **not included yet**. They are planned for upcoming releases:
 
-- 🎟️ **Automatic coupons** — try available coupon codes at checkout for you and keep the one that saves you the most.
-- 🎁 **Daily rewards** — claim the daily check-in, points and game rewards automatically when you open the app.
-- 🚫 **No reward or widget popups** — skip the "you earned points" and "add our widget" popups, plus the floating offers that follow you around the app.
-- 🏠 **Cleaner home screen** — hide promotional banners so you see products first.
+- 🙈 **Hide sponsored products** — remove sponsored and recommended items from search results and product lists.
+- ⭐ **Automatic points** — apply your SHEIN points automatically at checkout so they never go to waste.
+- 📉 **Price-drop alerts** — get notified when something in your favorites drops in price.
+- 🔕 **No forced-update nags** — skip the "update the app" prompts that block your shopping.
 - 🔄 **Newer SHEIN versions** — support for newer app versions as they come out.
 
 ### Disclaimer
@@ -62,9 +69,16 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 | App | Paquete | Versión compatible | Parches |
 | --- | --- | --- | --- |
-| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups |
+| SHEIN | `com.zzkko` | 15.0.1 | Disable promo popups, Automatic coupons, Daily rewards, Hide reward and widget popups, Cleaner home screen, In-app settings |
 
-- **Disable promo popups** (sin popups promocionales) — las promociones ya no interrumpen tus compras. Activado por defecto.
+- **Disable promo popups** (sin popups promocionales) — las promociones ya no interrumpen tus compras.
+- **Automatic coupons** (cupones automáticos) — al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas y se queda el que más te ahorre. También puedes añadir tus propios códigos.
+- **Daily rewards** (recompensas diarias) — reclama automáticamente el check-in diario, los puntos y las recompensas de los juegos mientras estás en la pantalla de recompensas.
+- **Hide reward and widget popups** (sin popups de recompensas ni de widget) — salta los popups de "ganaste puntos" y "agrega nuestro widget", además de las ofertas flotantes que te siguen por la app.
+- **Cleaner home screen** (inicio más limpio) — oculta los banners promocionales y las ofertas flotantes para ver primero los productos.
+- **In-app settings** (ajustes dentro de la app) — una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN te deja activar o desactivar cada función, y elegir si se muestran los mensajes de estado, desde la misma app sin reparchear.
+
+Todos los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
 
 ### Cómo usarlo
 
@@ -82,12 +96,12 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 ### Próximamente
 
-Estas funciones **todavía no están incluidas** — por ahora, "Disable promo popups" es el único parche. Están planeadas para próximas versiones:
+Estas funciones **todavía no están incluidas**. Están planeadas para próximas versiones:
 
-- 🎟️ **Cupones automáticos** — probar por ti los códigos de cupón disponibles al pagar y quedarse con el que más te ahorre.
-- 🎁 **Recompensas diarias** — reclamar automáticamente el check-in diario, los puntos y las recompensas de los juegos al abrir la app.
-- 🚫 **Sin popups de recompensas ni de widget** — saltar los popups de "ganaste puntos" y "agrega nuestro widget", además de las ofertas flotantes que te siguen por la app.
-- 🏠 **Inicio más limpio** — ocultar los banners promocionales para ver primero los productos.
+- 🙈 **Ocultar productos patrocinados** — quitar los productos patrocinados y recomendados de las búsquedas y listas de productos.
+- ⭐ **Puntos automáticos** — aplicar tus puntos de SHEIN automáticamente al pagar para que nunca se desperdicien.
+- 📉 **Avisos de bajada de precio** — enterarte cuando algo de tus favoritos baje de precio.
+- 🔕 **Sin avisos de actualización forzada** — saltar los mensajes de "actualiza la app" que bloquean tus compras.
 - 🔄 **Versiones nuevas de SHEIN** — compatibilidad con las versiones nuevas de la app conforme salgan.
 
 ### Aviso
