@@ -169,7 +169,7 @@ public final class SettingsActivity extends Activity {
                     "sui_icon_home_s", "ic_widget_flash_super_deal");
         }
         if (hasCustomize) {
-            featureToggleRowWithCustomize(featuresCard, first,
+            first = featureToggleRowWithCustomize(featuresCard, first,
                     SheinExtension.t("Perfil a tu gusto", "Profile your way"),
                     "profileCustom",
                     SheinExtension.t(
@@ -178,6 +178,32 @@ public final class SettingsActivity extends Activity {
                     LayoutCustomizer.SCREEN_PROFILE,
                     "sui_icon_me_2xs_fill", "ico_default_avatar",
                     "ic_kids_profile");
+        }
+        if (hasCustomize
+                || (features & SheinExtension.FEATURE_HIDE_EMAIL_BANNER) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Sin aviso de vincular correo",
+                            "Hide link-your-email banner"),
+                    "hideEmailBanner",
+                    SheinExtension.t(
+                            "Oculta el aviso de arriba que pide vincular o verificar tu correo o teléfono para darte puntos o promociones. Viene activado.",
+                            "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions. It is on by default."),
+                    true,
+                    "sui_icon_email", "sui_icon_me_email", "ic_email",
+                    "ico_email");
+        }
+        if (hasCustomize
+                || (features & SheinExtension.FEATURE_HIDE_PROMOTED) != 0) {
+            featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Ocultar productos promocionados",
+                            "Hide promoted products"),
+                    "hidePromotedProducts",
+                    SheinExtension.t(
+                            "Oculta los productos promocionados de abajo en tu perfil y las filas patrocinadas del inicio. No toca tus búsquedas ni categorías. Viene desactivado.",
+                            "Hides the promoted products under your profile shortcuts and sponsored rows on home. Your searches and categories are not touched. It is off by default."),
+                    false,
+                    "sui_icon_flashsale", "ic_widget_flash_super_deal",
+                    "sui_icon_activity");
         }
 
         // --- Section: Toasts ---
@@ -572,7 +598,15 @@ public final class SettingsActivity extends Activity {
                                      String description,
                                      String... imageNames) {
         return featureToggleRowWithCustomize(card, first, label, key,
-                description, null, imageNames);
+                description, null, true, imageNames);
+    }
+
+    private boolean featureToggleRow(LinearLayout card, boolean first,
+                                     String label, String key,
+                                     String description, boolean def,
+                                     String... imageNames) {
+        return featureToggleRowWithCustomize(card, first, label, key,
+                description, null, def, imageNames);
     }
 
     /**
@@ -587,7 +621,18 @@ public final class SettingsActivity extends Activity {
             String description,
             final String customizeScreen,
             String... imageNames) {
-        toggleRow(card, first, label, key, true);
+        return featureToggleRowWithCustomize(card, first, label, key,
+                description, customizeScreen, true, imageNames);
+    }
+
+    private boolean featureToggleRowWithCustomize(
+            LinearLayout card, boolean first,
+            String label, String key,
+            String description,
+            final String customizeScreen,
+            boolean def,
+            String... imageNames) {
+        toggleRow(card, first, label, key, def);
 
         LinearLayout sub = new LinearLayout(this);
         sub.setOrientation(LinearLayout.HORIZONTAL);
@@ -660,6 +705,12 @@ public final class SettingsActivity extends Activity {
             new java.util.ArrayList<>();
     private final java.util.Set<String> editorHidden =
             new java.util.HashSet<>();
+    private final java.util.Set<String> editorHiddenItems =
+            new java.util.HashSet<>();
+    private final java.util.Set<String> editorExpanded =
+            new java.util.HashSet<>();
+    private final java.util.List<LayoutCustomizer.Section> editorCaptured =
+            new java.util.ArrayList<>();
     private LinearLayout editorSlices;
     private int dragIndex = -1;
     private int dragTarget = -1;
@@ -713,14 +764,30 @@ public final class SettingsActivity extends Activity {
             if (s != null) editorSections.add(s);
         }
         editorSections.addAll(byKey.values());
+        editorCaptured.clear();
+        editorCaptured.addAll(captured);
         editorHidden.clear();
         editorHidden.addAll(LayoutCustomizer.savedHidden(screen));
+        editorHiddenItems.clear();
+        editorHiddenItems.addAll(LayoutCustomizer.savedHiddenItems(screen));
+        editorExpanded.clear();
 
         TextView hint = note(SheinExtension.t(
-                "Toca el ojo para ocultar una sección y arrastra ≡ para reordenar.",
-                "Tap the eye to hide a section and drag ≡ to reorder."));
+                "Toca el ojo para ocultar una sección y arrastra ≡ para reordenar. Abre «Elementos» para ocultar botones sueltos dentro de una sección.",
+                "Tap the eye to hide a section and drag ≡ to reorder. Open \u201cItems\u201d to hide single buttons inside a section."));
         hint.setPadding(dp(16), dp(12), dp(16), dp(8));
         root.addView(hint);
+        boolean anyItems = false;
+        for (LayoutCustomizer.Section s : captured) {
+            if (s.items.size() >= 2) anyItems = true;
+        }
+        if (!anyItems) {
+            TextView refreshHint = note(SheinExtension.t(
+                    "Tu captura es de antes de poder ocultar elementos sueltos: toca ↻ arriba para actualizarla y verlos.",
+                    "Your capture predates hiding single items: tap ↻ above to refresh it and see them."));
+            refreshHint.setPadding(dp(16), 0, dp(16), dp(8));
+            root.addView(refreshHint);
+        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -755,6 +822,7 @@ public final class SettingsActivity extends Activity {
             public void onClick(View v) {
                 LayoutCustomizer.resetLayout(screen);
                 editorHidden.clear();
+                editorHiddenItems.clear();
                 editorSections.clear();
                 editorSections.addAll(
                         LayoutCustomizer.capturedSections(screen));
@@ -784,7 +852,8 @@ public final class SettingsActivity extends Activity {
                 for (LayoutCustomizer.Section s : editorSections) {
                     order.add(s.key);
                 }
-                LayoutCustomizer.saveLayout(screen, order, editorHidden);
+                LayoutCustomizer.saveLayout(screen, order, editorHidden,
+                        editorHiddenItems);
                 finish();
             }
         });
@@ -993,7 +1062,8 @@ public final class SettingsActivity extends Activity {
                 : SheinExtension.t("Sección", "Section");
 
         if (hidden) {
-            // Collapsed thin grey row: tap to show the section again.
+            // Collapsed grey row: name on its own line so long names
+            // are never truncated, tap to show the section again.
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1009,15 +1079,23 @@ public final class SettingsActivity extends Activity {
             rowLp.setMargins(0, 0, 0, dp(10));
             row.setLayoutParams(rowLp);
             row.addView(dragHandle(index, row));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
             TextView text = new TextView(this);
-            text.setText(name + SheinExtension.t(
-                    " · Oculta · toca para mostrar",
-                    " · Hidden · tap to show"));
+            text.setText(name);
             text.setTextSize(13);
             text.setTextColor(TEXT_MUTED);
-            text.setSingleLine(true);
+            text.setMaxLines(2);
             text.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.addView(text, new LinearLayout.LayoutParams(
+            texts.addView(text);
+            TextView sub = new TextView(this);
+            sub.setText(SheinExtension.t(
+                    "Oculta · toca para mostrar",
+                    "Hidden · tap to show"));
+            sub.setTextSize(11);
+            sub.setTextColor(TEXT_MUTED);
+            texts.addView(sub);
+            row.addView(texts, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(eyeView(true, new View.OnClickListener() {
                 public void onClick(View v) {
@@ -1061,7 +1139,7 @@ public final class SettingsActivity extends Activity {
         title.setTextSize(14);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(TEXT);
-        title.setSingleLine(true);
+        title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         bar.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1073,27 +1151,181 @@ public final class SettingsActivity extends Activity {
         }));
         card.addView(bar);
 
+        // Exact section crop: clamped so it can never include the
+        // next section (the "Mis pedidos" header showing cut off at
+        // the bottom of the Cupones card), and shown at its real
+        // proportions instead of a fixed height with CENTER_CROP,
+        // which zoomed short sections and cut their sides.
         int left = Math.max(0, Math.min(section.left,
                 editorBitmap.getWidth() - 1));
         int top = Math.max(0, Math.min(section.top,
                 editorBitmap.getHeight() - 1));
+        int bottom = Math.min(section.bottom, editorBitmap.getHeight());
+        for (LayoutCustomizer.Section other : editorCaptured) {
+            if (other == section) continue;
+            if (other.top > top + 4 && other.top < bottom) {
+                bottom = Math.min(bottom, other.top - 2);
+            }
+            if (other.bottom > top && other.bottom < bottom - 10
+                    && other.top < top) {
+                top = Math.max(top, other.bottom + 2);
+            }
+        }
         int cropWidth = Math.max(1, Math.min(section.right - left,
                 editorBitmap.getWidth() - left));
-        int cropHeight = Math.max(1, Math.min(section.bottom - top,
-                editorBitmap.getHeight() - top));
-        // Fixed-height thumbnail: tall sections show their top part
-        // instead of dominating the editor.
-        int thumbHeight = dp(108);
+        int cropHeight = Math.max(1, bottom - top);
+        int naturalHeight = Math.round(width * (cropHeight / (float) cropWidth));
+        int thumbHeight = Math.max(dp(36),
+                Math.min(dp(190), naturalHeight));
         int shownHeight = Math.min(cropHeight, Math.max(1,
                 Math.round(cropWidth * (thumbHeight / (float) width))));
         Bitmap crop = Bitmap.createBitmap(
                 editorBitmap, left, top, cropWidth, shownHeight);
         ImageView image = new ImageView(this);
         image.setImageBitmap(crop);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
         card.addView(image, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, thumbHeight));
+
+        if (section.items.size() >= 2) {
+            card.addView(itemsToggleRow(section));
+            if (editorExpanded.contains(section.key)) {
+                for (LayoutCustomizer.Item item : section.items) {
+                    card.addView(itemRow(section, item));
+                }
+            }
+        }
         return card;
+    }
+
+    /** "Items (n)" row that expands the single buttons of a section. */
+    private View itemsToggleRow(final LayoutCustomizer.Section section) {
+        int hiddenCount = 0;
+        for (LayoutCustomizer.Item item : section.items) {
+            if (editorHiddenItems.contains(section.key + "/" + item.key)) {
+                hiddenCount++;
+            }
+        }
+        boolean expanded = editorExpanded.contains(section.key);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView text = new TextView(this);
+        String label = SheinExtension.t("Elementos", "Items")
+                + " (" + section.items.size() + ")";
+        if (hiddenCount > 0) {
+            label += SheinExtension.t(
+                    " · " + hiddenCount + " oculto"
+                            + (hiddenCount == 1 ? "" : "s"),
+                    " · " + hiddenCount + " hidden");
+        }
+        text.setText(label);
+        text.setTextSize(13);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTextColor(PINK);
+        row.addView(text, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chevron = new TextView(this);
+        chevron.setText(expanded ? "⌄" : "›");
+        chevron.setTextSize(18);
+        chevron.setTextColor(PINK);
+        chevron.setGravity(Gravity.CENTER);
+        row.addView(chevron);
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (editorExpanded.contains(section.key)) {
+                    editorExpanded.remove(section.key);
+                } else {
+                    editorExpanded.add(section.key);
+                }
+                rebuildSlices();
+            }
+        });
+        return row;
+    }
+
+    /** One single button inside a section, with its own eye. */
+    private View itemRow(final LayoutCustomizer.Section section,
+                         final LayoutCustomizer.Item item) {
+        final String itemKey = section.key + "/" + item.key;
+        final boolean hidden = editorHiddenItems.contains(itemKey);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(6), dp(8), dp(6));
+        if (hidden) row.setBackgroundColor(0xFFEEEEEE);
+
+        int left = Math.max(0, Math.min(item.left,
+                editorBitmap.getWidth() - 1));
+        int top = Math.max(0, Math.min(item.top,
+                editorBitmap.getHeight() - 1));
+        int cropWidth = Math.max(1, Math.min(item.right - left,
+                editorBitmap.getWidth() - left));
+        int cropHeight = Math.max(1, Math.min(item.bottom - top,
+                editorBitmap.getHeight() - top));
+        int thumbWidth = dp(76);
+        int thumbHeight = Math.max(dp(36), Math.min(dp(64),
+                Math.round(thumbWidth * (cropHeight / (float) cropWidth))));
+        int shownHeight = Math.min(cropHeight, Math.max(1,
+                Math.round(cropWidth * (thumbHeight / (float) thumbWidth))));
+        ImageView image = new ImageView(this);
+        image.setImageBitmap(Bitmap.createBitmap(
+                editorBitmap, left, top, cropWidth, shownHeight));
+        image.setScaleType(ImageView.ScaleType.FIT_XY);
+        GradientDrawable imageBg = new GradientDrawable();
+        imageBg.setColor(BACKGROUND);
+        imageBg.setCornerRadius(dp(8));
+        image.setBackground(imageBg);
+        image.setOutlineProvider(android.view.ViewOutlineProvider.BACKGROUND);
+        image.setClipToOutline(true);
+        if (hidden) image.setAlpha(0.35f);
+        row.addView(image, new LinearLayout.LayoutParams(
+                thumbWidth, thumbHeight));
+
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams textsLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        textsLp.setMargins(dp(12), 0, 0, 0);
+        TextView label = new TextView(this);
+        label.setText(item.label);
+        label.setTextSize(14);
+        label.setTextColor(hidden ? TEXT_MUTED : TEXT);
+        label.setMaxLines(2);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(label);
+        if (hidden) {
+            TextView sub = new TextView(this);
+            sub.setText(SheinExtension.t(
+                    "Oculto · toca para mostrar",
+                    "Hidden · tap to show"));
+            sub.setTextSize(11);
+            sub.setTextColor(TEXT_MUTED);
+            texts.addView(sub);
+        }
+        row.addView(texts, textsLp);
+        row.addView(eyeView(hidden, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (editorHiddenItems.contains(itemKey)) {
+                    editorHiddenItems.remove(itemKey);
+                } else {
+                    editorHiddenItems.add(itemKey);
+                }
+                rebuildSlices();
+            }
+        }));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (editorHiddenItems.contains(itemKey)) {
+                    editorHiddenItems.remove(itemKey);
+                } else {
+                    editorHiddenItems.add(itemKey);
+                }
+                rebuildSlices();
+            }
+        });
+        return row;
     }
 
     /** Small drag handle that lives inside the card's title bar. */

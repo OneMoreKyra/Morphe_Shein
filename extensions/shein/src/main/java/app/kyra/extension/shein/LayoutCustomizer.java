@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.lang.ref.WeakReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -46,15 +47,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * small catalog of known profile anchors), and the same detection is
  * used to capture and to apply, so the keys match.
  *
- * Applying a saved layout: hidden sections are collapsed, and the
- * order is applied by really reordering the children when they share
- * a LinearLayout parent, or by a visual translation permutation when
+ * Applying a saved layout: hidden sections are collapsed, single
+ * buttons inside a section can be hidden on their own, and the order
+ * is applied by really reordering the children when they share a
+ * LinearLayout parent, or by a visual translation permutation when
  * the parent is a RecyclerView (whose children must not be moved by
- * hand). Everything is re-applied on each scan and restored when the
- * feature is turned off or the user leaves the screen, so a recycled
- * view can never stay hidden by mistake. This is a pre-release
- * feature: reordering inside recycled lists is best effort and may
- * need a tweak after testing on a real phone.
+ * hand). Hidden views keep their identity while collapsed, transient
+ * detection failures never restore them (that was the flicker while
+ * scrolling), recycled holders are re-hidden as soon as they attach,
+ * and everything is restored when the feature is turned off or the
+ * user really leaves the screen.
+ *
+ * Two extra switches live here too, home/profile only: hide the
+ * link/verify your email or phone banner at the top, and hide the
+ * promoted products under the profile shortcuts and sponsored rows
+ * on home. Search and category results are never touched.
  */
 @SuppressWarnings("unused")
 final class LayoutCustomizer {
@@ -68,11 +75,23 @@ final class LayoutCustomizer {
     private static final long AUTO_CAPTURE_SETTLE_MS = 450L;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
+    /** One button/card inside a section, hideable on its own. */
+    static final class Item {
+        String key;
+        String label;
+        View view;
+        int left;
+        int top;
+        int right;
+        int bottom;
+    }
+
     /** One detected section of the home/profile screen. */
     static final class Section {
         String key;
         String label;
         final List<View> views = new ArrayList<>();
+        final List<Item> items = new ArrayList<>();
         int left;
         int top;
         int right;
@@ -87,8 +106,11 @@ final class LayoutCustomizer {
     private static final class Original {
         int visibility;
         int layoutHeight;
+        int measuredWidth;
+        int measuredHeight;
         float translationY;
         String key;
+        boolean hiddenByUs;
     }
 
     private static final Map<View, Original> modified =
@@ -100,6 +122,18 @@ final class LayoutCustomizer {
     private static long lastWebRequestAt;
     private static long lastWebApplyAt;
     private static String lastAppliedSignature = "";
+    private static final Map<View, Boolean> guarded =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Boolean> hierarchyWatched =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static String lastScreen;
+    private static int nullScreenScans;
+    private static boolean applying;
+    private static boolean fastReapplyPending;
+    private static long lastFastReapplyAt;
+    private static WeakReference<Activity> lastActivity =
+            new WeakReference<>(null);
+    private static WeakReference<View> lastDecor = new WeakReference<>(null);
     private static volatile boolean captureInFlight;
     private static volatile long captureStartedAt;
 
@@ -160,6 +194,11 @@ final class LayoutCustomizer {
         return new HashSet<>(readKeys("layout_" + screen + "_hidden"));
     }
 
+    /** Hidden single items, as "sectionKey/itemKey". */
+    static Set<String> savedHiddenItems(String screen) {
+        return new HashSet<>(readKeys("layout_" + screen + "_hidden_items"));
+    }
+
     private static List<String> readKeys(String prefKey) {
         List<String> out = new ArrayList<>();
         SharedPreferences p = prefs();
@@ -173,12 +212,19 @@ final class LayoutCustomizer {
     }
 
     static void saveLayout(String screen, List<String> order, Set<String> hidden) {
+        saveLayout(screen, order, hidden, savedHiddenItems(screen));
+    }
+
+    static void saveLayout(String screen, List<String> order,
+                           Set<String> hidden, Set<String> hiddenItems) {
         SharedPreferences p = prefs();
         if (p == null) return;
         p.edit()
                 .putString("layout_" + screen + "_order", joinKeys(order))
                 .putString("layout_" + screen + "_hidden",
                         joinKeys(new ArrayList<>(hidden)))
+                .putString("layout_" + screen + "_hidden_items",
+                        joinKeys(new ArrayList<>(hiddenItems)))
                 .apply();
         lastAppliedSignature = "";
     }
@@ -189,6 +235,7 @@ final class LayoutCustomizer {
         p.edit()
                 .remove("layout_" + screen + "_order")
                 .remove("layout_" + screen + "_hidden")
+                .remove("layout_" + screen + "_hidden_items")
                 .apply();
         lastAppliedSignature = "";
         restoreAllModified();
@@ -221,11 +268,50 @@ final class LayoutCustomizer {
                 s.top = Integer.parseInt(parts[3]);
                 s.right = Integer.parseInt(parts[4]);
                 s.bottom = Integer.parseInt(parts[5]);
+                if (parts.length >= 7) parseCapturedItems(s, parts[6]);
                 if (s.height() > 0 && s.right > s.left) out.add(s);
             } catch (Throwable ignored) {
             }
         }
         return out;
+    }
+
+    private static void parseCapturedItems(Section section, String raw) {
+        if (raw == null || raw.isEmpty()) return;
+        for (String entry : raw.split(";")) {
+            String[] f = entry.split("~", -1);
+            if (f.length < 6) continue;
+            try {
+                Item item = new Item();
+                item.key = f[0];
+                item.label = f[1];
+                item.left = Integer.parseInt(f[2]);
+                item.top = Integer.parseInt(f[3]);
+                item.right = Integer.parseInt(f[4]);
+                item.bottom = Integer.parseInt(f[5]);
+                if (!item.key.isEmpty() && item.right > item.left
+                        && item.bottom > item.top) {
+                    section.items.add(item);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static String encodeItems(List<Item> items) {
+        StringBuilder sb = new StringBuilder();
+        for (Item item : items) {
+            if (sb.length() > 0) sb.append(';');
+            sb.append(item.key).append('~')
+                    .append(item.label.replace('~', ' ')
+                            .replace(';', ' ').replace('\t', ' ')
+                            .replace('\n', ' '))
+                    .append('~').append(item.left)
+                    .append('~').append(item.top)
+                    .append('~').append(item.right)
+                    .append('~').append(item.bottom);
+        }
+        return sb.toString();
     }
 
     private static void storeCaptureMeta(String screen, List<Section> sections,
@@ -240,7 +326,8 @@ final class LayoutCustomizer {
                     .append('\t').append(s.left)
                     .append('\t').append(s.top)
                     .append('\t').append(s.right)
-                    .append('\t').append(s.bottom);
+                    .append('\t').append(s.bottom)
+                    .append('\t').append(encodeItems(s.items));
         }
         p.edit()
                 .putString("capture_" + screen + "_sections", sb.toString())
@@ -261,13 +348,36 @@ final class LayoutCustomizer {
             // While an explicit auto-capture is running, let its fast loop
             // manage tab selection, restore, and capture without racing.
             if (pendingScreen != null) return;
+            lastActivity = new WeakReference<>(activity);
+            lastDecor = new WeakReference<>(decor);
             String screen = detectScreen(activity, decor);
             if (screen == null) {
-                // Leaving home/profile: never leave a recycled view
-                // hidden or moved on some other screen.
-                if (!modified.isEmpty()) restoreAllModified();
+                if (!SheinExtension.isMainTabsActivity(activity)) {
+                    // Really left the main tabs: never leave a recycled
+                    // view hidden or moved on some other screen.
+                    nullScreenScans = 0;
+                    lastScreen = null;
+                    if (!modified.isEmpty()) restoreAllModified();
+                    return;
+                }
+                // Still on the main tabs but the tab was not recognised
+                // this scan. While scrolling, the anchor texts slide
+                // off screen and detection fails for a scan or two;
+                // restoring then and re-hiding on the next scan was
+                // the constant flicker. Only restore after several
+                // consecutive misses (a real tab change to a screen we
+                // do not customize), never on a transient failure.
+                if (!modified.isEmpty() && ++nullScreenScans >= 4) {
+                    nullScreenScans = 0;
+                    lastScreen = null;
+                    restoreAllModified();
+                }
                 return;
             }
+            nullScreenScans = 0;
+            lastScreen = screen;
+            watchHierarchy(decor);
+
             List<Section> sections = detectSections(screen, decor);
             boolean web = false;
             if (sections.size() < 2) {
@@ -280,23 +390,385 @@ final class LayoutCustomizer {
                     web = true;
                 }
             }
-            if (sections.size() < 2) return;
 
-            boolean enabled = SCREEN_PROFILE.equals(screen)
-                    ? SheinExtension.pref("profileCustom", true)
-                    : SheinExtension.pref("cleanerHome", true);
-            if (enabled) {
-                if (web) {
-                    applyWebLayout(screen, decor);
-                } else {
-                    applyLayout(screen, sections);
+            boolean customizePatched = (SheinExtension.featuresMask()
+                    & SheinExtension.FEATURE_CUSTOMIZE) != 0;
+            if (sections.size() >= 2) {
+                boolean enabled = SCREEN_PROFILE.equals(screen)
+                        ? SheinExtension.pref("profileCustom", true)
+                        : SheinExtension.pref("cleanerHome", true);
+                if (customizePatched && enabled) {
+                    applying = true;
+                    try {
+                        if (web) {
+                            applyWebLayout(screen, decor);
+                        } else {
+                            applyLayout(screen, sections);
+                        }
+                    } finally {
+                        applying = false;
+                    }
+                } else if (!modified.isEmpty()) {
+                    restoreLayoutModified();
                 }
-            } else if (!modified.isEmpty()) {
-                restoreAllModified();
             }
-            maybeCapture(activity, decor, screen, sections);
+            // Extra switches run even when no layout is saved and even
+            // if section detection is having a bad scan: the email
+            // banner lives outside the scrolling container.
+            applying = true;
+            try {
+                applyExtras(screen, decor, web ? null : sections);
+                if (web) applyWebExtras(screen, decor);
+            } finally {
+                applying = false;
+            }
+            if (customizePatched && sections.size() >= 2) {
+                maybeCapture(activity, decor, screen, sections);
+            }
         } catch (Throwable t) {
+            applying = false;
             Log.w(TAG, "customize fail", t);
+        }
+    }
+
+    /** True when an extra switch may run: its own patch or Customize. */
+    private static boolean extraPatched(int feature) {
+        int mask = SheinExtension.featuresMask();
+        return (mask & feature) != 0
+                || (mask & SheinExtension.FEATURE_CUSTOMIZE) != 0;
+    }
+
+    static boolean hideEmailBannerOn() {
+        return extraPatched(SheinExtension.FEATURE_HIDE_EMAIL_BANNER)
+                && SheinExtension.pref("hideEmailBanner", true);
+    }
+
+    static boolean hidePromotedOn() {
+        return extraPatched(SheinExtension.FEATURE_HIDE_PROMOTED)
+                && SheinExtension.pref("hidePromotedProducts", false);
+    }
+
+    // ---------- extra switches: email banner + promoted products ----------
+
+    /**
+     * Hides the top link/verify email-or-phone banner and, when its
+     * switch is on, the promoted product rows. Only ever called on
+     * the detected home/profile screens, so search, category and
+     * account screens the user opened on purpose are never touched.
+     * Views we hid for these switches carry an "extra:" key and are
+     * reconciled every scan: restored as soon as they stop matching
+     * or the switch goes off.
+     */
+    private static void applyExtras(String screen, View decor,
+                                    List<Section> sections) {
+        Map<View, String> desired = new LinkedHashMap<>();
+        if (hideEmailBannerOn()) {
+            View banner = findEmailBanner(decor);
+            if (banner != null) desired.put(banner, "extra:email_banner");
+        }
+        if (hidePromotedOn() && sections != null) {
+            for (Section section : promotedSections(screen, sections)) {
+                List<Item> sponsoredItems = new ArrayList<>();
+                for (Item item : section.items) {
+                    if (item.view != null
+                            && isSponsoredText(visibleText(item.view))) {
+                        sponsoredItems.add(item);
+                    }
+                }
+                if (!sponsoredItems.isEmpty()
+                        && sponsoredItems.size() < section.items.size()) {
+                    // Only the sponsored cards in the row, not the
+                    // whole row with its organic neighbours.
+                    for (Item item : sponsoredItems) {
+                        desired.put(item.view, "extra:promoted:"
+                                + section.key + "/" + item.key);
+                    }
+                    continue;
+                }
+                for (View view : section.views) {
+                    if (!desired.containsKey(view)) {
+                        desired.put(view, "extra:promoted:" + section.key);
+                    }
+                }
+            }
+        }
+        // Restore extra-hidden views that no longer match.
+        List<View> stale = new ArrayList<>();
+        synchronized (modified) {
+            for (Map.Entry<View, Original> entry : modified.entrySet()) {
+                String key = entry.getValue().key;
+                if (key != null && key.startsWith("extra:")
+                        && !desired.containsKey(entry.getKey())) {
+                    stale.add(entry.getKey());
+                }
+            }
+        }
+        for (View view : stale) restoreView(view);
+        // Hide the current matches (whole container, not just text).
+        for (Map.Entry<View, String> entry : desired.entrySet()) {
+            View view = entry.getKey();
+            Original existing = modified.get(view);
+            if (existing != null && existing.hiddenByUs
+                    && view.getVisibility() == View.GONE) {
+                continue;
+            }
+            if (existing != null && existing.hiddenByUs
+                    && existing.key != null
+                    && !existing.key.startsWith("extra:")) {
+                // Already hidden as a section/item by the layout.
+                continue;
+            }
+            hideView(view, entry.getValue());
+        }
+    }
+
+    private static boolean isEmailBannerText(String text) {
+        if (text == null || text.isEmpty()) return false;
+        if (text.contains("correo electronico verificado")
+                || text.contains("verified email")
+                || text.contains("puntos por correo")
+                || text.contains("points for verifying")
+                || text.contains("vincula tu correo")
+                || text.contains("vincular correo")
+                || text.contains("vincula tu telefono")
+                || text.contains("vincular telefono")
+                || text.contains("link your email")
+                || text.contains("link your phone")) {
+            return true;
+        }
+        boolean contact = text.contains("correo") || text.contains("email")
+                || text.contains("telefono") || text.contains("phone");
+        boolean lure = text.contains("puntos") || text.contains("points")
+                || text.contains("promocion") || text.contains("promotion")
+                || text.contains("ofertas") || text.contains("offers");
+        boolean ask = text.contains("verific") || text.contains("vincul")
+                || text.contains("link") || text.contains("recibe")
+                || text.contains("get ");
+        return contact && lure && ask && text.length() < 160;
+    }
+
+    /** The whole banner container holding the email/phone prompt. */
+    private static View findEmailBanner(View decor) {
+        float density = decor.getResources().getDisplayMetrics().density;
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(decor, decor, all);
+        for (View x : all) {
+            if (!(x instanceof TextView)) continue;
+            CharSequence t = ((TextView) x).getText();
+            if (t == null || !isEmailBannerText(SheinExtension.norm(
+                    t.toString()))) {
+                continue;
+            }
+            View target = x;
+            View cur = x.getParent() instanceof View
+                    ? (View) x.getParent() : null;
+            for (int i = 0; i < 5 && cur != null && cur != decor; i++) {
+                Original original = modified.get(cur);
+                int curHeight = cur.getHeight() > 0 ? cur.getHeight()
+                        : original != null ? original.measuredHeight : 0;
+                int curWidth = cur.getWidth() > 0 ? cur.getWidth()
+                        : original != null ? original.measuredWidth : 0;
+                if (curHeight <= 0
+                        || curHeight > 96 * density
+                        || curWidth < decor.getWidth() * 0.6f) {
+                    break;
+                }
+                String curText = visibleText(cur);
+                if (curText.contains("mis pedidos")
+                        || curText.contains("mi perfil")
+                        || curText.contains("lista de deseos")
+                        || curText.length() > 200) {
+                    break;
+                }
+                target = cur;
+                cur = cur.getParent() instanceof View
+                        ? (View) cur.getParent() : null;
+            }
+            if (target != decor) return target;
+        }
+        return null;
+    }
+
+    private static boolean isSponsoredText(String text) {
+        return text.contains("patrocinado") || text.contains("sponsored")
+                || text.contains("promocionado")
+                || text.contains("publicidad");
+    }
+
+    private static boolean isProductLike(String text) {
+        return text.contains("$") || text.contains("mxn")
+                || text.contains("marca ") || isSponsoredText(text);
+    }
+
+    /**
+     * Promoted rows to hide: sponsored-labelled sections anywhere on
+     * home/profile, plus on profile the product grid below the
+     * wishlist/history row. Known profile sections are never taken.
+     */
+    private static List<Section> promotedSections(String screen,
+                                                  List<Section> sections) {
+        List<Section> out = new ArrayList<>();
+        boolean afterWishlist = false;
+        for (Section section : sections) {
+            String text = "";
+            for (View v : section.views) text += visibleText(v) + " ";
+            boolean known = "wallet_row".equals(section.key)
+                    || "orders".equals(section.key)
+                    || "services".equals(section.key)
+                    || "game_card".equals(section.key)
+                    || "saver_club".equals(section.key)
+                    || "email_points".equals(section.key)
+                    || "wishlist".equals(section.key);
+            if ("wishlist".equals(section.key)) {
+                afterWishlist = true;
+                continue;
+            }
+            if (known) continue;
+            if (isSponsoredText(text)) {
+                out.add(section);
+            } else if (SCREEN_PROFILE.equals(screen) && afterWishlist
+                    && (isProductLike(text) || section.label == null
+                            || section.label.isEmpty())) {
+                out.add(section);
+            }
+        }
+        return out;
+    }
+
+    // ---------- anti-flicker guards ----------
+
+    /**
+     * Watches the scrolling container for newly attached holders: a
+     * recycled list binds a fresh visible holder for a hidden
+     * section while scrolling, and waiting for the next 900 ms scan
+     * made it flash. Re-applying right after attach keeps it hidden.
+     */
+    private static void watchHierarchy(View decor) {
+        ViewGroup container = findScrollContainer(decor);
+        if (container == null || hierarchyWatched.containsKey(container)) {
+            return;
+        }
+        hierarchyWatched.put(container, Boolean.TRUE);
+        // A global-layout listener, never SHEIN's own hierarchy
+        // listener: recycled holders binding while scrolling trigger
+        // a layout pass, and the fast reapply is throttled.
+        container.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    public void onGlobalLayout() {
+                        scheduleFastReapply();
+                    }
+                });
+    }
+
+    private static void scheduleFastReapply() {
+        if (applying || fastReapplyPending || pendingScreen != null) return;
+        if (modified.isEmpty() || lastScreen == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastFastReapplyAt < 60L) return;
+        fastReapplyPending = true;
+        main.postDelayed(new Runnable() {
+            public void run() {
+                fastReapplyPending = false;
+                lastFastReapplyAt = System.currentTimeMillis();
+                Activity activity = lastActivity.get();
+                View decor = lastDecor.get();
+                if (activity == null || decor == null
+                        || activity.isFinishing()) {
+                    return;
+                }
+                handle(activity, decor);
+            }
+        }, 30L);
+    }
+
+    /**
+     * Per-view guard: if SHEIN rebinds a holder we hid and resets it
+     * to visible, re-hide it in the same layout pass when it still
+     * shows the hidden content, or restore it when the holder now
+     * shows something else. This is what keeps a hidden section
+     * stably hidden while scrolling.
+     */
+    private static void guardView(final View view) {
+        if (guarded.containsKey(view)) return;
+        guarded.put(view, Boolean.TRUE);
+        view.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int left, int top,
+                                       int right, int bottom,
+                                       int oldLeft, int oldTop,
+                                       int oldRight, int oldBottom) {
+                checkGuardedView(v);
+            }
+        });
+        view.addOnAttachStateChangeListener(
+                new View.OnAttachStateChangeListener() {
+                    public void onViewAttachedToWindow(View v) {
+                        scheduleFastReapply();
+                    }
+
+                    public void onViewDetachedFromWindow(View v) {
+                    }
+                });
+    }
+
+    private static void checkGuardedView(View view) {
+        if (applying) return;
+        Original original = modified.get(view);
+        if (original == null || !original.hiddenByUs) return;
+        if (view.getVisibility() == View.GONE || !view.isShown()) return;
+        String key = original.key == null ? "" : original.key;
+        String screen = lastScreen;
+        boolean stillHiddenContent = false;
+        boolean switchOn = true;
+        try {
+            if ("extra:email_banner".equals(key)) {
+                switchOn = hideEmailBannerOn();
+                stillHiddenContent = isEmailBannerText(visibleText(view));
+            } else if (key.startsWith("extra:promoted:")) {
+                switchOn = hidePromotedOn();
+                String text = visibleText(view);
+                stillHiddenContent = isSponsoredText(text)
+                        || (SCREEN_PROFILE.equals(screen)
+                                && isProductLike(text));
+            } else if (key.startsWith("item:")) {
+                String rest = key.substring(5);
+                int slash = rest.indexOf('/');
+                String itemKey = slash >= 0 ? rest.substring(slash + 1) : "";
+                switchOn = screen != null
+                        && savedHiddenItems(screen).contains(rest);
+                stillHiddenContent = itemKey.equals(
+                        slug(firstLabel(view)))
+                        || itemKey.startsWith(slug(firstLabel(view)) + "#");
+            } else if (screen != null) {
+                switchOn = savedHidden(screen).contains(key);
+                String text = visibleText(view);
+                String detected = keyFor(screen, text, firstLabel(view), 0);
+                stillHiddenContent = key.equals(detected)
+                        || key.startsWith(detected + "#");
+            }
+        } catch (Throwable ignored) {
+        }
+        if (switchOn && stillHiddenContent) {
+            // Re-hide immediately, before the next frame is drawn.
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && lp.height != 0) {
+                lp.height = 0;
+                view.setLayoutParams(lp);
+            }
+            view.setVisibility(View.GONE);
+            view.setTranslationY(0f);
+        } else if (!stillHiddenContent || !switchOn) {
+            // The holder now shows something else (or the switch went
+            // off): give it back instead of hiding the wrong thing.
+            final View target = view;
+            main.post(new Runnable() {
+                public void run() {
+                    Original current = modified.get(target);
+                    if (current != null && current.hiddenByUs
+                            && target.getVisibility() != View.GONE) {
+                        restoreView(target);
+                    }
+                }
+            });
         }
     }
 
@@ -545,9 +1017,10 @@ final class LayoutCustomizer {
             decorRight = decorLeft + decor.getWidth();
             decorBottom = decorTop + decor.getHeight();
         }
+        boolean rootOurs = modified.containsKey(root);
         int[] loc = new int[2];
         for (View x : all) {
-            boolean ours = modified.containsKey(x);
+            boolean ours = modified.containsKey(x) || rootOurs;
             if (!ours && (!x.isShown() || x.getAlpha() <= 0.01f)) continue;
             if (decor != null && !ours) {
                 int w = x.getWidth();
@@ -667,11 +1140,18 @@ final class LayoutCustomizer {
             int height = child.getHeight();
             if (ours && height <= 0) {
                 Original original = modified.get(child);
-                height = original != null && original.layoutHeight > 0
-                        ? original.layoutHeight : (int) (64 * density);
+                height = original != null && original.measuredHeight > 0
+                        ? original.measuredHeight
+                        : original != null && original.layoutHeight > 0
+                                ? original.layoutHeight
+                                : (int) (64 * density);
             }
             if (!ours && width < decorWidth * 0.4f) continue;
-            if (ours && width <= 0) width = decorWidth;
+            if (ours && width <= 0) {
+                Original original = modified.get(child);
+                width = original != null && original.measuredWidth > 0
+                        ? original.measuredWidth : decorWidth;
+            }
             if (height < 28 * density) continue;
             if (!ours && height > decorHeight * 0.70f) continue;
 
@@ -722,7 +1202,8 @@ final class LayoutCustomizer {
         // Merge side-by-side cards sharing a row (SHEIN Saver / CLUB).
         for (Section section : raw) {
             Section last = out.isEmpty() ? null : out.get(out.size() - 1);
-            if (last != null && overlapRatio(last, section) > 0.5f) {
+            if (last != null && overlapRatio(last, section) > 0.5f
+                    && !isCollapsedByUs(last) && !isCollapsedByUs(section)) {
                 last.views.addAll(section.views);
                 last.left = Math.min(last.left, section.left);
                 last.top = Math.min(last.top, section.top);
@@ -746,7 +1227,133 @@ final class LayoutCustomizer {
             if (out.size() >= 24) break;
         }
         dedupeKeys(out);
+        for (Section section : out) {
+            detectItems(section, decorLoc, density);
+        }
         return out;
+    }
+
+    private static boolean isCollapsedByUs(Section section) {
+        for (View view : section.views) {
+            Original original = modified.get(view);
+            if (original != null && original.hiddenByUs
+                    && view.getVisibility() == View.GONE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Buttons/cards inside a section that can be hidden one by one
+     * (Servicio al cliente, No pagado, Cupones/Puntos/Cartera,
+     * category circles, product cards). For each meaningful label we
+     * climb to the smallest container that still looks like one item
+     * of a row: at most about half the section wide and tall enough
+     * to hold an icon plus its label. A section needs at least two
+     * such items; single-column sections get none.
+     */
+    private static void detectItems(Section section, int[] decorLoc,
+                                    float density) {
+        section.items.clear();
+        int sectionWidth = section.right - section.left;
+        if (sectionWidth <= 0) return;
+        Map<View, String> byContainer = new LinkedHashMap<>();
+        for (View root : section.views) {
+            List<View> all = new ArrayList<>();
+            collectVisibleViews(root, null, all);
+            boolean rootOurs = modified.containsKey(root);
+            for (View x : all) {
+                if (!(x instanceof TextView)) continue;
+                if (!x.isShown() && !modified.containsKey(x) && !rootOurs) {
+                    continue;
+                }
+                CharSequence t = ((TextView) x).getText();
+                if (t == null) continue;
+                String label = t.toString().trim().replaceAll("\\s+", " ");
+                if (label.length() < 2 || label.length() > 48) continue;
+                if (label.matches("[0-9$€£%.,+\\- ]+")) continue;
+                String normLabel = SheinExtension.norm(label);
+                if (normLabel.equals("ver todo")
+                        || normLabel.equals("see all")
+                        || normLabel.equals("promocion")
+                        || normLabel.equals("promotion")) {
+                    continue;
+                }
+                View candidate = null;
+                View cur = x;
+                while (cur != null && cur != root) {
+                    int w = cur.getWidth();
+                    Original original = modified.get(cur);
+                    if (w <= 0 && original != null) {
+                        w = original.measuredWidth;
+                    }
+                    if (w > sectionWidth * 0.52f) break;
+                    if (w >= 40 * density) candidate = cur;
+                    cur = cur.getParent() instanceof View
+                            ? (View) cur.getParent() : null;
+                }
+                if (candidate == null || candidate == root) continue;
+                int h = candidate.getHeight();
+                Original original = modified.get(candidate);
+                if (h <= 0 && original != null) h = original.measuredHeight;
+                if (h < 40 * density) continue;
+                if (!byContainer.containsKey(candidate)) {
+                    byContainer.put(candidate, label);
+                }
+            }
+        }
+        if (byContainer.size() < 2) return;
+        List<Item> items = new ArrayList<>();
+        int[] loc = new int[2];
+        for (Map.Entry<View, String> entry : byContainer.entrySet()) {
+            View view = entry.getKey();
+            // The section header itself is not an item.
+            if (entry.getValue().equals(section.label)) {
+                view.getLocationOnScreen(loc);
+                if (loc[1] - decorLoc[1] <= section.top + 8 * density) {
+                    continue;
+                }
+            }
+            Item item = new Item();
+            item.view = view;
+            item.label = entry.getValue();
+            item.key = slug(item.label);
+            if (item.key.isEmpty()) continue;
+            Original original = modified.get(view);
+            int w = view.getWidth() > 0 ? view.getWidth()
+                    : original != null ? original.measuredWidth : 0;
+            int h = view.getHeight() > 0 ? view.getHeight()
+                    : original != null ? original.measuredHeight : 0;
+            if (w <= 0 || h <= 0) continue;
+            view.getLocationOnScreen(loc);
+            item.left = Math.max(section.left, loc[0] - decorLoc[0]);
+            item.top = Math.max(section.top, loc[1] - decorLoc[1]);
+            item.right = Math.min(section.right, item.left + w);
+            item.bottom = Math.min(section.bottom, item.top + h);
+            if (item.right <= item.left || item.bottom <= item.top) continue;
+            items.add(item);
+        }
+        if (items.size() < 2) return;
+        Collections.sort(items, new Comparator<Item>() {
+            public int compare(Item a, Item b) {
+                if (Math.abs(a.top - b.top) > 24) return a.top - b.top;
+                return a.left - b.left;
+            }
+        });
+        Map<String, Integer> seen = new HashMap<>();
+        for (Item item : items) {
+            Integer count = seen.get(item.key);
+            if (count == null) {
+                seen.put(item.key, 1);
+            } else {
+                seen.put(item.key, count + 1);
+                item.key = item.key + "#" + (count + 1);
+            }
+            section.items.add(item);
+            if (section.items.size() >= 16) break;
+        }
+        if (section.items.size() < 2) section.items.clear();
     }
 
     private static float overlapRatio(Section a, Section b) {
@@ -847,11 +1454,14 @@ final class LayoutCustomizer {
     private static String firstLabel(View root) {
         List<View> all = new ArrayList<>();
         collectVisibleViews(root, null, all);
+        boolean rootOurs = modified.containsKey(root);
         String best = "";
         int bestTop = Integer.MAX_VALUE;
         int[] loc = new int[2];
         for (View x : all) {
-            if (!x.isShown() && !modified.containsKey(x)) continue;
+            if (!x.isShown() && !modified.containsKey(x) && !rootOurs) {
+                continue;
+            }
             String value = "";
             if (x instanceof TextView) {
                 CharSequence t = ((TextView) x).getText();
@@ -961,7 +1571,9 @@ final class LayoutCustomizer {
 
             boolean hasCapture = hasValidCapture(activity, screen);
             if (hasCapture && !savedHidden(screen).isEmpty()) return;
+            if (hasCapture && !savedHiddenItems(screen).isEmpty()) return;
             if (hasCapture && !savedOrder(screen).isEmpty()) return;
+            if (hasCapture && hidePromotedOn()) return;
 
             if (hasBlockingOverlay(decor)) return;
             String text = visibleText(decor, decor);
@@ -997,7 +1609,8 @@ final class LayoutCustomizer {
         for (Section s : sections) {
             signature.append(s.key).append(':')
                     .append(s.top / 8).append(':')
-                    .append(s.height() / 8).append(';');
+                    .append(s.height() / 8).append(':')
+                    .append(s.items.size()).append(';');
         }
         return signature.toString();
     }
@@ -1316,6 +1929,16 @@ final class LayoutCustomizer {
             copy.top = s.top;
             copy.right = s.right;
             copy.bottom = s.bottom;
+            for (Item item : s.items) {
+                Item itemCopy = new Item();
+                itemCopy.key = item.key;
+                itemCopy.label = item.label;
+                itemCopy.left = item.left;
+                itemCopy.top = item.top;
+                itemCopy.right = item.right;
+                itemCopy.bottom = item.bottom;
+                copy.items.add(itemCopy);
+            }
             out.add(copy);
         }
         return out;
@@ -1499,6 +2122,26 @@ final class LayoutCustomizer {
                                         scaled.getWidth());
                                 copy.bottom = Math.min(copy.bottom,
                                         scaled.getHeight());
+                                for (Item item : s.items) {
+                                    Item itemCopy = new Item();
+                                    itemCopy.key = item.key;
+                                    itemCopy.label = item.label;
+                                    itemCopy.left = Math.round(
+                                            item.left * boundScale);
+                                    itemCopy.top = Math.round(
+                                            item.top * boundScale);
+                                    itemCopy.right = Math.min(
+                                            scaled.getWidth(), Math.round(
+                                                    item.right * boundScale));
+                                    itemCopy.bottom = Math.min(
+                                            scaled.getHeight(), Math.round(
+                                                    item.bottom * boundScale));
+                                    if (itemCopy.right > itemCopy.left
+                                            && itemCopy.bottom
+                                                    > itemCopy.top) {
+                                        copy.items.add(itemCopy);
+                                    }
+                                }
                                 if (copy.height() > 0) scaledSections.add(copy);
                             }
                             if (scaledSections.isEmpty()) {
@@ -1536,8 +2179,9 @@ final class LayoutCustomizer {
     private static void applyLayout(String screen, List<Section> sections) {
         List<String> order = savedOrder(screen);
         Set<String> hidden = savedHidden(screen);
-        if (order.isEmpty() && hidden.isEmpty()) {
-            if (!modified.isEmpty()) restoreAllModified();
+        Set<String> hiddenItems = savedHiddenItems(screen);
+        if (order.isEmpty() && hidden.isEmpty() && hiddenItems.isEmpty()) {
+            if (!modified.isEmpty()) restoreLayoutModified();
             return;
         }
         List<Section> desired = desiredOrder(sections, order);
@@ -1546,6 +2190,11 @@ final class LayoutCustomizer {
         for (Section s : desired) {
             signature.append('|').append(s.key)
                     .append(hidden.contains(s.key) ? ":h" : ":v");
+            for (Item item : s.items) {
+                signature.append(',').append(item.key)
+                        .append(hiddenItems.contains(
+                                s.key + "/" + item.key) ? ":h" : ":v");
+            }
         }
         // Still run when the signature matches but views were recycled
         // (a tracked view now shows a different section).
@@ -1577,6 +2226,23 @@ final class LayoutCustomizer {
                         break;
                     }
                 }
+                if (!recycled && !hide) {
+                    for (Item item : section.items) {
+                        if (item.view == null) continue;
+                        boolean hideItem = hiddenItems.contains(
+                                section.key + "/" + item.key);
+                        if (hideItem
+                                && item.view.getVisibility() != View.GONE) {
+                            recycled = true;
+                            break;
+                        }
+                        if (!hideItem && modified.containsKey(item.view)
+                                && item.view.getVisibility() == View.GONE) {
+                            recycled = true;
+                            break;
+                        }
+                    }
+                }
                 if (recycled) break;
             }
         }
@@ -1585,25 +2251,41 @@ final class LayoutCustomizer {
         }
         lastAppliedSignature = signature.toString();
 
-        // Restore anything we modified that is no longer a section
-        // with the same key (recycled views included).
-        restoreStaleModified(desired);
+        // Restore anything we modified that is now showing different
+        // content (recycled holders). Off-screen holders keep their
+        // record: restoring them was another flicker source, and the
+        // per-view guard gives them back if they reappear changed.
+        restoreStaleModified(desired, hiddenItems);
 
-        // Hide / show.
+        // Hide / show whole sections, then single items inside the
+        // visible ones. Idempotent: already-hidden views are left
+        // exactly as they are, never restored first.
         for (Section section : desired) {
             boolean hide = hidden.contains(section.key);
             for (View view : section.views) {
                 if (hide) {
-                    rememberOriginal(view, section.key);
-                    ViewGroup.LayoutParams lp = view.getLayoutParams();
-                    if (lp != null && lp.height != 0) {
-                        lp.height = 0;
-                        view.setLayoutParams(lp);
-                    }
-                    view.setVisibility(View.GONE);
-                    view.setTranslationY(0f);
+                    hideView(view, section.key);
                 } else {
-                    restoreView(view);
+                    Original original = modified.get(view);
+                    if (original == null || original.key == null
+                            || !original.key.startsWith("extra:")) {
+                        restoreView(view);
+                    }
+                }
+            }
+            if (!hide) {
+                for (Item item : section.items) {
+                    if (item.view == null) continue;
+                    if (hiddenItems.contains(section.key + "/" + item.key)) {
+                        hideView(item.view,
+                                "item:" + section.key + "/" + item.key);
+                    } else {
+                        Original original = modified.get(item.view);
+                        if (original != null && original.key != null
+                                && original.key.startsWith("item:")) {
+                            restoreView(item.view);
+                        }
+                    }
                 }
             }
         }
@@ -1736,6 +2418,23 @@ final class LayoutCustomizer {
         return Math.round(section.top - translation);
     }
 
+    /** Collapses a view and remembers how to bring it back exactly. */
+    private static void hideView(View view, String key) {
+        rememberOriginal(view, key);
+        Original original = modified.get(view);
+        if (original != null) original.hiddenByUs = true;
+        guardView(view);
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp != null && lp.height != 0) {
+            lp.height = 0;
+            view.setLayoutParams(lp);
+        }
+        if (view.getVisibility() != View.GONE) {
+            view.setVisibility(View.GONE);
+        }
+        view.setTranslationY(0f);
+    }
+
     private static void rememberOriginal(View view, String key) {
         synchronized (modified) {
             Original original = modified.get(view);
@@ -1744,8 +2443,14 @@ final class LayoutCustomizer {
                 original.visibility = view.getVisibility();
                 ViewGroup.LayoutParams lp = view.getLayoutParams();
                 original.layoutHeight = lp != null ? lp.height : -2;
+                original.measuredWidth = view.getWidth();
+                original.measuredHeight = view.getHeight();
                 original.translationY = view.getTranslationY();
                 modified.put(view, original);
+            } else if (view.getVisibility() != View.GONE
+                    && view.getHeight() > 0) {
+                original.measuredWidth = view.getWidth();
+                original.measuredHeight = view.getHeight();
             }
             original.key = key;
         }
@@ -1769,17 +2474,61 @@ final class LayoutCustomizer {
         }
     }
 
-    private static void restoreStaleModified(List<Section> desired) {
+    private static void restoreStaleModified(List<Section> desired,
+                                             Set<String> hiddenItems) {
         List<View> stale = new ArrayList<>();
         synchronized (modified) {
             for (Map.Entry<View, Original> entry : modified.entrySet()) {
-                if (!sectionContains(desired, entry.getKey(),
-                        entry.getValue().key)) {
-                    stale.add(entry.getKey());
+                View view = entry.getKey();
+                String key = entry.getValue().key;
+                if (key == null || key.startsWith("extra:")) continue;
+                boolean current;
+                if (key.startsWith("item:")) {
+                    String rest = key.substring(5);
+                    current = hiddenItems.contains(rest)
+                            && itemViewPresent(desired, view, rest);
+                } else {
+                    current = sectionContains(desired, view, key);
+                }
+                if (current) continue;
+                // Only give back holders that are on screen showing
+                // something else. A holder that scrolled off keeps
+                // its record, so the hidden section does not pop
+                // back in when it returns.
+                if (view.isAttachedToWindow() && view.isShown()) {
+                    stale.add(view);
                 }
             }
         }
         for (View view : stale) restoreView(view);
+    }
+
+    private static boolean itemViewPresent(List<Section> sections, View view,
+                                           String sectionItem) {
+        for (Section section : sections) {
+            for (Item item : section.items) {
+                if (item.view == view
+                        && sectionItem.equals(section.key + "/" + item.key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Restores layout views only; extra-switch views stay as they are. */
+    private static void restoreLayoutModified() {
+        List<View> views = new ArrayList<>();
+        synchronized (modified) {
+            for (Map.Entry<View, Original> entry : modified.entrySet()) {
+                String key = entry.getValue().key;
+                if (key == null || !key.startsWith("extra:")) {
+                    views.add(entry.getKey());
+                }
+            }
+        }
+        for (View view : views) restoreView(view);
+        lastAppliedSignature = "";
     }
 
     static void restoreAllModified() {
@@ -1830,7 +2579,28 @@ final class LayoutCustomizer {
             + "for(var i=0;i<kept.length;i++){var c=kept[i];"
             + "if(!c.e.dataset.morpheKey){"
             + "c.e.dataset.morpheKey=slug(c.text)||('section_'+i);}}"
-            + "return kept;}";
+            + "for(var i=0;i<kept.length;i++)kept[i].items=itemsOf(kept[i]);"
+            + "return kept;}"
+            + "function itemsOf(c){"
+            + "var els=c.e.querySelectorAll('a,li,div,span');"
+            + "var byKey={};var out=[];"
+            + "for(var i=0;i<els.length;i++){var e=els[i];"
+            + "var r=e.getBoundingClientRect();"
+            + "if(r.width<c.r.width*0.12||r.width>c.r.width*0.52)continue;"
+            + "if(r.height<30)continue;"
+            + "var label=(e.innerText||'').split('\\n')[0].trim();"
+            + "if(label.length<2||label.length>48)continue;"
+            + "if(/^[0-9$€£%.,+\\- ]+$/.test(label))continue;"
+            + "var n=norm(label);"
+            + "if(n==='ver todo'||n==='see all'||n==='promocion')continue;"
+            + "var key=slug(label);if(!key||byKey[key])continue;"
+            + "var inner=false;"
+            + "for(var j=0;j<out.length;j++){"
+            + "if(out[j].e.contains(e)||e.contains(out[j].e)){inner=true;break;}}"
+            + "if(inner)continue;"
+            + "byKey[key]=1;out.push({e:e,key:key,label:label,r:r});"
+            + "if(out.length>=16)break;}"
+            + "return out.length>=2?out:[];}";
 
     private static WebView largestWebView(View decor) {
         WebView best = null;
@@ -1881,10 +2651,17 @@ final class LayoutCustomizer {
                 + "if(c.e.dataset.morpheHidden==='1'&&c.e.dataset.morpheRect){"
                 + "var p=c.e.dataset.morpheRect.split(',');"
                 + "r={left:+p[0],top:+p[1],right:+p[2],bottom:+p[3]};}"
+                + "var items='';"
+                + "for(var j=0;j<(c.items||[]).length;j++){var it=c.items[j];"
+                + "if(items)items+=';';"
+                + "items+=[it.key,it.label.replace(/[~;\\t\\n]/g,' '),"
+                + "Math.round(it.r.left),Math.round(it.r.top),"
+                + "Math.round(it.r.right),Math.round(it.r.bottom)].join('~');}"
                 + "out.push([c.e.dataset.morpheKey,label,"
                 + "c.text.substring(0,160).replace(/[\\t\\n]/g,' '),"
                 + "Math.round(r.left),Math.round(r.top),"
-                + "Math.round(r.right),Math.round(r.bottom)].join('\\t'));}"
+                + "Math.round(r.right),Math.round(r.bottom),items]"
+                + ".join('\\t'));}"
                 + "return out.join('\\n');}catch(err){return '';}})()";
         try {
             webView.evaluateJavascript(js, new ValueCallback<String>() {
@@ -1938,6 +2715,25 @@ final class LayoutCustomizer {
             section.top = Math.max(0, section.top);
             section.right = Math.min(decor.getWidth(), section.right);
             section.bottom = Math.min(decor.getHeight(), section.bottom);
+            if (parts.length >= 8) {
+                Section rawItems = new Section();
+                parseCapturedItems(rawItems, parts[7]);
+                for (Item item : rawItems.items) {
+                    item.left = offsetX + Math.round(item.left * scaleX);
+                    item.top = offsetY + Math.round(item.top * scaleY);
+                    item.right = offsetX + Math.round(item.right * scaleX);
+                    item.bottom = offsetY + Math.round(item.bottom * scaleY);
+                    item.left = Math.max(section.left, item.left);
+                    item.top = Math.max(section.top, item.top);
+                    item.right = Math.min(section.right, item.right);
+                    item.bottom = Math.min(section.bottom, item.bottom);
+                    if (item.right > item.left
+                            && item.bottom > item.top) {
+                        section.items.add(item);
+                    }
+                }
+                if (section.items.size() < 2) section.items.clear();
+            }
             if (section.height() > 0) out.add(section);
         }
         dedupeKeys(out);
@@ -1987,15 +2783,41 @@ final class LayoutCustomizer {
     /** Applies hide/order inside the H5 page itself. */
     private static void applyWebLayout(String screen, View decor) {
         long now = System.currentTimeMillis();
-        if (now - lastWebApplyAt < 2000) return;
+        if (now - lastWebApplyAt < 700) return;
         WebView webView = largestWebView(decor);
         if (webView == null) return;
         lastWebApplyAt = now;
         List<String> order = savedOrder(screen);
         Set<String> hidden = savedHidden(screen);
+        Set<String> hiddenItems = savedHiddenItems(screen);
         String js = "(function(){try{" + WEB_BLOCKS_JS
                 + "var order=" + jsArray(order) + ";"
                 + "var hidden=" + jsArray(new ArrayList<>(hidden)) + ";"
+                + "var hiddenItems="
+                + jsArray(new ArrayList<>(hiddenItems)) + ";"
+                + "window.__morpheHidden=hidden;"
+                + "window.__morpheHiddenItems=hiddenItems;"
+                + "if(!window.__morpheObs&&document.body){"
+                + "var pending=false;"
+                + "window.__morpheObs=new MutationObserver(function(){"
+                + "if(pending)return;pending=true;"
+                + "setTimeout(function(){pending=false;try{"
+                + "var list2=blocks();"
+                + "for(var i=0;i<list2.length;i++){var c2=list2[i];"
+                + "if((window.__morpheHidden||[])"
+                + ".indexOf(c2.e.dataset.morpheKey)>=0){"
+                + "c2.e.dataset.morpheHidden='1';"
+                + "c2.e.style.display='none';}"
+                + "var items2=c2.items||[];"
+                + "for(var j=0;j<items2.length;j++){"
+                + "if((window.__morpheHiddenItems||[]).indexOf("
+                + "c2.e.dataset.morpheKey+'/'+items2[j].key)>=0){"
+                + "items2[j].e.dataset.morpheItemHidden='1';"
+                + "items2[j].e.style.display='none';}}}"
+                + "}catch(err){}},60);});"
+                + "window.__morpheObs.observe(document.body,"
+                + "{childList:true,subtree:true,"
+                + "attributes:true,attributeFilter:['style','class']});}"
                 + "var list=blocks();"
                 + "var byKey={};"
                 + "for(var i=0;i<list.length;i++)byKey[list[i].e.dataset.morpheKey]=list[i];"
@@ -2008,7 +2830,17 @@ final class LayoutCustomizer {
                 + "e.style.display='none';"
                 + "}else if(e.dataset.morpheHidden==='1'){"
                 + "e.style.display=e.dataset.morpheDisplay||'';"
-                + "e.dataset.morpheHidden='';}}"
+                + "e.dataset.morpheHidden='';}"
+                + "var items=c.items||[];"
+                + "for(var j=0;j<items.length;j++){var it=items[j];"
+                + "if(hiddenItems.indexOf(e.dataset.morpheKey+'/'+it.key)>=0){"
+                + "if(it.e.dataset.morpheItemHidden!=='1'){"
+                + "it.e.dataset.morpheItemDisplay=it.e.style.display||'';"
+                + "it.e.dataset.morpheItemHidden='1';}"
+                + "it.e.style.display='none';"
+                + "}else if(it.e.dataset.morpheItemHidden==='1'){"
+                + "it.e.style.display=it.e.dataset.morpheItemDisplay||'';"
+                + "it.e.dataset.morpheItemHidden='';}}}"
                 + "var visible=[];"
                 + "for(var i=0;i<order.length;i++){"
                 + "if(byKey[order[i]]&&hidden.indexOf(order[i])<0)"
@@ -2035,6 +2867,55 @@ final class LayoutCustomizer {
                 + "c.e.dataset.morpheTy=ty;"
                 + "c.e.style.transform=ty?'translateY('+ty+'px)':'';"
                 + "cursor+=c.r.height;}}}"
+                + "return 'ok';}catch(err){return '';}})()";
+        try {
+            webView.evaluateJavascript(js, null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Email/phone banner and sponsored rows inside the H5 page,
+     * same switches as native. Restores them when a switch is off.
+     */
+    private static void applyWebExtras(String screen, View decor) {
+        WebView webView = largestWebView(decor);
+        if (webView == null) return;
+        boolean email = hideEmailBannerOn();
+        boolean promoted = hidePromotedOn();
+        String js = "(function(){try{"
+                + "function norm(s){return (s||'').toString()"
+                + ".normalize('NFD').replace(/[\\u0300-\\u036f]/g,'')"
+                + ".toLowerCase();}"
+                + "var emailOn=" + email + ";var promotedOn=" + promoted + ";"
+                + "var els=document.querySelectorAll('div,section,li,a,span');"
+                + "for(var i=0;i<els.length;i++){var e=els[i];"
+                + "var kind=e.dataset?e.dataset.morpheExtra:'';"
+                + "if(kind&&((kind==='email'&&!emailOn)"
+                + "||(kind==='promoted'&&!promotedOn))){"
+                + "e.style.display=e.dataset.morpheExtraDisplay||'';"
+                + "e.dataset.morpheExtra='';continue;}"
+                + "if(kind)continue;"
+                + "var r=e.getBoundingClientRect();"
+                + "if(r.width<window.innerWidth*0.6||r.height<16"
+                + "||r.height>window.innerHeight*0.35)continue;"
+                + "var text=norm(e.innerText||e.textContent||'');"
+                + "if(text.length>220)continue;"
+                + "var isEmail=emailOn&&(text.indexOf("
+                + "'correo electronico verificado')>=0"
+                + "||text.indexOf('verified email')>=0"
+                + "||text.indexOf('puntos por correo')>=0"
+                + "||text.indexOf('vincula tu correo')>=0"
+                + "||text.indexOf('vincula tu telefono')>=0"
+                + "||text.indexOf('link your email')>=0"
+                + "||text.indexOf('link your phone')>=0);"
+                + "var isPromoted=promotedOn&&(text.indexOf('patrocinado')>=0"
+                + "||text.indexOf('sponsored')>=0"
+                + "||text.indexOf('promocionado')>=0);"
+                + "if(isEmail||isPromoted){"
+                + "e.dataset.morpheExtraDisplay=e.style.display||'';"
+                + "e.dataset.morpheExtra=isEmail?'email':'promoted';"
+                + "e.style.display='none';}}"
                 + "return 'ok';}catch(err){return '';}})()";
         try {
             webView.evaluateJavascript(js, null);

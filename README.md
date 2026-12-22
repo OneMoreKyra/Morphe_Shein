@@ -76,7 +76,23 @@ A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where 
 
 🎨 **Customize home and profile**
 
-Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel.
+Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel. You can also hide single buttons inside a section, like just Customer service, without removing the whole row.
+
+</td>
+<td width="50%" valign="top">
+
+📧 **Hide link-your-email banner**
+
+Hide the banner at the top that asks you to link or verify your email or phone for points and promotions. It is on by default and can be turned off in the in-app settings.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🙈 **Hide promoted products**
+
+Hide the promoted products under your profile shortcuts and sponsored rows on the home screen. Your searches and categories are not touched. It is off by default; turn it on in the in-app settings.
 
 </td>
 <td width="50%" valign="top">
@@ -105,13 +121,11 @@ All patches are enabled by default; pick only the ones you want when patching, a
 
 These features are **not included yet**. They are planned for upcoming releases:
 
-- 🙈 **Hide sponsored products** — remove sponsored and recommended items from search results and product lists.
 - ⭐ **Automatic points** — apply your SHEIN points automatically at checkout so they never go to waste.
 - 📉 **Price-drop alerts** — get notified when something in your favorites drops in price.
 - 🔕 **No forced-update nags** — skip the "update the app" prompts that block your shopping.
 - 🐶 **Automatic dog nursery care** — feed the puppy, collect its rewards and keep the nursery going for you.
 - ⏭️ **Skip full-screen promos** — automatically skip countdown offers and sales screens like SHEIN Saver that block the app.
-- 📱 **No phone or email promo prompts** — hide requests to link your phone number or email just to receive more promotions.
 - 🔄 **Newer SHEIN versions** — support for newer app versions as they come out.
 
 ### Disclaimer
@@ -180,7 +194,23 @@ Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes d
 
 🎨 **Customize home and profile** (inicio y perfil a tu gusto)
 
-Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono.
+Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono. También puedes ocultar botones sueltos dentro de una sección, como solo Servicio al cliente, sin quitar toda la fila.
+
+</td>
+<td width="50%" valign="top">
+
+📧 **Hide link-your-email banner** (sin aviso de vincular correo)
+
+Oculta el aviso de arriba que pide vincular o verificar tu correo o teléfono para darte puntos o promociones. Viene activado y se puede desactivar en los ajustes dentro de la app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🙈 **Hide promoted products** (ocultar productos promocionados)
+
+Oculta los productos promocionados de abajo en tu perfil y las filas patrocinadas del inicio. No toca tus búsquedas ni categorías. Viene desactivado; actívalo en los ajustes dentro de la app.
 
 </td>
 <td width="50%" valign="top">
@@ -209,13 +239,11 @@ Todos los parches vienen activados por defecto; elige solo los que quieras al pa
 
 Estas funciones **todavía no están incluidas**. Están planeadas para próximas versiones:
 
-- 🙈 **Ocultar productos patrocinados** — quitar los productos patrocinados y recomendados de las búsquedas y listas de productos.
 - ⭐ **Puntos automáticos** — aplicar tus puntos de SHEIN automáticamente al pagar para que nunca se desperdicien.
 - 📉 **Avisos de bajada de precio** — enterarte cuando algo de tus favoritos baje de precio.
 - 🔕 **Sin avisos de actualización forzada** — saltar los mensajes de "actualiza la app" que bloquean tus compras.
 - 🐶 **Guardería Canina automática** — alimentar al perrito, recoger sus recompensas y mantener la guardería por ti.
 - ⏭️ **Saltar promociones de pantalla completa** — omitir automáticamente las ofertas con cuenta atrás y las pantallas de ventas como SHEIN Saver que bloquean la app.
-- 📱 **Sin peticiones de teléfono o correo** — ocultar las solicitudes de vincular tu número o correo solo para recibir más promociones.
 - 🔄 **Versiones nuevas de SHEIN** — compatibilidad con las versiones nuevas de la app conforme salgan.
 
 ### Aviso

@@ -63,6 +63,8 @@ public final class SheinExtension {
     public static final int FEATURE_CLEANER_HOME = 16;
     public static final int FEATURE_SETTINGS = 32;
     public static final int FEATURE_CUSTOMIZE = 64;
+    public static final int FEATURE_HIDE_EMAIL_BANNER = 128;
+    public static final int FEATURE_HIDE_PROMOTED = 256;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -366,7 +368,8 @@ public final class SheinExtension {
                 && a.getClass().getName().contains("MainTabsActivity")) {
             hidePromoBanners(decor, 0);
         }
-        if ((features & FEATURE_CUSTOMIZE) != 0) {
+        if ((features & (FEATURE_CUSTOMIZE | FEATURE_CLEANER_HOME
+                | FEATURE_HIDE_EMAIL_BANNER | FEATURE_HIDE_PROMOTED)) != 0) {
             LayoutCustomizer.handle(a, decor);
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")) scanWebPopups();

@@ -16,6 +16,8 @@ internal const val FEATURE_REWARD_WIDGET_POPUPS = 8
 internal const val FEATURE_CLEANER_HOME = 16
 internal const val FEATURE_SETTINGS = 32
 internal const val FEATURE_CUSTOMIZE = 64
+internal const val FEATURE_HIDE_EMAIL_BANNER = 128
+internal const val FEATURE_HIDE_PROMOTED = 256
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -94,8 +96,28 @@ val cleanerHomePatch =
 val customizeHomeProfilePatch =
     featurePatch(
         name = "Customize home and profile",
-        description = "Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app.",
+        description =
+            "Hide and reorder the sections of your home and profile screens, or single buttons " +
+                "inside them, editing on a real capture of your own app.",
         feature = FEATURE_CUSTOMIZE,
+    )
+
+@Suppress("unused")
+val hideEmailBannerPatch =
+    featurePatch(
+        name = "Hide link-your-email banner",
+        description = "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
+        feature = FEATURE_HIDE_EMAIL_BANNER,
+    )
+
+@Suppress("unused")
+val hidePromotedProductsPatch =
+    featurePatch(
+        name = "Hide promoted products",
+        description =
+            "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
+                "home screen. Your searches are not touched.",
+        feature = FEATURE_HIDE_PROMOTED,
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings
