@@ -40,6 +40,7 @@ public final class SettingsActivity extends Activity {
     private static final int DIVIDER = 0xFFF0F0F0;
 
     private float density;
+    private Switch lastToggleSwitch;
     private final java.util.List<TextView> tabLabels = new java.util.ArrayList<>();
     private final java.util.List<View> tabUnderlines = new java.util.ArrayList<>();
     private final java.util.List<LinearLayout> sections = new java.util.ArrayList<>();
@@ -223,6 +224,96 @@ public final class SettingsActivity extends Activity {
             codesCard.addView(note(SheinExtension.t(
                     "Se prueban junto con los de fuentes públicas al abrir Mis cupones.",
                     "They are tried together with the public ones when you open My coupons.")));
+
+            // Cooldown between automatic coupon runs, with its warning
+            // shown before the controls, not hidden behind them.
+            LinearLayout cooldownCard = card(couponsSection,
+                    SheinExtension.t("Enfriamiento entre pruebas",
+                            "Cooldown between tries"));
+            cooldownCard.addView(warning(SheinExtension.t(
+                    "⚠ Advertencia: probar cupones muy seguido puede hacer que SHEIN limite o marque tu cuenta. Desactivar el enfriamiento o bajarlo es bajo tu responsabilidad.",
+                    "⚠ Warning: trying coupons too often can make SHEIN limit or flag your account. Turning the cooldown off or lowering it is at your own risk.")));
+            toggleRow(cooldownCard, true,
+                    SheinExtension.t("Usar enfriamiento", "Use cooldown"),
+                    "couponCooldownEnabled");
+            final Switch cooldownSwitch = lastToggleSwitch;
+
+            TextView minutesLabel = new TextView(this);
+            minutesLabel.setText(SheinExtension.t(
+                    "Minutos de enfriamiento (0 = sin enfriamiento)",
+                    "Cooldown minutes (0 = no cooldown)"));
+            minutesLabel.setTextSize(15);
+            minutesLabel.setTextColor(TEXT);
+            minutesLabel.setPadding(dp(16), dp(12), dp(16), dp(4));
+            cooldownCard.addView(minutesLabel);
+
+            final EditText minutes = new EditText(this);
+            minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+            minutes.setText(String.valueOf(
+                    SheinExtension.savedCouponCooldownMinutes()));
+            minutes.setTextSize(15);
+            minutes.setTextColor(TEXT);
+            minutes.setPadding(dp(14), dp(12), dp(14), dp(12));
+            GradientDrawable minutesBg = new GradientDrawable();
+            minutesBg.setColor(BACKGROUND);
+            minutesBg.setCornerRadius(dp(10));
+            minutesBg.setStroke(dp(1), 0xFFE5E5E5);
+            minutes.setBackground(minutesBg);
+            LinearLayout.LayoutParams minutesLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            minutesLp.setMargins(dp(16), dp(4), dp(16), dp(12));
+            minutes.setLayoutParams(minutesLp);
+            cooldownCard.addView(minutes);
+
+            TextView saveCooldown = new TextView(this);
+            saveCooldown.setText(SheinExtension.t(
+                    "Guardar enfriamiento", "Save cooldown"));
+            saveCooldown.setTextColor(Color.WHITE);
+            saveCooldown.setTextSize(15);
+            saveCooldown.setTypeface(Typeface.DEFAULT_BOLD);
+            saveCooldown.setGravity(Gravity.CENTER);
+            saveCooldown.setPadding(dp(16), dp(12), dp(16), dp(12));
+            GradientDrawable saveCooldownBg = new GradientDrawable();
+            saveCooldownBg.setColor(PINK);
+            saveCooldownBg.setCornerRadius(dp(24));
+            saveCooldown.setBackground(saveCooldownBg);
+            LinearLayout.LayoutParams saveCooldownLp =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            saveCooldownLp.setMargins(dp(16), 0, dp(16), dp(16));
+            saveCooldown.setLayoutParams(saveCooldownLp);
+            saveCooldown.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    int mins;
+                    try {
+                        mins = Integer.parseInt(
+                                minutes.getText().toString().trim());
+                    } catch (Throwable e) {
+                        mins = 10;
+                    }
+                    mins = Math.max(0, Math.min(1440, mins));
+                    minutes.setText(String.valueOf(mins));
+                    boolean enabled = mins > 0 && cooldownSwitch != null
+                            && cooldownSwitch.isChecked();
+                    if (mins == 0 && cooldownSwitch != null) {
+                        cooldownSwitch.setChecked(false);
+                    }
+                    SheinExtension.saveCouponCooldown(enabled, mins);
+                    SheinExtension.toast(enabled
+                            ? SheinExtension.t(
+                                    "Enfriamiento guardado: " + mins + " min",
+                                    "Cooldown saved: " + mins + " min")
+                            : SheinExtension.t(
+                                    "Enfriamiento desactivado",
+                                    "Cooldown turned off"), false);
+                }
+            });
+            cooldownCard.addView(saveCooldown);
+            cooldownCard.addView(note(SheinExtension.t(
+                    "Por defecto son 10 minutos. El cambio se aplica al momento.",
+                    "Default is 10 minutes. The change applies right away.")));
         }
 
         TextView footer = note(SheinExtension.t(
@@ -390,6 +481,7 @@ public final class SettingsActivity extends Activity {
             }
         });
         row.addView(sw);
+        lastToggleSwitch = sw;
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 sw.toggle();
@@ -397,6 +489,26 @@ public final class SettingsActivity extends Activity {
         });
         card.addView(row);
         return false;
+    }
+
+    /** Visible warning box, shown before the control it belongs to. */
+    private TextView warning(String text) {
+        TextView warning = new TextView(this);
+        warning.setText(text);
+        warning.setTextSize(13);
+        warning.setTextColor(0xFF8D5A00);
+        warning.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFFF4E0);
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), 0xFFF0D9A8);
+        warning.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(8), dp(16), dp(8));
+        warning.setLayoutParams(lp);
+        return warning;
     }
 
     private TextView note(String text) {

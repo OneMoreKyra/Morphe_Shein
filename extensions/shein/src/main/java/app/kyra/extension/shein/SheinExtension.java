@@ -173,6 +173,33 @@ public final class SheinExtension {
         if (p != null) p.edit().putString("userCodes", codes).apply();
     }
 
+    // Cooldown between automatic coupon runs, in minutes. Default 10;
+    // 0 (or the switch off) means no cooldown. Set from Settings > Coupons,
+    // where a warning explains the account risk of trying too often.
+    static int couponCooldownMinutes() {
+        SharedPreferences p = prefs;
+        if (p == null) return 10;
+        if (!p.getBoolean("couponCooldownEnabled", true)) return 0;
+        int mins = p.getInt("couponCooldownMinutes", 10);
+        return Math.max(0, Math.min(1440, mins));
+    }
+
+    static int savedCouponCooldownMinutes() {
+        SharedPreferences p = prefs;
+        if (p == null) return 10;
+        return Math.max(0, Math.min(1440, p.getInt("couponCooldownMinutes", 10)));
+    }
+
+    static void saveCouponCooldown(boolean enabled, int minutes) {
+        SharedPreferences p = prefs;
+        if (p != null) {
+            p.edit().putBoolean("couponCooldownEnabled", enabled && minutes > 0)
+                    .putInt("couponCooldownMinutes",
+                            Math.max(0, Math.min(1440, minutes)))
+                    .apply();
+        }
+    }
+
     static boolean pref(String key, boolean def) {
         SharedPreferences p = prefs;
         return p == null ? def : p.getBoolean(key, def);
@@ -805,6 +832,47 @@ public final class SheinExtension {
                 });
                 layout.addView(save);
 
+                TextView warning = new TextView(a);
+                warning.setText(t(
+                        "⚠ Advertencia: probar cupones muy seguido puede hacer que SHEIN limite o marque tu cuenta. Desactivar el enfriamiento o bajarlo es bajo tu responsabilidad.",
+                        "⚠ Warning: trying coupons too often can make SHEIN limit or flag your account. Turning the cooldown off or lowering it is at your own risk."));
+                warning.setTextColor(0xFF8D5A00);
+                warning.setPadding(0, pad, 0, 0);
+                layout.addView(warning);
+                addToggle(a, layout, t("Usar enfriamiento entre pruebas",
+                        "Use cooldown between tries"), "couponCooldownEnabled", true);
+                TextView minutesLabel = new TextView(a);
+                minutesLabel.setText(t(
+                        "Minutos de enfriamiento (0 = sin enfriamiento)",
+                        "Cooldown minutes (0 = no cooldown)"));
+                layout.addView(minutesLabel);
+                final EditText minutes = new EditText(a);
+                minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+                minutes.setText(String.valueOf(savedCouponCooldownMinutes()));
+                layout.addView(minutes);
+                TextView saveCooldown = new TextView(a);
+                saveCooldown.setText(t("Guardar enfriamiento", "Save cooldown"));
+                saveCooldown.setTextSize(16);
+                saveCooldown.setPadding(pad, pad, pad, pad);
+                saveCooldown.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        int mins;
+                        try {
+                            mins = Integer.parseInt(minutes.getText().toString().trim());
+                        } catch (Throwable e) {
+                            mins = 10;
+                        }
+                        mins = Math.max(0, Math.min(1440, mins));
+                        saveCouponCooldown(mins > 0
+                                && pref("couponCooldownEnabled", true), mins);
+                        toast(mins > 0 && pref("couponCooldownEnabled", true)
+                                ? t("Enfriamiento guardado: " + mins + " min",
+                                        "Cooldown saved: " + mins + " min")
+                                : t("Enfriamiento desactivado",
+                                        "Cooldown turned off"), false);
+                    }
+                });
+                layout.addView(saveCooldown);
             }
 
             TextView note = new TextView(a);
@@ -1186,8 +1254,9 @@ public final class SheinExtension {
         showCouponPanel(root, t("Cupones automáticos", "Automatic coupons"));
         panelMessage(t("Preparando…", "Getting ready…"));
         long lastRun = p.getLong("lastCouponRun", 0);
-        if (lastRun > 0 && now - lastRun < 10 * 60 * 1000) {
-            long mins = Math.max(1, (10 * 60 * 1000 - (now - lastRun) + 59999) / 60000);
+        long cooldownMs = couponCooldownMinutes() * 60L * 1000L;
+        if (cooldownMs > 0 && lastRun > 0 && now - lastRun < cooldownMs) {
+            long mins = Math.max(1, (cooldownMs - (now - lastRun) + 59999) / 60000);
             panelMessage(t("En enfriamiento: faltan ~" + mins + " min para volver a probar",
                     "Cooling down: ~" + mins + " min before trying again"));
             toast(t("Cupones en enfriamiento: faltan ~" + mins + " min",
