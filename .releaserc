@@ -112,22 +112,9 @@
       }
     ],
     [
-      "@semantic-release/git",
+      "@semantic-release/exec",
       {
-        "assets": [
-          "CHANGELOG.md",
-          "gradle.properties",
-          "patches-list.json"
-        ],
-        "message": "chore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}",
-        "gitAuthor": {
-          "name": "Kyra",
-          "email": "95829016+OneMoreKyra@users.noreply.github.com"
-        },
-        "gitCommitter": {
-          "name": "Kyra",
-          "email": "95829016+OneMoreKyra@users.noreply.github.com"
-        }
+        "prepareCmd": "git add CHANGELOG.md gradle.properties patches-list.json && GIT_AUTHOR_NAME=\"Kyra\" GIT_AUTHOR_EMAIL=\"95829016+OneMoreKyra@users.noreply.github.com\" GIT_COMMITTER_NAME=\"Kyra\" GIT_COMMITTER_EMAIL=\"95829016+OneMoreKyra@users.noreply.github.com\" git commit -F - <<'MORPHE_RELEASE_MSG'\nchore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}\nMORPHE_RELEASE_MSG"
       }
     ],
     [
@@ -144,7 +131,7 @@
     [
       "@semantic-release/exec",
       {
-        "successCmd": "git add patches-bundle.json && git -c user.name=\"Kyra\" -c user.email=\"95829016+OneMoreKyra@users.noreply.github.com\" commit -m \"chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]\" && git pull --rebase --autostash origin ${branch.name} && git push origin HEAD:${branch.name}"
+        "successCmd": "git add patches-bundle.json && GIT_AUTHOR_NAME=\"Kyra\" GIT_AUTHOR_EMAIL=\"95829016+OneMoreKyra@users.noreply.github.com\" GIT_COMMITTER_NAME=\"Kyra\" GIT_COMMITTER_EMAIL=\"95829016+OneMoreKyra@users.noreply.github.com\" git commit -m \"chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]\" && git pull --rebase --autostash origin ${branch.name} && git push origin HEAD:${branch.name}"
       }
     ]
   ]
