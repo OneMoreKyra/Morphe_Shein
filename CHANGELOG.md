@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.5.0...v1.6.0) (2026-12-22)
+
+### Features
+
+* status messages are now off by default and each setting shows what it affects in the app ([800f9b5](https://github.com/OneMoreKyra/Morphe_Shein/commit/800f9b584a70a6190c76d09aebad776bb2abfbac))
+
 ## [1.5.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.4.0...v1.5.0) (2026-12-22)
 
 ### Features
