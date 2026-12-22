@@ -26,7 +26,7 @@ val disablePromoPopupsPatch = patch(
         // Return early only while the feature is on, so it can be turned
         // off again from the in-app settings without re-patching.
         val check = """
-            invoke-static { }, $EXTENSION_CLASS->shouldBlockPromoPopup()Z
+            invoke-static {}, $EXTENSION_CLASS->shouldBlockPromoPopup()Z
             move-result v0
             if-eqz v0, :morphe_continue
             return-void
