@@ -1,3 +1,9 @@
+## [1.7.0-dev.2](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-22)
+
+### Bug Fixes
+
+* fix section capture and automatically capture missing screenshots ([63763d3](https://github.com/OneMoreKyra/Morphe_Shein/commit/63763d3bec884e91a9db08491063e31d8a4faf9a))
+
 ## [1.7.0-dev.1](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.6.0...v1.7.0-dev.1) (2026-12-22)
 
 ### Features
