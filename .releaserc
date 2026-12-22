@@ -37,7 +37,61 @@
     [
       "@semantic-release/release-notes-generator",
       {
-        "preset": "conventionalcommits"
+        "preset": "conventionalcommits",
+        "presetConfig": {
+          "types": [
+            {
+              "type": "feat",
+              "section": "Features"
+            },
+            {
+              "type": "fix",
+              "section": "Bug Fixes"
+            },
+            {
+              "type": "docs",
+              "section": "Documentation"
+            },
+            {
+              "type": "chore",
+              "section": "Chores",
+              "hidden": true
+            },
+            {
+              "type": "release",
+              "section": "Release"
+            },
+            {
+              "type": "perf",
+              "section": "Performance Improvements"
+            },
+            {
+              "type": "refactor",
+              "section": "Code Refactoring",
+              "hidden": true
+            },
+            {
+              "type": "style",
+              "section": "Styles",
+              "hidden": true
+            },
+            {
+              "type": "test",
+              "section": "Tests",
+              "hidden": true
+            },
+            {
+              "type": "build",
+              "section": "Build System",
+              "hidden": true
+            },
+            {
+              "type": "ci",
+              "section": "Continuous Integration",
+              "hidden": true
+            }
+          ]
+        }
       }
     ],
     [
@@ -65,7 +119,15 @@
           "gradle.properties",
           "patches-list.json"
         ],
-        "message": "chore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+        "message": "chore: Release v${nextRelease.version} [skip ci]\n\n${nextRelease.notes}",
+        "gitAuthor": {
+          "name": "Kyra",
+          "email": "95829016+OneMoreKyra@users.noreply.github.com"
+        },
+        "gitCommitter": {
+          "name": "Kyra",
+          "email": "95829016+OneMoreKyra@users.noreply.github.com"
+        }
       }
     ],
     [
@@ -82,7 +144,7 @@
     [
       "@semantic-release/exec",
       {
-        "successCmd": "git add patches-bundle.json && git commit -m \"chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]\" && git pull --rebase --autostash origin ${branch.name} && git push origin HEAD:${branch.name}"
+        "successCmd": "git add patches-bundle.json && git -c user.name=\"Kyra\" -c user.email=\"95829016+OneMoreKyra@users.noreply.github.com\" commit -m \"chore: Publish v${nextRelease.version} in patches-bundle.json [skip ci]\" && git pull --rebase --autostash origin ${branch.name} && git push origin HEAD:${branch.name}"
       }
     ]
   ]
