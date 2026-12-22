@@ -149,6 +149,20 @@ public final class SheinExtension {
         return p == null || p.getBoolean(prefKey, true);
     }
 
+    static int featuresMask() {
+        return features;
+    }
+
+    static String userCodes() {
+        SharedPreferences p = prefs;
+        return p == null ? "" : p.getString("userCodes", "");
+    }
+
+    static void saveUserCodes(String codes) {
+        SharedPreferences p = prefs;
+        if (p != null) p.edit().putString("userCodes", codes).apply();
+    }
+
     static boolean pref(String key, boolean def) {
         SharedPreferences p = prefs;
         return p == null ? def : p.getBoolean(key, def);
@@ -579,7 +593,7 @@ public final class SheinExtension {
         pill.setPadding((int) (16 * density), (int) (10 * density),
                 (int) (16 * density), (int) (10 * density));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.BLACK);
+        bg.setColor(0xFFE91E63);
         bg.setCornerRadius(24 * density);
         pill.setBackground(bg);
         pill.setElevation(8 * density);
@@ -613,7 +627,22 @@ public final class SheinExtension {
         return sw;
     }
 
+    /**
+     * Opens the mod settings as its own full screen (SettingsActivity,
+     * declared in the manifest by the In-app settings patch). Falls back
+     * to the old dialog if the activity cannot be started.
+     */
     static void showSettings(final Activity a) {
+        try {
+            a.startActivity(new android.content.Intent(a, SettingsActivity.class));
+            return;
+        } catch (Throwable t) {
+            Log.w(TAG, "settings activity fail, using dialog", t);
+        }
+        showSettingsDialog(a);
+    }
+
+    private static void showSettingsDialog(final Activity a) {
         try {
             float density = a.getResources().getDisplayMetrics().density;
             LinearLayout layout = new LinearLayout(a);

@@ -2,7 +2,9 @@ package app.kyra.patches.shein
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.document
 import app.kyra.patches.shared.Constants.COMPATIBILITY_SHEIN
+import org.w3c.dom.Element
 
 internal const val EXTENSION_CLASS = "Lapp/kyra/extension/shein/SheinExtension;"
 
@@ -82,9 +84,48 @@ val cleanerHomePatch = featurePatch(
     feature = FEATURE_CLEANER_HOME
 )
 
+// Internal patch, not shown in the patch list: declares the mod settings
+// screen in the app manifest so it opens as its own window.
+internal val settingsActivityPatch = patch {
+    compatibleWith(COMPATIBILITY_SHEIN)
+
+    execute {
+        document("AndroidManifest.xml").use { document ->
+            val application = document
+                .getElementsByTagName("application").item(0) as Element
+            val activity = document.createElement("activity")
+            activity.setAttribute(
+                "android:name",
+                "app.kyra.extension.shein.SettingsActivity"
+            )
+            activity.setAttribute("android:exported", "false")
+            activity.setAttribute(
+                "android:theme",
+                "@android:style/Theme.Material.Light.NoActionBar"
+            )
+            activity.setAttribute("android:configChanges", "orientation|screenSize")
+            application.appendChild(activity)
+        }
+    }
+}
+
 @Suppress("unused")
-val inAppSettingsPatch = featurePatch(
+val inAppSettingsPatch = patch(
     name = "In-app settings",
-    description = "Adds a Morphe SHEIN entry on the settings screen to turn each feature on or off without re-patching.",
-    feature = FEATURE_SETTINGS
-)
+    description = "Adds a Morphe SHEIN entry on the settings screen that opens the mod settings to turn each feature on or off without re-patching.",
+    default = true
+) {
+    compatibleWith(COMPATIBILITY_SHEIN)
+
+    dependsOn(sheinExtensionPatch, settingsActivityPatch)
+
+    execute {
+        ApplicationOnCreateFingerprint.method.addInstructions(
+            0,
+            """
+                const/16 v0, $FEATURE_SETTINGS
+                invoke-static { v0 }, $EXTENSION_CLASS->enableFeature(I)V
+            """.trimIndent()
+        )
+    }
+}
