@@ -97,6 +97,9 @@ These features are **not included yet**. They are planned for upcoming releases:
 - ⭐ **Automatic points** — apply your SHEIN points automatically at checkout so they never go to waste.
 - 📉 **Price-drop alerts** — get notified when something in your favorites drops in price.
 - 🔕 **No forced-update nags** — skip the "update the app" prompts that block your shopping.
+- 🐶 **Automatic dog nursery care** — feed the puppy, collect its rewards and keep the nursery going for you.
+- ⏭️ **Skip full-screen promos** — automatically skip countdown offers and sales screens like SHEIN Saver that block the app.
+- 📱 **No phone or email promo prompts** — hide requests to link your phone number or email just to receive more promotions.
 - 🔄 **Newer SHEIN versions** — support for newer app versions as they come out.
 
 ### Disclaimer
@@ -186,6 +189,9 @@ Estas funciones **todavía no están incluidas**. Están planeadas para próxima
 - ⭐ **Puntos automáticos** — aplicar tus puntos de SHEIN automáticamente al pagar para que nunca se desperdicien.
 - 📉 **Avisos de bajada de precio** — enterarte cuando algo de tus favoritos baje de precio.
 - 🔕 **Sin avisos de actualización forzada** — saltar los mensajes de "actualiza la app" que bloquean tus compras.
+- 🐶 **Guardería Canina automática** — alimentar al perrito, recoger sus recompensas y mantener la guardería por ti.
+- ⏭️ **Saltar promociones de pantalla completa** — omitir automáticamente las ofertas con cuenta atrás y las pantallas de ventas como SHEIN Saver que bloquean la app.
+- 📱 **Sin peticiones de teléfono o correo** — ocultar las solicitudes de vincular tu número o correo solo para recibir más promociones.
 - 🔄 **Versiones nuevas de SHEIN** — compatibilidad con las versiones nuevas de la app conforme salgan.
 
 ### Aviso
