@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T01:59:57",
-  "description": "## [1.3.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.2.1...v1.3.0) (2026-12-22)\n\n### Features\n\n* coupons being tried are now shown in the coupon sheet ([0b53057](https://github.com/OneMoreKyra/Morphe_Shein/commit/0b5305751d53cde62d3c8bd01b1881e1778d1525))\n* settings are now organized in sections, with a switch for each kind of status message ([4084093](https://github.com/OneMoreKyra/Morphe_Shein/commit/4084093582aa7c5ad9b8d9070622093778b88f78))\n\n### Bug Fixes\n\n* the settings button now only appears in Settings ([51cffa1](https://github.com/OneMoreKyra/Morphe_Shein/commit/51cffa16d1bc628b2e92a0e3222aff694c58ca41))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.3.0/patches-1.3.0.mpp",
+  "created_at": "2026-12-22T02:09:56",
+  "description": "## [1.4.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.3.0...v1.4.0) (2026-12-22)\n\n### Features\n\n* you can now change or turn off the wait between coupon tries in settings ([119b187](https://github.com/OneMoreKyra/Morphe_Shein/commit/119b187d30d786924dd7ce666bafa7de2b20c7c3))\n\n### Bug Fixes\n\n* coupon results now only count as applied when they really improve your saving ([a6f63e4](https://github.com/OneMoreKyra/Morphe_Shein/commit/a6f63e41cf583adb12f3fd0478d9021ef893dfdf))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.4.0/patches-1.4.0.mpp",
   "signature_download_url": "",
-  "version": "1.3.0"
+  "version": "1.4.0"
 }
