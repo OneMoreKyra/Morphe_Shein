@@ -1,9 +1,14 @@
 # Morphe Shein
 
-Patches for SHEIN (com.zzkko) 15.0.1, ported from SHEIN Helper (Vector module).
+Parches para SHEIN 15.0.1.
 
-- Disable promo popups
-- Coupon tester (extension, planned)
-- Games auto-claim (extension, planned)
+## Funciones
+- Sin popups promocionales
+- Prueba de cupones
+- Reclamo automático en juegos
 
-No signature spoofing, no premium unlock. Patched app is re-signed by Morphe.
+## Instalación
+1. Instala Morphe Manager.
+2. Añade este repositorio como fuente de parches.
+3. Elige SHEIN 15.0.1, selecciona los parches y parchea.
+4. Instala la app parcheada.
