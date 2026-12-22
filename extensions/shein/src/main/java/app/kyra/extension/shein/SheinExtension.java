@@ -752,6 +752,29 @@ public final class SheinExtension {
             }
             addToggle(a, layout, t("Mostrar toast como status", "Show toast as status"),
                     "showToastStatus", true);
+            if ((features & FEATURE_PROMO_POPUPS) != 0) {
+                addToggle(a, layout, t("Toast: popup promocional omitido",
+                        "Toast: promo popup skipped"), TOAST_PROMO_POPUP, true);
+            }
+            if ((features & FEATURE_COUPONS) != 0) {
+                addToggle(a, layout, t("Toast: cupón probado",
+                        "Toast: coupon being tried"), TOAST_COUPON_TRYING, true);
+                addToggle(a, layout, t("Toast: mejor cupón aplicado",
+                        "Toast: best coupon applied"), TOAST_COUPON_BEST, true);
+            }
+            if ((features & (FEATURE_DAILY_REWARDS | FEATURE_REWARD_WIDGET_POPUPS)) != 0) {
+                addToggle(a, layout, t("Toast: recompensa o juego reclamado",
+                        "Toast: reward or game claimed"), TOAST_REWARD_CLAIMED, true);
+            }
+            if ((features & FEATURE_DAILY_REWARDS) != 0) {
+                addToggle(a, layout, t("Toast: buscando recompensas al abrir",
+                        "Toast: looking for rewards on open"), TOAST_GAMES_SEARCHING, true);
+            }
+            if ((features & FEATURE_REWARD_WIDGET_POPUPS) != 0) {
+                addToggle(a, layout, t("Toast: popup de recompensa o widget oculto",
+                        "Toast: reward or widget popup hidden"),
+                        TOAST_REWARD_WIDGET_POPUP, true);
+            }
 
             if ((features & FEATURE_COUPONS) != 0) {
                 TextView label = new TextView(a);
