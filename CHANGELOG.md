@@ -1,3 +1,13 @@
+## [1.7.0-dev.1](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.6.0...v1.7.0-dev.1) (2026-12-22)
+
+### Features
+
+* customize the home and profile screens by hiding and reordering sections ([571600e](https://github.com/OneMoreKyra/Morphe_Shein/commit/571600ebe21ee0aa46c9da48a15523941fadf4f4))
+
+### Bug Fixes
+
+* make the new customize patch pass the build checks ([7bb4519](https://github.com/OneMoreKyra/Morphe_Shein/commit/7bb4519adf7a9bff443136c2b94834fda0427195))
+
 ## [1.6.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.5.0...v1.6.0) (2026-12-22)
 
 ### Features

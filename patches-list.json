@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.6.0",
+  "version": "1.7.0-dev.1",
   "patches": [
     {
       "name": "Automatic coupons",
@@ -34,6 +34,35 @@
     {
       "name": "Cleaner home screen",
       "description": "Hides promotional banners and floating offers on the home screen.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Customize home and profile",
+      "description": "Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app.",
       "default": true,
       "category": null,
       "compatiblePackages": [
