@@ -50,7 +50,8 @@
             },
             {
               "type": "docs",
-              "section": "Documentation"
+              "section": "Documentation",
+              "hidden": true
             },
             {
               "type": "chore",
@@ -59,11 +60,13 @@
             },
             {
               "type": "release",
-              "section": "Release"
+              "section": "Release",
+              "hidden": true
             },
             {
               "type": "perf",
-              "section": "Performance Improvements"
+              "section": "Performance Improvements",
+              "hidden": true
             },
             {
               "type": "refactor",
@@ -88,6 +91,11 @@
             {
               "type": "ci",
               "section": "Continuous Integration",
+              "hidden": true
+            },
+            {
+              "type": "bump",
+              "section": "Bump",
               "hidden": true
             }
           ]
