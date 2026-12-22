@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T02:09:56",
-  "description": "## [1.4.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.3.0...v1.4.0) (2026-12-22)\n\n### Features\n\n* you can now change or turn off the wait between coupon tries in settings ([119b187](https://github.com/OneMoreKyra/Morphe_Shein/commit/119b187d30d786924dd7ce666bafa7de2b20c7c3))\n\n### Bug Fixes\n\n* coupon results now only count as applied when they really improve your saving ([a6f63e4](https://github.com/OneMoreKyra/Morphe_Shein/commit/a6f63e41cf583adb12f3fd0478d9021ef893dfdf))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-22T16:38:00",
+  "description": "## [1.5.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.4.0...v1.5.0) (2026-12-22)\n\n### Features\n\n* gift box rewards are claimed quietly without showing the popup ([c4dd771](https://github.com/OneMoreKyra/Morphe_Shein/commit/c4dd771d8528cd2bca3c0136d1518018ef2d9015))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.5.0"
 }
