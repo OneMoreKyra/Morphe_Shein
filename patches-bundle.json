@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T16:42:22",
-  "description": "## [1.6.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.5.0...v1.6.0) (2026-12-22)\n\n### Features\n\n* status messages are now off by default and each setting shows what it affects in the app ([800f9b5](https://github.com/OneMoreKyra/Morphe_Shein/commit/800f9b584a70a6190c76d09aebad776bb2abfbac))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.6.0/patches-1.6.0.mpp",
+  "created_at": "2026-12-22T17:51:55",
+  "description": "## [1.7.0-dev.1](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.6.0...v1.7.0-dev.1) (2026-12-22)\n\n### Features\n\n* customize the home and profile screens by hiding and reordering sections ([571600e](https://github.com/OneMoreKyra/Morphe_Shein/commit/571600ebe21ee0aa46c9da48a15523941fadf4f4))\n\n### Bug Fixes\n\n* make the new customize patch pass the build checks ([7bb4519](https://github.com/OneMoreKyra/Morphe_Shein/commit/7bb4519adf7a9bff443136c2b94834fda0427195))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.1/patches-1.7.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "1.6.0"
+  "version": "1.7.0-dev.1"
 }
