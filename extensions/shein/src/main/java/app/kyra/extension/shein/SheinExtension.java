@@ -63,6 +63,15 @@ public final class SheinExtension {
     public static final int FEATURE_CLEANER_HOME = 16;
     public static final int FEATURE_SETTINGS = 32;
 
+    // Individual status-toast switches (Settings > Toasts). The master
+    // "show toast as status" switch silences all of them at once.
+    static final String TOAST_PROMO_POPUP = "toastPromoPopup";
+    static final String TOAST_COUPON_TRYING = "toastCouponTrying";
+    static final String TOAST_COUPON_BEST = "toastCouponBest";
+    static final String TOAST_REWARD_CLAIMED = "toastRewardClaimed";
+    static final String TOAST_GAMES_SEARCHING = "toastGamesSearching";
+    static final String TOAST_REWARD_WIDGET_POPUP = "toastRewardWidgetPopup";
+
     private static final String TAG = "MorpheShein";
     private static final String PREFS = "morphe_shein";
     private static final int SETTINGS_ENTRY_TAG = 7712401;
@@ -138,7 +147,7 @@ public final class SheinExtension {
     /** Called at the start of SHEIN's promo popup entry points. */
     public static boolean shouldBlockPromoPopup() {
         boolean block = featureOn(FEATURE_PROMO_POPUPS, "promoPopups");
-        if (block) toast(t("Popup omitido", "Popup skipped"), true);
+        if (block) toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
         return block;
     }
 
@@ -184,7 +193,13 @@ public final class SheinExtension {
 
     /** Status toast; silent when "show toast as status" is off. */
     static void toast(final String msg, boolean throttle) {
+        toast(msg, throttle, null);
+    }
+
+    /** Status toast of one kind; also silent when that kind is switched off. */
+    static void toast(final String msg, boolean throttle, String type) {
         if (!pref("showToastStatus", true)) return;
+        if (type != null && !pref(type, true)) return;
         long now = System.currentTimeMillis();
         if (throttle && now - lastToastAt < 3000) return;
         lastToastAt = now;
@@ -236,8 +251,10 @@ public final class SheinExtension {
         String decorText = viewText(decor);
         updateSettingsEntry(a, decor, decorText);
 
+        boolean couponSheetOpen = false;
         for (View root : allWindowRoots()) {
             String text = viewText(root);
+            if (isCouponSheet(root, text)) couponSheetOpen = true;
             if (featureOn(FEATURE_COUPONS, "coupons") && isCouponSheet(root, text)) {
                 onCouponSheetFound(root);
                 continue;
@@ -247,7 +264,7 @@ public final class SheinExtension {
                 if (isWidgetPromo(text) && root != decor) {
                     if (clickExact(root, "cerrar") || clickExact(root, "close")
                             || clickExact(root, "x") || clickExact(root, "×")) {
-                        toast(t("Popup omitido: widget", "Popup skipped: widget"), true);
+                        toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
                         continue;
                     }
                 }
@@ -258,8 +275,19 @@ public final class SheinExtension {
                     && promoText(text) && !functional(text)) {
                 if (clickExact(root, "cerrar") || clickExact(root, "close")
                         || clickExact(root, "x") || clickExact(root, "×")) {
-                    toast(t("Popup omitido", "Popup skipped"), true);
+                    toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
                 }
+            }
+        }
+        if (couponPanel != null) {
+            // The sheet can flicker while it re-renders after applying a
+            // code; only drop the panel once the sheet is really gone.
+            if (couponSheetOpen) {
+                couponPanelMissingScans = 0;
+            } else if (!couponPanel.isAttachedToWindow()
+                    || ++couponPanelMissingScans >= 3) {
+                removeCouponPanel();
+                couponPanelMissingScans = 0;
             }
         }
         if (featureOn(FEATURE_CLEANER_HOME, "cleanerHome")
@@ -429,7 +457,7 @@ public final class SheinExtension {
         boolean first = handledRewardPopups.add(root);
         boolean clicked = clickExact(root, "entendido") || clickExact(root, "got it");
         if (clicked && first) {
-            toast(t("Recompensa reclamada", "Reward claimed"), true);
+            toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
         }
         return clicked;
     }
@@ -439,7 +467,7 @@ public final class SheinExtension {
         String cn = v.getClass().getName();
         if (cn.contains("FloatingLure") || cn.contains("CartLure") || cn.contains("LureWidget")) {
             v.setVisibility(View.GONE);
-            toast(t("Popup omitido: oferta flotante", "Popup skipped: floating offer"), true);
+            toast(t("Popup omitido: oferta flotante", "Popup skipped: floating offer"), true, TOAST_REWARD_WIDGET_POPUP);
             return;
         }
         if (v instanceof ViewGroup) {
@@ -466,7 +494,7 @@ public final class SheinExtension {
                 }
                 if (target != root && target.getVisibility() == View.VISIBLE) {
                     target.setVisibility(View.GONE);
-                    toast(t("Popup omitido: widget", "Popup skipped: widget"), true);
+                    toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
                 }
                 return;
             }
@@ -510,9 +538,9 @@ public final class SheinExtension {
                         try {
                             String r = v == null ? "" : v.replaceAll("^\"|\"$", "").trim();
                             if (r.equals("reward")) {
-                                toast(t("Recompensa reclamada", "Reward claimed"), true);
+                                toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
                             } else if (r.equals("widget")) {
-                                toast(t("Popup omitido: widget", "Popup skipped: widget"), true);
+                                toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
                             }
                         } catch (Throwable ignored) {
                         }
@@ -850,7 +878,7 @@ public final class SheinExtension {
             if (handledSheets.contains(root) || runningSheets.contains(root)) return;
             handledSheets.add(root);
         }
-        toast(t("Hoja de cupones detectada", "Coupon sheet detected"), false);
+        toast(t("Hoja de cupones detectada", "Coupon sheet detected"), false, TOAST_COUPON_TRYING);
         startCouponTester(root);
     }
 
@@ -926,6 +954,188 @@ public final class SheinExtension {
         return ok[0];
     }
 
+    // ---------- live coupon panel inside the coupon sheet ----------
+
+    private static final int COUPON_PANEL_TAG = 7712403;
+    private static volatile View couponPanel;
+    private static int couponPanelMissingScans;
+    private static volatile LinearLayout couponPanelRows;
+    private static volatile TextView couponPanelTitle;
+    private static final List<String> panelCodes = new ArrayList<>();
+    private static final List<String> panelStatus = new ArrayList<>();
+    private static final List<Integer> panelColors = new ArrayList<>();
+
+    /**
+     * Small card pinned to the bottom of the "Mis cupones" sheet showing
+     * each code and its live state, so the user can see the testing happen
+     * instead of staring at an empty sheet. It never covers the code field
+     * or the Apply button, does not take touches, and disappears with the
+     * sheet (the scan loop removes it once no coupon sheet is open).
+     */
+    private static void showCouponPanel(final View root, final String title) {
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    View sheet = root;
+                    for (View r : allWindowRoots()) {
+                        if (isCouponSheet(r, viewText(r))) {
+                            sheet = r;
+                            break;
+                        }
+                    }
+                    if (!(sheet instanceof ViewGroup)) return;
+                    ViewGroup parent = (ViewGroup) sheet;
+                    View existing = parent.findViewWithTag(COUPON_PANEL_TAG);
+                    if (existing != null) {
+                        couponPanel = existing;
+                        if (couponPanelTitle != null) couponPanelTitle.setText(title);
+                        return;
+                    }
+                    removeCouponPanel();
+                    float density = parent.getResources().getDisplayMetrics().density;
+                    LinearLayout panel = new LinearLayout(parent.getContext());
+                    panel.setTag(COUPON_PANEL_TAG);
+                    panel.setOrientation(LinearLayout.VERTICAL);
+                    panel.setClickable(false);
+                    panel.setFocusable(false);
+                    int padH = (int) (14 * density);
+                    int padV = (int) (10 * density);
+                    panel.setPadding(padH, padV, padH, padV);
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(Color.WHITE);
+                    bg.setCornerRadius(16 * density);
+                    bg.setStroke((int) Math.max(1, density), 0xFFF3C6D8);
+                    panel.setBackground(bg);
+                    panel.setElevation(6 * density);
+
+                    TextView titleView = new TextView(parent.getContext());
+                    titleView.setText(title);
+                    titleView.setTextSize(14);
+                    titleView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    titleView.setTextColor(0xFF222222);
+                    panel.addView(titleView);
+
+                    LinearLayout rows = new LinearLayout(parent.getContext());
+                    rows.setOrientation(LinearLayout.VERTICAL);
+                    rows.setPadding(0, (int) (6 * density), 0, 0);
+                    panel.addView(rows);
+
+                    if (parent instanceof FrameLayout) {
+                        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                        lp.gravity = Gravity.BOTTOM;
+                        int m = (int) (16 * density);
+                        lp.setMargins(m, 0, m, (int) (28 * density));
+                        panel.setLayoutParams(lp);
+                    }
+                    parent.addView(panel);
+                    couponPanel = panel;
+                    couponPanelRows = rows;
+                    couponPanelTitle = titleView;
+                    rebuildCouponPanelRows();
+                } catch (Throwable t) {
+                    Log.w(TAG, "coupon panel fail", t);
+                }
+            }
+        });
+    }
+
+    private static void rebuildCouponPanelRows() {
+        LinearLayout rows = couponPanelRows;
+        if (rows == null) return;
+        rows.removeAllViews();
+        float density = rows.getResources().getDisplayMetrics().density;
+        synchronized (panelCodes) {
+            for (int i = 0; i < panelCodes.size(); i++) {
+                LinearLayout row = new LinearLayout(rows.getContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, (int) (3 * density), 0, (int) (3 * density));
+                TextView code = new TextView(rows.getContext());
+                code.setText(panelCodes.get(i));
+                code.setTextSize(13);
+                code.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                code.setTextColor(0xFF222222);
+                row.addView(code, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView status = new TextView(rows.getContext());
+                status.setText(panelStatus.get(i));
+                status.setTextSize(13);
+                status.setTextColor(panelColors.get(i));
+                status.setGravity(Gravity.END);
+                row.addView(status);
+                rows.addView(row);
+            }
+        }
+    }
+
+    private static void panelSetCodes(final List<String> codes) {
+        synchronized (panelCodes) {
+            panelCodes.clear();
+            panelStatus.clear();
+            panelColors.clear();
+            for (String code : codes) {
+                panelCodes.add(code);
+                panelStatus.add(t("En espera", "Waiting"));
+                panelColors.add(0xFF999999);
+            }
+        }
+        main.post(new Runnable() {
+            public void run() {
+                rebuildCouponPanelRows();
+            }
+        });
+    }
+
+    private static void panelUpdate(final int index, final String status, final int color) {
+        synchronized (panelCodes) {
+            if (index < 0 || index >= panelCodes.size()) return;
+            panelStatus.set(index, status);
+            panelColors.set(index, color);
+        }
+        main.post(new Runnable() {
+            public void run() {
+                rebuildCouponPanelRows();
+            }
+        });
+    }
+
+    private static void panelTitle(final String title) {
+        main.post(new Runnable() {
+            public void run() {
+                if (couponPanelTitle != null) couponPanelTitle.setText(title);
+            }
+        });
+    }
+
+    /** One explanatory line instead of the code list (searching, cooldown…). */
+    private static void panelMessage(final String message) {
+        synchronized (panelCodes) {
+            panelCodes.clear();
+            panelStatus.clear();
+            panelColors.clear();
+            panelCodes.add(message);
+            panelStatus.add("");
+            panelColors.add(0xFF888888);
+        }
+        main.post(new Runnable() {
+            public void run() {
+                rebuildCouponPanelRows();
+            }
+        });
+    }
+
+    private static void removeCouponPanel() {
+        View panel = couponPanel;
+        couponPanel = null;
+        couponPanelRows = null;
+        couponPanelTitle = null;
+        if (panel != null && panel.getParent() instanceof ViewGroup) {
+            ((ViewGroup) panel.getParent()).removeView(panel);
+        }
+    }
+
     private static void startCouponTester(final View root) {
         if (!runningSheets.add(root)) return;
         new Thread(new Runnable() {
@@ -945,11 +1155,15 @@ public final class SheinExtension {
         SharedPreferences p = prefs;
         if (p == null) return;
         long now = System.currentTimeMillis();
+        showCouponPanel(root, t("Cupones automáticos", "Automatic coupons"));
+        panelMessage(t("Preparando…", "Getting ready…"));
         long lastRun = p.getLong("lastCouponRun", 0);
         if (lastRun > 0 && now - lastRun < 10 * 60 * 1000) {
             long mins = Math.max(1, (10 * 60 * 1000 - (now - lastRun) + 59999) / 60000);
+            panelMessage(t("En enfriamiento: faltan ~" + mins + " min para volver a probar",
+                    "Cooling down: ~" + mins + " min before trying again"));
             toast(t("Cupones en enfriamiento: faltan ~" + mins + " min",
-                    "Coupons cooling down: ~" + mins + " min left"), false);
+                    "Coupons cooling down: ~" + mins + " min left"), false, TOAST_COUPON_TRYING);
             return;
         }
 
@@ -957,8 +1171,10 @@ public final class SheinExtension {
         String extracted = p.getString("extractedCodes", "");
         long lastFetch = p.getLong("lastCouponFetch", 0);
         if (lastFetch == 0 || now - lastFetch > 6 * 60 * 60 * 1000) {
+            panelMessage(t("Buscando cupones en fuentes públicas…",
+                    "Looking for coupons on public pages…"));
             toast(t("Buscando cupones en fuentes públicas…",
-                    "Looking for coupons on public pages…"), false);
+                    "Looking for coupons on public pages…"), false, TOAST_COUPON_TRYING);
             try {
                 CouponFetcher.Result r = CouponFetcher.fetchAll();
                 StringBuilder sb = new StringBuilder();
@@ -969,7 +1185,7 @@ public final class SheinExtension {
                         .putString("extractedCodes", sb.toString()).apply();
                 if (!r.codes.isEmpty()) extracted = sb.toString();
                 toast(t("Cupones encontrados: " + r.codes.size(),
-                        "Coupons found: " + r.codes.size()), false);
+                        "Coupons found: " + r.codes.size()), false, TOAST_COUPON_TRYING);
             } catch (Throwable t) {
                 Log.w(TAG, "coupon fetch fail", t);
             }
@@ -1005,10 +1221,14 @@ public final class SheinExtension {
         }
         if (codes.size() > 8) codes = new ArrayList<>(codes.subList(0, 8));
         if (codes.isEmpty()) {
-            toast(t("Sin códigos para probar", "No codes to try"), false);
+            panelMessage(t("Sin códigos para probar", "No codes to try"));
+            toast(t("Sin códigos para probar", "No codes to try"), false, TOAST_COUPON_TRYING);
             return;
         }
 
+        panelSetCodes(codes);
+        panelTitle(t("Probando cupones (0/" + codes.size() + ")",
+                "Trying coupons (0/" + codes.size() + ")"));
         double baseline = savingAmount(screenText());
         String best = null;
         double bestAmt = baseline;
@@ -1018,11 +1238,17 @@ public final class SheinExtension {
         for (int i = 0; i < codes.size(); i++) {
             if (!sheetAlive(root)) break;
             String code = codes.get(i);
+            panelTitle(t("Probando cupones (" + (i + 1) + "/" + codes.size() + ")",
+                    "Trying coupons (" + (i + 1) + "/" + codes.size() + ")"));
+            panelUpdate(i, t("Probando…", "Trying…"), 0xFFE91E63);
             toast(t("Probando cupón " + code + " (" + (i + 1) + "/" + codes.size() + ")",
-                    "Trying coupon " + code + " (" + (i + 1) + "/" + codes.size() + ")"), false);
+                    "Trying coupon " + code + " (" + (i + 1) + "/" + codes.size() + ")"), false, TOAST_COUPON_TRYING);
             if (!applyCode(root, code)) {
+                panelUpdate(i, t("No se pudo aplicar", "Could not apply"), 0xFFD32F2F);
+                panelTitle(t("Cupones automáticos: detenido",
+                        "Automatic coupons: stopped"));
                 toast(t("No pude pulsar APLICAR; revisa la hoja de cupones",
-                        "Could not tap Apply; check the coupon sheet"), false);
+                        "Could not tap Apply; check the coupon sheet"), false, TOAST_COUPON_TRYING);
                 handledSheets.remove(root);
                 return;
             }
@@ -1044,11 +1270,23 @@ public final class SheinExtension {
             if (fa > 0) amt = fa;
             if (text.contains("captcha") || text.contains("verificacion de seguridad")
                     || text.contains("demasiados intentos") || text.contains("bloquead")) {
+                panelUpdate(i, t("Detenido", "Stopped"), 0xFFD32F2F);
+                panelTitle(t("Cupones automáticos: detenido",
+                        "Automatic coupons: stopped"));
                 toast(t("Cupones: detenido por señal antifraude",
-                        "Coupons: stopped by an anti-fraud signal"), false);
+                        "Coupons: stopped by an anti-fraud signal"), false, TOAST_COUPON_TRYING);
                 return;
             }
             if (!sheetAlive(root)) break;
+            if (amt > baseline + 0.01) {
+                panelUpdate(i, t("Aplicado · ahorro $"
+                                + String.format(Locale.US, "%.2f", amt - baseline),
+                        "Applied · saves $"
+                                + String.format(Locale.US, "%.2f", amt - baseline)),
+                        0xFF2E7D32);
+            } else {
+                panelUpdate(i, t("Rechazado", "Rejected"), 0xFF999999);
+            }
             if (amt > bestAmt + 0.01) {
                 bestAmt = amt;
                 best = code;
@@ -1063,6 +1301,14 @@ public final class SheinExtension {
 
         if (best != null) {
             double saving = bestAmt > baseline ? bestAmt - baseline : bestAmt;
+            panelUpdate(codes.indexOf(best),
+                    t("★ Mejor aplicado" + (saving > 0
+                                    ? " · ahorro $" + String.format(Locale.US, "%.2f", saving) : ""),
+                            "★ Best applied" + (saving > 0
+                                    ? " · saves $" + String.format(Locale.US, "%.2f", saving) : "")),
+                    0xFF2E7D32);
+            panelTitle(t("Mejor cupón aplicado: " + best,
+                    "Best coupon applied: " + best));
             if (!best.equals(lastApplied) && sheetAlive(root)) {
                 applyCode(root, best);
                 Thread.sleep(2500);
@@ -1070,7 +1316,7 @@ public final class SheinExtension {
             toast(t("Mejor cupón aplicado: " + best
                             + (saving > 0 ? " (ahorro aprox. $" + String.format(Locale.US, "%.2f", saving) + ")" : ""),
                     "Best coupon applied: " + best
-                            + (saving > 0 ? " (saves about $" + String.format(Locale.US, "%.2f", saving) + ")" : "")), false);
+                            + (saving > 0 ? " (saves about $" + String.format(Locale.US, "%.2f", saving) + ")" : "")), false, TOAST_COUPON_BEST);
         } else if (started) {
             if (sheetAlive(root) && baseline > 0 && savingAmount(screenText()) < baseline - 0.01) {
                 final String amtStr = String.format(Locale.US, "%.2f", baseline);
@@ -1085,13 +1331,18 @@ public final class SheinExtension {
                 });
                 Thread.sleep(1500);
             }
+            panelTitle(baseline > 0
+                    ? t("Ningún cupón superó el recomendado",
+                            "No coupon beat the recommended one")
+                    : t("Ningún cupón funcionó esta vez",
+                            "No coupon worked this time"));
             toast(baseline > 0
                     ? t("Ningún cupón superó el recomendado ($"
                             + String.format(Locale.US, "%.2f", baseline) + ")",
                             "No coupon beat the recommended one ($"
                                     + String.format(Locale.US, "%.2f", baseline) + ")")
                     : t("Ningún cupón funcionó en esta corrida",
-                            "No coupon worked this time"), false);
+                            "No coupon worked this time"), false, TOAST_COUPON_BEST);
         }
     }
 
@@ -1273,7 +1524,7 @@ public final class SheinExtension {
                     if (!gamesToastShown) {
                         gamesToastShown = true;
                         toast(t("Juegos: buscando recompensas…",
-                                "Games: looking for rewards…"), false);
+                                "Games: looking for rewards…"), false, TOAST_GAMES_SEARCHING);
                     }
                     while (taps < 20) {
                         Activity cur = current.get();
@@ -1284,7 +1535,7 @@ public final class SheinExtension {
                         String text = screenText();
                         if (gamesStopText(text)) {
                             toast(t("Juegos: detenido por captcha/bloqueo/pago",
-                                    "Games: stopped by captcha/block/payment"), false);
+                                    "Games: stopped by captcha/block/payment"), false, TOAST_REWARD_CLAIMED);
                             break;
                         }
                         if (!isGamesText(text) && !gamesWebViewPresent()) break;
@@ -1331,7 +1582,7 @@ public final class SheinExtension {
                         Integer prev = labelCounts.get(label);
                         labelCounts.put(label, prev == null ? 1 : prev + 1);
                         Thread.sleep(1500 + rnd.nextInt(2000));
-                        toast(t("Reclamado: " + label, "Claimed: " + label), false);
+                        toast(t("Reclamado: " + label, "Claimed: " + label), false, TOAST_REWARD_CLAIMED);
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "games fail", t);
@@ -1339,11 +1590,11 @@ public final class SheinExtension {
                     gamesRunning = false;
                     if (taps > 0) {
                         toast(t("Juegos: " + taps + " reclamo(s) en esta sesión",
-                                "Games: " + taps + " claim(s) this session"), false);
+                                "Games: " + taps + " claim(s) this session"), false, TOAST_REWARD_CLAIMED);
                     } else if (!gamesNoButtonsToastShown) {
                         gamesNoButtonsToastShown = true;
                         toast(t("Juegos: sin botones de reclamo visibles",
-                                "Games: no claim buttons visible"), true);
+                                "Games: no claim buttons visible"), true, TOAST_REWARD_CLAIMED);
                     }
                 }
             }
