@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.2.0...v1.2.1) (2026-12-22)
+
+### Bug Fixes
+
+* **release:** sign automatic release commits as OneMoreKyra ([812fe18](https://github.com/OneMoreKyra/Morphe_Shein/commit/812fe185c05ea2128323edb60726e13ca9fee328))
+
 ## [1.2.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.1.0...v1.2.0) (2026-12-22)
 
 ### Features
