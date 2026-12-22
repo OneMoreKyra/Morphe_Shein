@@ -1,3 +1,13 @@
+## [1.4.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.3.0...v1.4.0) (2026-12-22)
+
+### Features
+
+* you can now change or turn off the wait between coupon tries in settings ([119b187](https://github.com/OneMoreKyra/Morphe_Shein/commit/119b187d30d786924dd7ce666bafa7de2b20c7c3))
+
+### Bug Fixes
+
+* coupon results now only count as applied when they really improve your saving ([a6f63e4](https://github.com/OneMoreKyra/Morphe_Shein/commit/a6f63e41cf583adb12f3fd0478d9021ef893dfdf))
+
 ## [1.3.0](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.2.1...v1.3.0) (2026-12-22)
 
 ### Features
