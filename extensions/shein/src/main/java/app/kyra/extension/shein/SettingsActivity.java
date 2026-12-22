@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.EditText;
@@ -156,7 +157,7 @@ public final class SettingsActivity extends Activity {
                 (features & SheinExtension.FEATURE_CUSTOMIZE) != 0;
         if ((features & SheinExtension.FEATURE_CLEANER_HOME) != 0
                 || hasCustomize) {
-            first = featureToggleRow(featuresCard, first,
+            first = featureToggleRowWithCustomize(featuresCard, first,
                     SheinExtension.t("Inicio más limpio", "Cleaner home screen"),
                     "cleanerHome",
                     SheinExtension.t(
@@ -166,7 +167,7 @@ public final class SettingsActivity extends Activity {
                     "sui_icon_home_s", "ic_widget_flash_super_deal");
         }
         if (hasCustomize) {
-            featureToggleRow(featuresCard, first,
+            featureToggleRowWithCustomize(featuresCard, first,
                     SheinExtension.t("Perfil a tu gusto", "Profile your way"),
                     "profileCustom",
                     SheinExtension.t(
@@ -568,8 +569,8 @@ public final class SettingsActivity extends Activity {
                                      String label, String key,
                                      String description,
                                      String... imageNames) {
-        return featureToggleRow(card, first, label, key, description,
-                null, imageNames);
+        return featureToggleRowWithCustomize(card, first, label, key,
+                description, null, imageNames);
     }
 
     /**
@@ -578,11 +579,12 @@ public final class SettingsActivity extends Activity {
      * even when the switch is off; the switch only governs whether
      * the saved layout is applied.
      */
-    private boolean featureToggleRow(LinearLayout card, boolean first,
-                                     String label, String key,
-                                     String description,
-                                     final String customizeScreen,
-                                     String... imageNames) {
+    private boolean featureToggleRowWithCustomize(
+            LinearLayout card, boolean first,
+            String label, String key,
+            String description,
+            final String customizeScreen,
+            String... imageNames) {
         toggleRow(card, first, label, key, true);
 
         LinearLayout sub = new LinearLayout(this);
@@ -982,9 +984,9 @@ public final class SettingsActivity extends Activity {
                 dragStartY = event.getRawY();
                 slice.bringToFront();
                 slice.setElevation(dp(6));
-                if (editorSlices.getParent() instanceof View) {
-                    ((View) editorSlices.getParent())
-                            .requestDisallowInterceptTouchEvent(true);
+                ViewParent slicesParent = editorSlices.getParent();
+                if (slicesParent != null) {
+                    slicesParent.requestDisallowInterceptTouchEvent(true);
                 }
                 return true;
             case MotionEvent.ACTION_MOVE:
