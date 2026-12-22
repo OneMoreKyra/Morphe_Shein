@@ -2,12 +2,12 @@
 
 ### Features
 
-* coupons being tried are now shown in the coupon sheet [skip ci] ([0b53057](https://github.com/OneMoreKyra/Morphe_Shein/commit/0b5305751d53cde62d3c8bd01b1881e1778d1525))
+* coupons being tried are now shown in the coupon sheet ([0b53057](https://github.com/OneMoreKyra/Morphe_Shein/commit/0b5305751d53cde62d3c8bd01b1881e1778d1525))
 * settings are now organized in sections, with a switch for each kind of status message ([4084093](https://github.com/OneMoreKyra/Morphe_Shein/commit/4084093582aa7c5ad9b8d9070622093778b88f78))
 
 ### Bug Fixes
 
-* the settings button now only appears in Settings [skip ci] ([51cffa1](https://github.com/OneMoreKyra/Morphe_Shein/commit/51cffa16d1bc628b2e92a0e3222aff694c58ca41))
+* the settings button now only appears in Settings ([51cffa1](https://github.com/OneMoreKyra/Morphe_Shein/commit/51cffa16d1bc628b2e92a0e3222aff694c58ca41))
 
 ## [1.2.1](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.2.0...v1.2.1) (2026-12-22)
 
