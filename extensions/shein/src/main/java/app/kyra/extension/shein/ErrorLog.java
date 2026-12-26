@@ -128,7 +128,7 @@ final class ErrorLog {
         s = s.replaceAll("\\$\\s?[A-Z]{0,3}\\s?[0-9][0-9.,]*", "<precio>");
         // Long digit runs: order ids, phone numbers, codes.
         s = s.replaceAll("[0-9]{5,}", "<numero>");
-        if (s.length() > 180) s = s.substring(0, 180) + "...";
+        if (s.length() > 420) s = s.substring(0, 420) + "...";
         return s;
     }
 }

@@ -1036,14 +1036,39 @@ final class LayoutCustomizer {
 
     /** Big image inside a holder: product cards carry one. */
     private static boolean hasBigImage(View root, float density) {
+        return bigImageCount(root, density) > 0;
+    }
+
+    private static int bigImageCount(View root, float density) {
         List<View> all = new ArrayList<>();
         collectVisibleViews(root, root, all);
+        int n = 0;
         for (View v : all) {
             String cls = v.getClass().getName();
             if ((cls.contains("ImageView") || cls.contains("Fresco")
                     || cls.contains("Drawee"))
                     && v.getWidth() > 56 * density
                     && v.getHeight() > 56 * density) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * A goods-cover carousel inside a holder (verified in the APK:
+     * SUIGoodsCoverView is a ViewPager of product images inside ONE
+     * card/floor, GoodsImageInfo items, no price text of its own).
+     * dev.13 classified that nested pager list producto=0 and never
+     * saw the floor that contains it as a product either.
+     */
+    private static boolean hasGoodsCover(View root) {
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(root, root, all);
+        for (View v : all) {
+            String cls = v.getClass().getName();
+            if (cls.contains("GoodsCover")
+                    || cls.contains("si_goods_platform")) {
                 return true;
             }
         }
@@ -1069,10 +1094,18 @@ final class LayoutCustomizer {
                 && w >= listWidth * 0.30f && w <= listWidth * 0.70f
                 && h >= 100 * density;
         if (isSponsoredText(text)) return CLS_PRODUCTO;
+        // Whole goods floor: full width, tall, carries a cover
+        // carousel / several big images plus prices somewhere in
+        // its text. That is the promoted grid as one floor item.
+        if (image && (price || promo)
+                && (hasGoodsCover(child)
+                        || bigImageCount(child, density) >= 2)) {
+            return CLS_PRODUCTO;
+        }
         if (price && image) return CLS_PRODUCTO;
         if (halfCard && image && (price || promo)) return CLS_PRODUCTO;
         if (listWidth > 0 && w >= listWidth * 0.78f && promo
-                && h <= 220 * density) {
+                && (h <= 220 * density || image)) {
             return CLS_BANNER;
         }
         if (halfCard && image && text.length() >= 8) {
@@ -1240,58 +1273,103 @@ final class LayoutCustomizer {
                         + dataCensus[CLS_BANNER];
                 totalProduct += product + banner;
                 int removedNow = 0;
-                if (!removePos.isEmpty() && backing != null
-                        && backing.size() > removePos.size()) {
-                    @SuppressWarnings("unchecked")
-                    List<Object> data = (List<Object>) backing;
-                    List<Object[]> removed =
-                            removedFeedItems.get(backing);
-                    if (removed == null) {
-                        removed = new ArrayList<>();
-                        removedFeedItems.put(backing, removed);
-                    }
+                StringBuilder why = new StringBuilder();
+                if (!removePos.isEmpty()) {
+                    // Try EVERY backing candidate, not just the one
+                    // whose size is closest: dev.13 detected
+                    // banner=1 in the profile list and removed 0,
+                    // because the chosen backing list mapped that
+                    // holder position onto a functional/chip item
+                    // and the safety check silently kept it.
                     List<Integer> positions =
                             new ArrayList<>(removePos);
                     Collections.sort(positions,
                             Collections.reverseOrder());
                     for (int pos : positions) {
-                        if (pos < 0 || pos >= data.size()) continue;
-                        Object item = data.get(pos);
-                        int cls = classifyItem(item);
-                        // A holder said product/banner but the data
-                        // item says functional/chip: trust the
-                        // safer classification and keep it.
-                        if (cls == CLS_FUNCIONAL || cls == CLS_CHIP) {
-                            continue;
+                        boolean done = false;
+                        String reason = "sin datos";
+                        // Exact-size backing first, then the rest.
+                        List<Object[]> ordered = new ArrayList<>(pairs);
+                        Collections.sort(ordered,
+                                new Comparator<Object[]>() {
+                            public int compare(Object[] a, Object[] b) {
+                                int da = Math.abs(((List<?>) a[1]).size()
+                                        - itemCount);
+                                int db = Math.abs(((List<?>) b[1]).size()
+                                        - itemCount);
+                                return da - db;
+                            }
+                        });
+                        for (Object[] pair : ordered) {
+                            @SuppressWarnings("unchecked")
+                            List<Object> data =
+                                    (List<Object>) pair[1];
+                            if (pos < 0 || pos >= data.size()
+                                    || data.size() <= 1) {
+                                reason = "posicion fuera de datos";
+                                continue;
+                            }
+                            Object item = data.get(pos);
+                            int cls = classifyItem(item);
+                            if (cls == CLS_FUNCIONAL
+                                    || cls == CLS_CHIP) {
+                                reason = "item "
+                                        + item.getClass().getSimpleName()
+                                        + " clasificado "
+                                        + (cls == CLS_CHIP
+                                                ? "chip" : "funcional");
+                                continue;
+                            }
+                            List<Object[]> removed =
+                                    removedFeedItems.get(data);
+                            if (removed == null) {
+                                removed = new ArrayList<>();
+                                removedFeedItems.put(data, removed);
+                            }
+                            removed.add(new Object[]{pos, item});
+                            data.remove(pos);
+                            removedNow++;
+                            done = true;
+                            callNoArg(pair[0],
+                                    "notifyDataSetChanged");
+                            if (adapter != pair[0]) {
+                                callNoArg(adapter,
+                                        "notifyDataSetChanged");
+                            }
+                            break;
                         }
-                        removed.add(new Object[]{pos, item});
-                        data.remove(pos);
-                        removedNow++;
+                        if (!done) {
+                            if (why.length() > 0) why.append(", ");
+                            why.append("pos").append(pos)
+                                    .append(": ").append(reason);
+                        }
                     }
                     if (removedNow > 0) {
-                        callNoArg(chosen[0], "notifyDataSetChanged");
-                        if (adapter != chosen[0]) {
-                            callNoArg(adapter, "notifyDataSetChanged");
-                        }
                         clearPagination(list);
                         list.requestLayout();
                     }
-                } else if (!removePos.isEmpty()) {
-                    // No backing list to edit: collapse the holders
-                    // and cut pagination so the list cannot refill
-                    // the viewport with more pages.
-                    for (int i = 0; i < list.getChildCount(); i++) {
-                        View child = list.getChildAt(i);
-                        if (child == null) continue;
-                        int cls = classifyHolder(child, listWidth,
-                                density);
-                        if (cls == CLS_PRODUCTO
-                                || cls == CLS_BANNER) {
-                            hideView(child, "extra:promoted:dyn");
-                            removedNow++;
+                    if (removedNow == 0) {
+                        // Data removal refused everywhere: collapse
+                        // the classified holders themselves and cut
+                        // pagination, so a detected banner/product
+                        // floor never just stays on screen.
+                        for (int i = 0; i < list.getChildCount(); i++) {
+                            View child = list.getChildAt(i);
+                            if (child == null) continue;
+                            int cls = classifyHolder(child, listWidth,
+                                    density);
+                            if (cls == CLS_PRODUCTO
+                                    || cls == CLS_BANNER) {
+                                hideView(child, "extra:promoted:dyn");
+                                removedNow++;
+                            }
+                        }
+                        if (removedNow > 0) {
+                            clearPagination(list);
+                            if (why.length() > 0) why.append(", ");
+                            why.append("colapsado holder");
                         }
                     }
-                    if (removedNow > 0) clearPagination(list);
                 }
                 totalRemoved += removedNow;
                 if (summary.length() > 0) summary.append("; ");
@@ -1310,7 +1388,9 @@ final class LayoutCustomizer {
                         .append(" otro=")
                         .append(census[CLS_OTRO]
                                 + dataCensus[CLS_OTRO])
-                        .append(" retirados=").append(removedNow);
+                        .append(" retirados=").append(removedNow)
+                        .append(why.length() > 0
+                                ? " motivo=" + why : "");
             }
             feedLog("dinamico perfil: listas=" + lists.size()
                     + " producto+banner=" + totalProduct
