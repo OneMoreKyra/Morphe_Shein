@@ -75,6 +75,9 @@ public final class SheinExtension {
     public static final int FEATURE_HIDE_PROMOTED = 256;
     public static final int FEATURE_DOG_NURSERY = 512;
     public static final int FEATURE_NO_TELEMETRY = 1024;
+    public static final int FEATURE_CHECKOUT_EXIT = 2048;
+    public static final int FEATURE_SHIPPING_INSURANCE_OFF = 4096;
+    public static final int FEATURE_CART_PRICE_HISTORY = 8192;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -669,6 +672,7 @@ public final class SheinExtension {
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
                 || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
+        CartCheckout.handle(a, decor, decorText);
         boolean rawDogScreen = isDogScreen(decorText);
         if (!rawDogScreen) { dogNoEffect = false; dogDoneEntry = false; }
         boolean dogScreen = featureOn(FEATURE_DOG_NURSERY, "dogNursery")
