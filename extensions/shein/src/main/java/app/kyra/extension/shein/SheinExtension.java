@@ -103,6 +103,7 @@ public final class SheinExtension {
     private static volatile long lastDogStart;
     private static volatile boolean dogToastShown;
     private static volatile boolean dogNoEffect;
+    private static volatile boolean dogDoneEntry;
     private static volatile long lastRewardClaimToastAt;
 
     private SheinExtension() {
@@ -387,7 +388,7 @@ public final class SheinExtension {
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
                 || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
         boolean rawDogScreen = isDogScreen(decorText);
-        if (!rawDogScreen) dogNoEffect = false;
+        if (!rawDogScreen) { dogNoEffect = false; dogDoneEntry = false; }
         boolean dogScreen = featureOn(FEATURE_DOG_NURSERY, "dogNursery")
                 && rawDogScreen;
         if (dogScreen) maybeStartDogNursery(a);
@@ -2437,7 +2438,7 @@ public final class SheinExtension {
                 "mercado", "prueba y gana", "victorias faciles",
                 "plantar", "obten mas", "get more", "veces mas",
                 "hora de juego", "tesoro", "widget", "cupones",
-                "times more"};
+                "times more", "jugar", "play now", "alimentacion:"};
         for (String s : k) if (t.contains(s)) return true;
         return false;
     }
@@ -2450,7 +2451,7 @@ public final class SheinExtension {
                 "pasear", "recoger", "reclamar", "recompensa de hoy",
                 "obtener recompensa", "recibir recompensa", "entendido",
                 "recompensa del conejo", "obtener", "encontre",
-                "feed", "play", "pet the", "bathe", "bath", "walk",
+                "feed", "pet the", "bathe", "bath", "walk",
                 "collect", "claim", "got it"};
         for (String s : k) if (t.contains(s)) return true;
         return t.equals("cerrar") || t.equals("close");
@@ -2546,7 +2547,7 @@ public final class SheinExtension {
                         + "var stops=['verificacion de seguridad','desliza para verificar','introduce el codigo','demasiados intentos','cuenta bloqueada','datos de pago','confirmar pago','introduce tu tarjeta'];"
                         + "for(var i=0;i<stops.length;i++)if(body.indexOf(stops[i])>=0)return 'stop:'+stops[i];"
                         + "if(body.indexOf('captcha')>=0&&(body.indexOf('verific')>=0||body.indexOf('desliza')>=0||body.indexOf('resuelve')>=0))return 'stop:captcha';"
-                        + "var deny=['comprar','pagar','pay','buy','checkout','ver anuncio','watch ad','anuncio','video','invitar','invite','compartir','share','canjear','intercambiar','exchange','recargar','suscribir','subscribe','mercado','prueba y gana','victorias faciles','plantar','obten mas','get more','veces mas','times more','hora de juego','tesoro','widget','cupones'];"
+                        + "var deny=['comprar','pagar','pay','buy','checkout','ver anuncio','watch ad','anuncio','video','invitar','invite','compartir','share','canjear','intercambiar','exchange','recargar','suscribir','subscribe','mercado','prueba y gana','victorias faciles','plantar','obten mas','get more','veces mas','times more','hora de juego','tesoro','widget','cupones','jugar','play now','alimentacion:'];"
                         + "var labelOf=function(e){var t=norm(e.innerText||e.textContent);"
                         + "var alt=norm(e.getAttribute&&(e.getAttribute('aria-label')||e.getAttribute('title')||e.getAttribute('alt')||e.value));"
                         + "if(t.length>60)t=alt;if(!t)t=alt;return t;};"
@@ -2564,19 +2565,20 @@ public final class SheinExtension {
                         + "if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close')return 'cerrar';"
                         + "if(t.indexOf('recoger')>=0||t.indexOf('collect')>=0||t.indexOf('alcancia')>=0||t.indexOf('premio de la suerte')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 'recoger@'+Math.round(cx/18)+','+Math.round(cy/18);"
                         + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0)return 'reclamar';return t;};"
+                        + "if(body.indexOf('alimenta')<0&&body.indexOf('recoger')<0&&body.indexOf('reclama')<0)return 'loading:dom='+els.length;"
                         + "var popup=body.indexOf('regalo gratis')>=0||body.indexOf('mas cerca')>=0||body.indexOf('recompensas diarias')>=0||body.indexOf('estas de suerte')>=0||body.indexOf('compite para compartir')>=0||body.indexOf('reclama la recompensa de hoy')>=0;"
                         // Order: blocking popups (lucky choice, compete)
                         // -> daily reward -> close calendar/gift ->
                         // feed to the goal -> collect rewards -> rest.
                         + "var prio=function(t,r){"
-                        + "if((t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 0;"
-                        + "if(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0)return 1;"
+                        + "if(body.indexOf('estas de suerte')>=0&&(t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 0;"
+                        + "if(body.indexOf('compite para compartir')>=0&&(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0))return 1;"
                         + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 2;"
                         + "if(popup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 3;"
-                        + "if(!goalDone&&(t.indexOf('alimenta')===0||t.indexOf('alimentar')>=0||t.indexOf('dar de comer')>=0||t.indexOf('feed')===0))return 4;"
+                        + "if(!goalDone&&(/^alimenta(\\s|$|[0-9])/.test(t)||t.indexOf('dar de comer')>=0||/^feed(\\s|$|[0-9])/.test(t)))return 4;"
                         + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 5;"
                         + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0)return 6;"
-                        + "if(t.indexOf('jugar')>=0||t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('play')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 7;"
+                        + "if(t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 7;"
                         + "return 99;};"
                         + "var best=null,bestT='',bestP=99,bestArea=1e18,bestGrams=-1,bestBase='',sample=[];"
                         + "for(var i=0;i<els.length;i++){var e=els[i];var t=labelOf(e);"
@@ -2781,7 +2783,7 @@ public final class SheinExtension {
     }
 
     private static void maybeStartDogNursery(final Activity a) {
-        if (dogRunning || dogNoEffect || a == null || a.isFinishing()) return;
+        if (dogRunning || dogNoEffect || dogDoneEntry || a == null || a.isFinishing()) return;
         long now = System.currentTimeMillis();
         if (now - lastDogStart < 8000) return;
         lastDogStart = now;
@@ -2894,6 +2896,19 @@ public final class SheinExtension {
                                         + result.substring(5));
                                 break;
                             }
+                            if (result.startsWith("loading:")) {
+                                // H5 still rendering (loading-dog):
+                                // wait inside this session instead of
+                                // ending it and re-entering blindly.
+                                if (++noneRetries <= 8) {
+                                    Thread.sleep(1400);
+                                    continue;
+                                }
+                                ErrorLog.log("guarderia",
+                                        "la Guarderia no termino de "
+                                        + "cargar (" + result + ")");
+                                break;
+                            }
                             if (!result.startsWith("ok:")) {
                                 // Page may still be rendering: retry a
                                 // few times before giving up, and keep
@@ -2927,11 +2942,12 @@ public final class SheinExtension {
                                     }
                                 }
                             }
-                            if (!webBase.isEmpty()) {
-                                // Count by the JS base (position-
-                                // bucketed for collect tiles).
-                                label = label + "\u0001" + webBase;
-                            }
+                            // NOTE: coords are parsed from label
+                            // below, so the base suffix is appended
+                            // only after parsing. Appending it first
+                            // (dev.10) made yPct unparseable, ended
+                            // the session with 0 actions and never
+                            // tapped or verified anything.
                             // Real native tap at the located point;
                             // DOM click() never fed the puppy.
                             int at = label.lastIndexOf('@');
@@ -2947,6 +2963,9 @@ public final class SheinExtension {
                                         label.substring(comma + 1));
                             } catch (Throwable t) {
                                 break;
+                            }
+                            if (!webBase.isEmpty()) {
+                                label = label + "\u0001" + webBase;
                             }
                             if (!tapDogWebView(xPct, yPct)) {
                                 ErrorLog.log("guarderia",
@@ -3001,6 +3020,9 @@ public final class SheinExtension {
                             + t.getClass().getSimpleName());
                 } finally {
                     dogRunning = false;
+                    // One session per entry: no re-entry taps after
+                    // it ends until she leaves and comes back.
+                    dogDoneEntry = true;
                     ErrorLog.log("guarderia", "sesion terminada, acciones: " + taps);
                     if (taps > 0) {
                         toast(t("Guardería: " + taps + " cuidado(s) en esta sesión",
