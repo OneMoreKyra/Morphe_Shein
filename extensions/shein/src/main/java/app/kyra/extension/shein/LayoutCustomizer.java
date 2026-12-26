@@ -1142,8 +1142,12 @@ final class LayoutCustomizer {
         if (applying) return;
         Original original = modified.get(view);
         if (original == null || !original.hiddenByUs) return;
+        if (original.key != null && original.key.endsWith("#fit")) return;
         if (view.getVisibility() == View.GONE || !view.isShown()) return;
         String key = original.key == null ? "" : original.key;
+        if (key.endsWith("#holder") || key.endsWith("#fit")) {
+            key = key.substring(0, key.lastIndexOf('#'));
+        }
         String screen = lastScreen;
         boolean stillHiddenContent = false;
         boolean switchOn = true;
@@ -2713,9 +2717,11 @@ final class LayoutCustomizer {
                 }
             }
             if (!hide) {
+                boolean anyItemHidden = false;
                 for (Item item : section.items) {
                     if (item.view == null) continue;
                     if (hiddenItems.contains(section.key + "/" + item.key)) {
+                        anyItemHidden = true;
                         hideView(item.view,
                                 "item:" + section.key + "/" + item.key);
                     } else {
@@ -2726,6 +2732,7 @@ final class LayoutCustomizer {
                         }
                     }
                 }
+                fitSectionHolder(section, anyItemHidden);
             }
         }
 
@@ -2940,6 +2947,93 @@ final class LayoutCustomizer {
         if (original != null) original.hiddenByUs = true;
         guardView(view);
         collapseView(view);
+        // The section view is often an inner card: the holder root
+        // the RecyclerView measures keeps its fixed height and
+        // leaves the blank band Kyra sees (huge gap under the
+        // profile header). Collapse the holder root too when it
+        // holds only this section.
+        View holder = holderRoot(view);
+        if (holder != null && holder != view
+                && holderHoldsOnly(holder, view)) {
+            Original existing = modified.get(holder);
+            if (existing == null || (existing.key != null
+                    && existing.key.endsWith("#holder"))) {
+                rememberOriginal(holder, key + "#holder");
+                Original holderOriginal = modified.get(holder);
+                if (holderOriginal != null) {
+                    holderOriginal.hiddenByUs = true;
+                }
+                guardView(holder);
+                collapseView(holder);
+            }
+        }
+    }
+
+    /** Direct child of a RecyclerView/scroll container above view. */
+    private static View holderRoot(View view) {
+        View cur = view;
+        for (int i = 0; i < 8; i++) {
+            if (!(cur.getParent() instanceof ViewGroup)) return null;
+            ViewGroup parent = (ViewGroup) cur.getParent();
+            String cls = parent.getClass().getName();
+            if (cls.contains("RecyclerView")
+                    || cls.contains("ScrollView")
+                    || cls.contains("NestedScroll")) {
+                return cur;
+            }
+            cur = parent;
+        }
+        return null;
+    }
+
+    /** True when the holder shows nothing beyond the hidden view. */
+    private static boolean holderHoldsOnly(View holder, View view) {
+        String holderText = visibleText(holder);
+        String viewText = visibleText(view);
+        if (holderText.isEmpty()) return true;
+        String[] anchors = {"mis pedidos", "cupones", "cartera",
+                "servicio al cliente", "lista de deseos",
+                "check in diario", "mi perfil"};
+        for (String anchor : anchors) {
+            if (holderText.contains(anchor)
+                    && !viewText.contains(anchor)) {
+                return false;
+            }
+        }
+        return holderText.length() <= viewText.length() + 24;
+    }
+
+    /**
+     * A section card with some tiles hidden keeps the fixed height
+     * the adapter gave its holder (near-empty Check-in card). Let
+     * the holder wrap its remaining content; restored exactly when
+     * nothing is hidden inside any more.
+     */
+    private static void fitSectionHolder(Section section,
+                                         boolean anyItemHidden) {
+        if (section.views.isEmpty()) return;
+        View holder = holderRoot(section.views.get(0));
+        if (holder == null) holder = section.views.get(0);
+        if (!anyItemHidden) {
+            Original existing = modified.get(holder);
+            if (existing != null && existing.key != null
+                    && existing.key.endsWith("#fit")) {
+                restoreView(holder);
+            }
+            return;
+        }
+        Original existing = modified.get(holder);
+        if (existing != null && existing.key != null
+                && !existing.key.endsWith("#fit")) {
+            return;
+        }
+        rememberOriginal(holder, section.key + "#fit");
+        ViewGroup.LayoutParams lp = holder.getLayoutParams();
+        if (lp != null && lp.height > 0) {
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            holder.setLayoutParams(lp);
+            holder.requestLayout();
+        }
     }
 
     private static void rememberOriginal(View view, String key) {
@@ -2983,6 +3077,20 @@ final class LayoutCustomizer {
             original = modified.remove(view);
         }
         if (original == null) return;
+        if (original.key != null && !original.key.endsWith("#holder")
+                && !original.key.endsWith("#fit")) {
+            View holder = holderRoot(view);
+            if (holder != null && holder != view) {
+                Original holderOriginal = modified.get(holder);
+                if (holderOriginal != null
+                        && holderOriginal.key != null
+                        && (holderOriginal.key.equals(
+                                original.key + "#holder")
+                            || holderOriginal.key.endsWith("#fit"))) {
+                    restoreView(holder);
+                }
+            }
+        }
         try {
             ViewGroup.LayoutParams lp = view.getLayoutParams();
             boolean changed = false;
