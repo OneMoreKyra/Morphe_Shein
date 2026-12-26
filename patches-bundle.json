@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T20:00:33",
-  "description": "## [1.7.0-dev.7](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.6...v1.7.0-dev.7) (2026-12-26)\n\n### Bug Fixes\n\n* dog nursery claims today's reward and feeds your puppy ([ef61593](https://github.com/OneMoreKyra/Morphe_Shein/commit/ef6159390ae415a750c7873cf43176acf5c39434))\n* error log no longer records itself as a popup ([8fe588c](https://github.com/OneMoreKyra/Morphe_Shein/commit/8fe588c507930570ae5348e41e5ce4a9d4cdadb1))\n* keep your profile sections visible instead of blanking the tab ([9ca8b1f](https://github.com/OneMoreKyra/Morphe_Shein/commit/9ca8b1f341cd615d3d337be35c2595d608f3ec5d))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.7/patches-1.7.0-dev.7.mpp",
+  "created_at": "2026-12-26T20:15:10",
+  "description": "## [1.7.0-dev.8](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.7...v1.7.0-dev.8) (2026-12-26)\n\n### Bug Fixes\n\n* dog nursery no longer shifts the screen or traps you inside ([2501f67](https://github.com/OneMoreKyra/Morphe_Shein/commit/2501f67b57ba5cc77a2248bdba721c39ff73ceb2))\n* hidden sections collapse so the next one fills the space ([62084ca](https://github.com/OneMoreKyra/Morphe_Shein/commit/62084ca49ea0a9b357f5d25ccb616913fad7f39d))\n* promoted products on your profile stay hidden without refreshing the tab ([3134a09](https://github.com/OneMoreKyra/Morphe_Shein/commit/3134a099e8606c6927fa957ea9e8241a9782440d))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.8/patches-1.7.0-dev.8.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.7"
+  "version": "1.7.0-dev.8"
 }
