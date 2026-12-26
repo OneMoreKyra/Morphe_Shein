@@ -1,3 +1,11 @@
+## [1.7.0-dev.12](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.11...v1.7.0-dev.12) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery closes the quiz popup instead of guessing picture answers ([765a3c7](https://github.com/OneMoreKyra/Morphe_Shein/commit/765a3c792d96adb6cf576ca27fd399da4c8abec2))
+* dog nursery reads the one-more-feed goal correctly ([196a344](https://github.com/OneMoreKyra/Morphe_Shein/commit/196a34401037e81c01aa2f0e133a089f49e2317a))
+* promoted feed is found by list content, not adapter name ([3a1013f](https://github.com/OneMoreKyra/Morphe_Shein/commit/3a1013fc8262a67d3c97338ae1d1d363243b83ad))
+
 ## [1.7.0-dev.11](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.10...v1.7.0-dev.11) (2026-12-26)
 
 ### Bug Fixes
