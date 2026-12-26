@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T22:05:22",
-  "description": "## [1.7.0-dev.15](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.14...v1.7.0-dev.15) (2026-12-26)\n\n### Features\n\n* no telemetry stops third-party tracking ([997d6c5](https://github.com/OneMoreKyra/Morphe_Shein/commit/997d6c528615e6abafe71a86834fe1b12cd1e8f0))\n\n### Bug Fixes\n\n* dog nursery waits out reward popups instead of leaving ([68323a7](https://github.com/OneMoreKyra/Morphe_Shein/commit/68323a7aa0644a2fac18202e38defbba5e09289a))\n* profile menu reconciles in one pass and is marked unstable ([84e0c2b](https://github.com/OneMoreKyra/Morphe_Shein/commit/84e0c2b15a4e455c82f13f8b2f007611506b93fc))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.15/patches-1.7.0-dev.15.mpp",
+  "created_at": "2026-12-26T22:16:35",
+  "description": "## [1.7.0-dev.16](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.15...v1.7.0-dev.16) (2026-12-26)\n\n### Features\n\n* cart price history with chart and statistics ([9ce8258](https://github.com/OneMoreKyra/Morphe_Shein/commit/9ce8258406a06fcef5a2e4745c0513c2d79152e2))\n* leave checkout without the free-shipping popup ([5357496](https://github.com/OneMoreKyra/Morphe_Shein/commit/5357496818617f1eda233e59e7e4ca74c5eb6f54))\n* shipping protection starts unchecked at checkout ([0816b2f](https://github.com/OneMoreKyra/Morphe_Shein/commit/0816b2f19788eb4a1b06a2985b3e09947c8ff372))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.16/patches-1.7.0-dev.16.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.15"
+  "version": "1.7.0-dev.16"
 }
