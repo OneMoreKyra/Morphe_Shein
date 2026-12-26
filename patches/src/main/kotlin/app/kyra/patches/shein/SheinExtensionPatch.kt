@@ -20,6 +20,9 @@ internal const val FEATURE_HIDE_EMAIL_BANNER = 128
 internal const val FEATURE_HIDE_PROMOTED = 256
 internal const val FEATURE_DOG_NURSERY = 512
 internal const val FEATURE_NO_TELEMETRY = 1024
+internal const val FEATURE_CHECKOUT_EXIT = 2048
+internal const val FEATURE_SHIPPING_INSURANCE_OFF = 4096
+internal const val FEATURE_CART_PRICE_HISTORY = 8192
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -142,6 +145,39 @@ val noTelemetryPatch =
                 "AppsFlyer statistics and advertising). Your account, " +
                 "orders and payment are not touched.",
         feature = FEATURE_NO_TELEMETRY,
+    )
+
+@Suppress("unused")
+val checkoutExitPatch =
+    featurePatch(
+        name = "Leave checkout without the popup",
+        description =
+            "Leaving the checkout screen no longer pops up the " +
+                "free-shipping message asking you to confirm again: " +
+                "one back press and you are out, cart untouched.",
+        feature = FEATURE_CHECKOUT_EXIT,
+    )
+
+@Suppress("unused")
+val shippingInsuranceOffPatch =
+    featurePatch(
+        name = "Shipping protection off by default",
+        description =
+            "The paid shipping-protection extra starts unchecked " +
+                "at checkout instead of pre-selected. Ticking it " +
+                "yourself is respected.",
+        feature = FEATURE_SHIPPING_INSURANCE_OFF,
+    )
+
+@Suppress("unused")
+val cartPriceHistoryPatch =
+    featurePatch(
+        name = "Cart price history",
+        description =
+            "Adds a price-history section to your cart: a chart " +
+                "and statistics for each item, stored only on " +
+                "your phone from the day you install it.",
+        feature = FEATURE_CART_PRICE_HISTORY,
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings

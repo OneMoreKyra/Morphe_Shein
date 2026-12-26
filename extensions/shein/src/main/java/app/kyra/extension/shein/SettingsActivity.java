@@ -182,6 +182,39 @@ public final class SettingsActivity extends Activity {
                     true,
                     "sui_icon_activity", "sui_icon_flashsale");
         }
+        if ((features & SheinExtension.FEATURE_CHECKOUT_EXIT) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Salir del pago sin popup",
+                            "Leave checkout without the popup"),
+                    "checkoutExitNoPopup",
+                    SheinExtension.t(
+                            "Al salir de la pantalla de pago ya no salta el aviso de env\u00edo gratis que te pide confirmar otra vez: sales con un solo atr\u00e1s. Tu carrito se queda como est\u00e1. Viene activado.",
+                            "When you leave the checkout screen, the free-shipping message asking you to confirm again no longer pops up: one back press and you are out. Your cart stays as it is. It is on by default."),
+                    true,
+                    "sui_icon_activity", "sui_icon_flashsale");
+        }
+        if ((features & SheinExtension.FEATURE_SHIPPING_INSURANCE_OFF) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Responsabilidad de env\u00edo desactivada",
+                            "Shipping protection off by default"),
+                    "shippingInsuranceOff",
+                    SheinExtension.t(
+                            "Ese extra pagado de \u00abreembolso si tu paquete se pierde o da\u00f1a\u00bb viene desmarcado al pagar, en vez de venir marcado. Si t\u00fa lo marcas, se respeta. Viene activado.",
+                            "That paid \u201crefund if your parcel is lost or damaged\u201d extra starts unchecked at checkout instead of pre-selected. If you tick it yourself, that is respected. It is on by default."),
+                    true,
+                    "sui_icon_activity", "sui_icon_flashsale");
+        }
+        if ((features & SheinExtension.FEATURE_CART_PRICE_HISTORY) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Historial de precios del carrito",
+                            "Cart price history"),
+                    "cartPriceHistory",
+                    SheinExtension.t(
+                            "A\u00f1ade a tu carrito una secci\u00f3n con la gr\u00e1fica y las estad\u00edsticas de c\u00f3mo cambian los precios de lo que tienes ah\u00ed: inicio, ahora, m\u00ednimo, m\u00e1ximo y porcentaje. Se guarda solo en tu tel\u00e9fono y empieza a registrar desde que instalas esta versi\u00f3n. Viene activado.",
+                            "Adds a section to your cart with a chart and statistics for how the prices of your items change: start, now, lowest, highest and percentage. It is stored only on your phone and starts recording when you install this version. It is on by default."),
+                    true,
+                    "sui_icon_flashsale", "sui_icon_activity");
+        }
         if (hasCustomize
                 || (features & SheinExtension.FEATURE_HIDE_EMAIL_BANNER) != 0) {
             first = featureToggleRow(featuresCard, first,
