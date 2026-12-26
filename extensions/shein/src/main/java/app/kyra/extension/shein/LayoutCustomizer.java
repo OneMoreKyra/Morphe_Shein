@@ -834,11 +834,73 @@ final class LayoutCustomizer {
                 || cls.startsWith("com.zzkko.si_goods_recommend.");
     }
 
-    private static ViewGroup findProfileRecyclerView(View decor) {
+    /** Functional profile item (floor/header), never feed. */
+    private static boolean isFunctionalItem(Object item) {
+        if (item == null || isFeedItem(item)) return false;
+        String cls = item.getClass().getName();
+        return cls.startsWith("com.shein.me.");
+    }
+
+    /**
+     * Adapter/backing-list pairs, recursing into wrapper adapters
+     * (ConcatAdapter-style fields holding sub-adapters). dev.11
+     * looked only for an adapter literally named
+     * MainMeFragmentAdapter; Kyra's log showed it never appears
+     * under that name at runtime (the main list showed up as
+     * RecyclerViewImpl with an adapter starting "Go..."), so the
+     * main list is now identified by its content instead.
+     */
+    private static void collectAdapterPairs(Object adapter, int depth,
+            List<Object[]> out, java.util.Set<Object> seen) {
+        if (adapter == null || depth > 2 || !seen.add(adapter)) return;
+        Object countObj = callNoArg(adapter, "getItemCount");
+        int items = countObj instanceof Integer ? (Integer) countObj : -1;
+        List<?> backing = adapterBackingList(adapter, items);
+        if (backing != null && !backing.isEmpty()) {
+            out.add(new Object[]{adapter, backing});
+        }
+        Class<?> cls = adapter.getClass();
+        while (cls != null && !cls.getName().startsWith("android.")) {
+            for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(adapter);
+                    if (value instanceof List) {
+                        for (Object o : (List<?>) value) {
+                            if (o != null && o.getClass().getName()
+                                    .contains("Adapter")) {
+                                collectAdapterPairs(o, depth + 1, out, seen);
+                            }
+                        }
+                    } else if (value != null && value.getClass().getName()
+                            .contains("Adapter")) {
+                        collectAdapterPairs(value, depth + 1, out, seen);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    /**
+     * The real profile main list, chosen by content: the candidate
+     * whose items include the promoted feed (CCCContent/FeedsHeader)
+     * and functional profile floors. The nested icon strip
+     * (MeDynamicServiceAdapter, 96%x8%) has neither, so it can
+     * never win again. Returns {container, adapter, backingList}
+     * or null; logs every candidate with its full adapter class
+     * name and item-type census, untruncated, as evidence.
+     */
+    private static Object[] findProfileFeedTarget(View decor) {
         List<View> all = new ArrayList<>();
         collectVisibleViews(decor, decor, all);
         StringBuilder diag = new StringBuilder();
-        ViewGroup main = null;
+        Object[] best = null;
+        int bestScore = 0;
         for (View v : all) {
             if (!(v instanceof ViewGroup) || !v.isShown()) continue;
             String cls = v.getClass().getName();
@@ -846,43 +908,51 @@ final class LayoutCustomizer {
             ViewGroup g = (ViewGroup) v;
             Object adapter = callNoArg(g, "getAdapter");
             if (adapter == null) continue;
-            String adapterName = adapter.getClass().getSimpleName();
-            Object countObj = callNoArg(adapter, "getItemCount");
-            int items = countObj instanceof Integer
-                    ? (Integer) countObj : -1;
-            if (diag.length() < 200) {
+            List<Object[]> pairs = new ArrayList<>();
+            collectAdapterPairs(adapter, 0, pairs,
+                    Collections.newSetFromMap(
+                            new java.util.IdentityHashMap<>()));
+            for (Object[] pair : pairs) {
+                List<?> data = (List<?>) pair[1];
+                Map<String, Integer> census = new LinkedHashMap<>();
+                int feed = 0;
+                int functional = 0;
+                for (Object item : data) {
+                    String name = item == null ? "null"
+                            : item.getClass().getSimpleName();
+                    Integer n = census.get(name);
+                    census.put(name, n == null ? 1 : n + 1);
+                    if (isFeedItem(item)) feed++;
+                    else if (isFunctionalItem(item)) functional++;
+                }
                 if (diag.length() > 0) diag.append("; ");
                 diag.append(g.getClass().getSimpleName())
-                        .append(" items=").append(items)
-                        .append(" adaptador=").append(adapterName);
-            }
-            if ("MainMeFragmentAdapter".equals(adapterName)) {
-                main = g;
+                        .append(" items=").append(data.size())
+                        .append(" adaptador=")
+                        .append(pair[0].getClass().getName())
+                        .append(" tipos=").append(census);
+                int score = feed * 10 + functional * 3 + data.size();
+                if ((feed > 0 || functional >= 2) && score > bestScore) {
+                    bestScore = score;
+                    best = new Object[]{g, pair[0], data, adapter};
+                }
             }
         }
         feedLog("perfil listas: " + diag);
-        return main;
+        return best;
     }
 
     private static void neutralizeProfileFeed(final View decor) {
         try {
-            ViewGroup container = findProfileRecyclerView(decor);
-            if (container == null) {
+            Object[] target = findProfileFeedTarget(decor);
+            if (target == null) {
                 feedLog("sin lista principal en perfil "
-                        + "(MainMeFragmentAdapter no encontrado)");
+                        + "(ninguna lista con feed/secciones)");
                 return;
             }
-            Object adapter = callNoArg(container, "getAdapter");
-            if (adapter == null) return;
-            Object countObj = callNoArg(adapter, "getItemCount");
-            int itemCount = countObj instanceof Integer
-                    ? (Integer) countObj : -1;
-            List<?> backing = adapterBackingList(adapter, itemCount);
-            if (backing == null) {
-                feedLog("adaptador principal sin lista reconocida, items="
-                        + itemCount);
-                return;
-            }
+            ViewGroup container = (ViewGroup) target[0];
+            Object adapter = target[1];
+            List<?> backing = (List<?>) target[2];
             @SuppressWarnings("unchecked")
             List<Object> data = (List<Object>) backing;
             // Item-type census, sanitised: class names and counts
@@ -901,10 +971,10 @@ final class LayoutCustomizer {
                         + data.size() + " tipos=" + census);
                 return;
             }
-            List<Object[]> removed = removedFeedItems.get(adapter);
+            List<Object[]> removed = removedFeedItems.get(backing);
             if (removed == null) {
                 removed = new ArrayList<>();
-                removedFeedItems.put(adapter, removed);
+                removedFeedItems.put(backing, removed);
             }
             int removedNow = 0;
             for (int i = data.size() - 1; i >= 0; i--) {
@@ -916,6 +986,9 @@ final class LayoutCustomizer {
             }
             if (removedNow == 0) return;
             callNoArg(adapter, "notifyDataSetChanged");
+            if (target[3] != adapter) {
+                callNoArg(target[3], "notifyDataSetChanged");
+            }
             container.requestLayout();
             feedLog("feed retirado del perfil, quitados: " + removedNow
                     + ", quedan: " + data.size()
@@ -939,17 +1012,13 @@ final class LayoutCustomizer {
     /** Puts the removed feed items back when the switch goes off. */
     private static void restoreProfileFeed(View decor) {
         try {
-            ViewGroup container = findProfileRecyclerView(decor);
-            if (container == null) return;
-            Object adapter = callNoArg(container, "getAdapter");
-            if (adapter == null) return;
-            List<Object[]> removed = removedFeedItems.remove(adapter);
+            Object[] target = findProfileFeedTarget(decor);
+            if (target == null) return;
+            ViewGroup container = (ViewGroup) target[0];
+            Object adapter = target[1];
+            List<?> backing = (List<?>) target[2];
+            List<Object[]> removed = removedFeedItems.remove(backing);
             if (removed == null || removed.isEmpty()) return;
-            Object countObj = callNoArg(adapter, "getItemCount");
-            int itemCount = countObj instanceof Integer
-                    ? (Integer) countObj : -1;
-            List<?> backing = adapterBackingList(adapter, itemCount);
-            if (backing == null) return;
             @SuppressWarnings("unchecked")
             List<Object> data = (List<Object>) backing;
             Collections.sort(removed, new Comparator<Object[]>() {
@@ -963,6 +1032,9 @@ final class LayoutCustomizer {
                 data.add(index, entry[1]);
             }
             callNoArg(adapter, "notifyDataSetChanged");
+            if (target[3] != adapter) {
+                callNoArg(target[3], "notifyDataSetChanged");
+            }
             container.requestLayout();
             feedLog("feed restaurado en perfil, elementos: "
                     + removed.size()
