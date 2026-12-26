@@ -1,3 +1,11 @@
+## [1.7.0-dev.16](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.15...v1.7.0-dev.16) (2026-12-26)
+
+### Features
+
+* cart price history with chart and statistics ([9ce8258](https://github.com/OneMoreKyra/Morphe_Shein/commit/9ce8258406a06fcef5a2e4745c0513c2d79152e2))
+* leave checkout without the free-shipping popup ([5357496](https://github.com/OneMoreKyra/Morphe_Shein/commit/5357496818617f1eda233e59e7e4ca74c5eb6f54))
+* shipping protection starts unchecked at checkout ([0816b2f](https://github.com/OneMoreKyra/Morphe_Shein/commit/0816b2f19788eb4a1b06a2985b3e09947c8ff372))
+
 ## [1.7.0-dev.15](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.14...v1.7.0-dev.15) (2026-12-26)
 
 ### Features

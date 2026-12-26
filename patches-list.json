@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.15",
+  "version": "1.7.0-dev.16",
   "patches": [
     {
       "name": "Automatic coupons",
@@ -34,6 +34,35 @@
     {
       "name": "Automatic dog nursery care",
       "description": "Helps look after your puppy while you have the dog nursery open: feeding, playing and collecting rewards with pauses. It never buys anything or watches ads for you.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Cart price history",
+      "description": "Adds a price-history section to your cart: a chart and statistics for each item, stored only on your phone from the day you install it.",
       "default": true,
       "category": null,
       "compatiblePackages": [
@@ -293,8 +322,66 @@
       "options": []
     },
     {
+      "name": "Leave checkout without the popup",
+      "description": "Leaving the checkout screen no longer pops up the free-shipping message asking you to confirm again: one back press and you are out, cart untouched.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "No telemetry",
       "description": "Stops third-party tracking inside the app (Google, Meta and AppsFlyer statistics and advertising). Your account, orders and payment are not touched.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Shipping protection off by default",
+      "description": "The paid shipping-protection extra starts unchecked at checkout instead of pre-selected. Ticking it yourself is respected.",
       "default": true,
       "category": null,
       "compatiblePackages": [
