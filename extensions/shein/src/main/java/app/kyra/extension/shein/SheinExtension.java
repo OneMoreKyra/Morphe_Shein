@@ -2551,8 +2551,8 @@ public final class SheinExtension {
                         + "var labelOf=function(e){var t=norm(e.innerText||e.textContent);"
                         + "var alt=norm(e.getAttribute&&(e.getAttribute('aria-label')||e.getAttribute('title')||e.getAttribute('alt')||e.value));"
                         + "if(t.length>60)t=alt;if(!t)t=alt;return t;};"
-                        + "var goalM0=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
-                        + "var goalDone=goalM0&&parseInt(goalM0[1])>=parseInt(goalM0[2]);"
+                        + "var goalM0=body.match(/alimenta [0-9]+ ve(?:z|ces) mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var goalDone=(goalM0&&parseInt(goalM0[1])>=parseInt(goalM0[2]))||(/tienes [0-9]+g/.test(body)&&body.indexOf('recoger')>=0);"
                         // Position-bucketed base: each Recoger tile
                         // (Amigos, Alcancia, Premio, Inicia sesion)
                         // gets its own one-shot budget instead of
@@ -2633,12 +2633,12 @@ public final class SheinExtension {
                         + "var px=r2.left+r2.width/2,py=r2.top+r2.height/2;"
                         + "var cx=Math.round(100*px/window.innerWidth);"
                         + "var cy=Math.round(100*py/window.innerHeight);"
-                        + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var goalM=body.match(/alimenta [0-9]+ ve(?:z|ces) mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
                         + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
                         + "var recN=(body.match(/recoger/g)||[]).length;"
                         + "var pop=(body.indexOf('estas de suerte')>=0?'suerte':'')+(body.indexOf('compite para compartir')>=0?'compite':'')+(body.indexOf('recompensas diarias')>=0?'diarias':'');"
-                        + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-');"
+                        + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:(/tienes [0-9]+g/.test(body)&&body.indexOf('recoger')>=0?'completa':'?'))+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-');"
                         // Locate only, never click from JS: dev.8
                         // proved DOM click() does not feed (goal
                         // stayed 0/3, dom=864 canvas=1) -- the game
@@ -2700,12 +2700,12 @@ public final class SheinExtension {
                     String js = "(function(){try{"
                         + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ');};"
                         + "var body=norm(document.body?document.body.innerText:'');"
-                        + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var goalM=body.match(/alimenta [0-9]+ ve(?:z|ces) mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
                         + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
                         + "var recN=(body.match(/recoger/g)||[]).length;"
                         + "var pop=(body.indexOf('estas de suerte')>=0?'suerte':'')+(body.indexOf('compite para compartir')>=0?'compite':'')+(body.indexOf('recompensas diarias')>=0?'diarias':'');"
-                        + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-')"
+                        + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:(/tienes [0-9]+g/.test(body)&&body.indexOf('recoger')>=0?'completa':'?'))+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-')"
                         + "+' dom='+document.querySelectorAll('*').length"
                         + "+' canvas='+document.querySelectorAll('canvas').length;"
                         + "}catch(err){return '';}})()";
