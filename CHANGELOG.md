@@ -1,3 +1,11 @@
+## [1.7.0-dev.7](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.6...v1.7.0-dev.7) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery claims today's reward and feeds your puppy ([ef61593](https://github.com/OneMoreKyra/Morphe_Shein/commit/ef6159390ae415a750c7873cf43176acf5c39434))
+* error log no longer records itself as a popup ([8fe588c](https://github.com/OneMoreKyra/Morphe_Shein/commit/8fe588c507930570ae5348e41e5ce4a9d4cdadb1))
+* keep your profile sections visible instead of blanking the tab ([9ca8b1f](https://github.com/OneMoreKyra/Morphe_Shein/commit/9ca8b1f341cd615d3d337be35c2595d608f3ec5d))
+
 ## [1.7.0-dev.6](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-26)
 
 ### Features
