@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T21:46:34",
-  "description": "## [1.7.0-dev.14](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.13...v1.7.0-dev.14) (2026-12-26)\n\n### Features\n\n* dog nursery can run on a schedule in the background ([65a803b](https://github.com/OneMoreKyra/Morphe_Shein/commit/65a803bf0a30ac1856eef02d30ec009414816e0e))\n\n### Bug Fixes\n\n* dog nursery stops feeding once the goal is complete ([553cf84](https://github.com/OneMoreKyra/Morphe_Shein/commit/553cf8461a642ea7b48964929aa7b8ed279f6c73))\n* promoted floor is recognised and actually removed from your profile ([508e2e3](https://github.com/OneMoreKyra/Morphe_Shein/commit/508e2e3ae209a6549568defa268b6998f86b9d8b))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.14/patches-1.7.0-dev.14.mpp",
+  "created_at": "2026-12-26T22:05:22",
+  "description": "## [1.7.0-dev.15](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.14...v1.7.0-dev.15) (2026-12-26)\n\n### Features\n\n* no telemetry stops third-party tracking ([997d6c5](https://github.com/OneMoreKyra/Morphe_Shein/commit/997d6c528615e6abafe71a86834fe1b12cd1e8f0))\n\n### Bug Fixes\n\n* dog nursery waits out reward popups instead of leaving ([68323a7](https://github.com/OneMoreKyra/Morphe_Shein/commit/68323a7aa0644a2fac18202e38defbba5e09289a))\n* profile menu reconciles in one pass and is marked unstable ([84e0c2b](https://github.com/OneMoreKyra/Morphe_Shein/commit/84e0c2b15a4e455c82f13f8b2f007611506b93fc))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.15/patches-1.7.0-dev.15.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.14"
+  "version": "1.7.0-dev.15"
 }
