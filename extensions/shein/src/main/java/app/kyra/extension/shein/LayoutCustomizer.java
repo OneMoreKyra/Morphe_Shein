@@ -808,197 +808,128 @@ final class LayoutCustomizer {
      * holders, and log every candidate once so the Errors log shows
      * the real structure if this still misses.
      */
+    /**
+     * APK 15.0.1 structure (verified in classes2.dex): the profile
+     * is MainMeFragmentUI with ONE main RecyclerView whose adapter
+     * is MainMeFragmentAdapter (MultiItemTypeAdapter, data list in
+     * field z). MainMeViewModel.assemMainMeData() rebuilds that
+     * list on every data refresh: member card, spacing, floor
+     * modules (Cupones/Mis pedidos/Check in...), then
+     * getRecommendData() = FeedsHeader free-shipping CCCContent +
+     * RecommendComponentProvider goods (CCCContent cards), then a
+     * spacing footer. The MeDynamicServiceAdapter list dev.10
+     * emptied is only the nested icon-chip strip (96%x8%), which
+     * is why nothing visibly changed and items bounced 4<->8.
+     * So: pick the RecyclerView by its exact adapter class, drop
+     * feed items by their exact item classes, and re-drop them on
+     * every scan/layout pass because assemMainMeData() re-adds
+     * them whenever SHEIN refreshes profile data.
+     */
+    private static boolean isFeedItem(Object item) {
+        if (item == null) return false;
+        String cls = item.getClass().getName();
+        return cls.equals("com.zzkko.si_ccc.domain.CCCContent")
+                || cls.equals("com.shein.me.ui.domain.FeedsHeader")
+                || cls.startsWith("com.zzkko.si_ccc.")
+                || cls.startsWith("com.zzkko.si_goods_recommend.");
+    }
+
     private static ViewGroup findProfileRecyclerView(View decor) {
         List<View> all = new ArrayList<>();
         collectVisibleViews(decor, decor, all);
-        int decorWidth = decor.getWidth();
-        int decorHeight = decor.getHeight();
         StringBuilder diag = new StringBuilder();
-        ViewGroup best = null;
-        long bestScore = -1;
+        ViewGroup main = null;
         for (View v : all) {
             if (!(v instanceof ViewGroup) || !v.isShown()) continue;
             String cls = v.getClass().getName();
-            boolean isRv = cls.contains("RecyclerView");
-            boolean isScroll = cls.contains("ScrollView")
-                    || cls.contains("NestedScroll");
-            if (!isRv && !isScroll) continue;
+            if (!cls.contains("RecyclerView")) continue;
             ViewGroup g = (ViewGroup) v;
-            if (g.getWidth() < decorWidth * 0.5f) continue;
-            Object adapter = isRv ? callNoArg(g, "getAdapter") : null;
-            Object countObj = adapter != null
-                    ? callNoArg(adapter, "getItemCount") : null;
+            Object adapter = callNoArg(g, "getAdapter");
+            if (adapter == null) continue;
+            String adapterName = adapter.getClass().getSimpleName();
+            Object countObj = callNoArg(adapter, "getItemCount");
             int items = countObj instanceof Integer
                     ? (Integer) countObj : -1;
-            if (diag.length() < 220) {
+            if (diag.length() < 200) {
                 if (diag.length() > 0) diag.append("; ");
                 diag.append(g.getClass().getSimpleName())
-                        .append(' ')
-                        .append(decorWidth > 0
-                                ? 100 * g.getWidth() / decorWidth : 0)
-                        .append("%x")
-                        .append(decorHeight > 0
-                                ? 100 * g.getHeight() / decorHeight : 0)
-                        .append("% hijos=").append(g.getChildCount());
-                if (isRv) {
-                    diag.append(" items=").append(items)
-                            .append(" adaptador=").append(adapter == null
-                                    ? "-" : adapter.getClass()
-                                            .getSimpleName());
-                }
+                        .append(" items=").append(items)
+                        .append(" adaptador=").append(adapterName);
             }
-            if (!isRv) continue;
-            int functional = 0;
-            int product = 0;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                View child = g.getChildAt(i);
-                if (child == null || !child.isShown()) continue;
-                String text = visibleText(child);
-                if (isFunctionalProfileText(text)
-                        || text.contains("cupones")
-                        || text.contains("mis pedidos")) {
-                    functional++;
-                } else if (isProductLike(text)) {
-                    product++;
-                }
-            }
-            long score = (long) g.getWidth() * g.getHeight();
-            score += (long) functional * decorWidth * decorHeight;
-            score += (long) product * decorWidth * decorHeight / 2;
-            if (items > 0) score += items;
-            if (score > bestScore) {
-                bestScore = score;
-                best = g;
+            if ("MainMeFragmentAdapter".equals(adapterName)) {
+                main = g;
             }
         }
         feedLog("perfil listas: " + diag);
-        return best;
+        return main;
     }
 
-    private static void neutralizeProfileFeed(View decor) {
+    private static void neutralizeProfileFeed(final View decor) {
         try {
             ViewGroup container = findProfileRecyclerView(decor);
             if (container == null) {
-                feedLog("sin lista principal en perfil");
+                feedLog("sin lista principal en perfil "
+                        + "(MainMeFragmentAdapter no encontrado)");
                 return;
             }
             Object adapter = callNoArg(container, "getAdapter");
-            if (adapter == null) {
-                feedLog("sin adaptador en perfil");
-                return;
-            }
+            if (adapter == null) return;
             Object countObj = callNoArg(adapter, "getItemCount");
             int itemCount = countObj instanceof Integer
                     ? (Integer) countObj : -1;
-            if (itemCount <= 0) return;
-            // Visible holders: product cards vs functional sections,
-            // by adapter position.
-            int firstFeed = -1;
-            int feedHolders = 0;
-            int lastFunctional = -1;
-            Set<Integer> functionalPos = new HashSet<>();
-            float density = decor.getResources()
-                    .getDisplayMetrics().density;
-            for (int i = 0; i < container.getChildCount(); i++) {
-                View child = container.getChildAt(i);
-                if (child == null || !child.isShown()) continue;
-                Object posObj = callOneArg(container,
-                        "getChildAdapterPosition", View.class, child);
-                if (!(posObj instanceof Integer)) continue;
-                int pos = (Integer) posObj;
-                if (pos < 0 || pos >= itemCount) continue;
-                String text = visibleText(child);
-                if (isFunctionalProfileText(text)
-                        || text.contains("cupones")
-                        || text.contains("mis pedidos")
-                        || text.contains("servicio al cliente")
-                        || text.contains("lista de deseos")) {
-                    functionalPos.add(pos);
-                    if (pos > lastFunctional) lastFunctional = pos;
-                }
-            }
-            for (int i = 0; i < container.getChildCount(); i++) {
-                View child = container.getChildAt(i);
-                if (child == null || !child.isShown()) continue;
-                Object posObj = callOneArg(container,
-                        "getChildAdapterPosition", View.class, child);
-                if (!(posObj instanceof Integer)) continue;
-                int pos = (Integer) posObj;
-                if (pos < 0 || pos >= itemCount
-                        || functionalPos.contains(pos)) continue;
-                String text = visibleText(child);
-                // Product cards may show no price yet (image first),
-                // so a half-width tall holder below the functional
-                // sections is a grid card too. The dog-game promo
-                // banner ("No Pares Ahora") rides with the feed.
-                boolean gridCard = pos > lastFunctional
-                        && child.getWidth() > 0
-                        && child.getWidth() <= decor.getWidth() * 0.56f
-                        && child.getHeight() >= 80 * density;
-                boolean gameBanner = text.contains("no pares ahora")
-                        || text.contains("tu recompensa te espera");
-                if (isProductLike(text) || gridCard || gameBanner) {
-                    feedHolders++;
-                    if (firstFeed < 0 || pos < firstFeed) firstFeed = pos;
-                }
-            }
-            if (firstFeed < 0 || feedHolders < 1) {
-                // Feed not on screen yet (user at the top): nothing
-                // to remove until its holders bind; the scan loop
-                // catches it when she scrolls, before pagination
-                // can run away.
-                return;
-            }
             List<?> backing = adapterBackingList(adapter, itemCount);
-            int offset = backing == null ? -1
-                    : itemCount - backing.size();
-            if (backing == null || offset < 0 || offset > 2) {
-                feedLog("adaptador no reconocido: "
-                        + adapter.getClass().getSimpleName()
-                        + " items=" + itemCount
-                        + " lista=" + (backing == null
-                                ? "?" : backing.size()));
+            if (backing == null) {
+                feedLog("adaptador principal sin lista reconocida, items="
+                        + itemCount);
                 return;
-            }
-            Set<Class<?>> keepClasses = new HashSet<>();
-            for (int pos : functionalPos) {
-                int index = pos - offset;
-                if (index < 0 || index >= backing.size()) continue;
-                Object item = backing.get(index);
-                if (item != null) keepClasses.add(item.getClass());
             }
             @SuppressWarnings("unchecked")
             List<Object> data = (List<Object>) backing;
+            // Item-type census, sanitised: class names and counts
+            // only, so the log proves what the feed is made of.
+            Map<String, Integer> census = new LinkedHashMap<>();
+            int feedCount = 0;
+            for (Object item : data) {
+                String name = item == null ? "null"
+                        : item.getClass().getSimpleName();
+                Integer n = census.get(name);
+                census.put(name, n == null ? 1 : n + 1);
+                if (isFeedItem(item)) feedCount++;
+            }
+            if (feedCount == 0) {
+                feedLog("feed ya retirado, items estables: "
+                        + data.size() + " tipos=" + census);
+                return;
+            }
             List<Object[]> removed = removedFeedItems.get(adapter);
             if (removed == null) {
                 removed = new ArrayList<>();
                 removedFeedItems.put(adapter, removed);
             }
             int removedNow = 0;
-            int firstFeedIndex = Math.max(0, firstFeed - offset);
-            for (int i = data.size() - 1; i >= firstFeedIndex; i--) {
+            for (int i = data.size() - 1; i >= 0; i--) {
                 Object item = data.get(i);
-                if (item != null && keepClasses.contains(item.getClass())
-                        && functionalPos.contains(i + offset)) {
-                    continue;
-                }
-                // Feed cards, sponsored rows and the load-more
-                // footer after the functional sections all go.
+                if (!isFeedItem(item)) continue;
                 removed.add(new Object[]{i, item});
                 data.remove(i);
                 removedNow++;
             }
             if (removedNow == 0) return;
-            // Stop pagination triggers: load-more is driven from the
-            // list scroll listener (and footer bind, now removed).
-            if (!feedScrollCleared.containsKey(container)) {
-                feedScrollCleared.put(container, Boolean.TRUE);
-                callNoArg(container, "clearOnScrollListeners");
-            }
             callNoArg(adapter, "notifyDataSetChanged");
             container.requestLayout();
             feedLog("feed retirado del perfil, quitados: " + removedNow
-                    + ", quedan: " + data.size());
+                    + ", quedan: " + data.size()
+                    + " tipos=" + census);
+            // assemMainMeData() can re-add the feed right after a
+            // data refresh; re-check shortly so a reposition is
+            // removed in the same visit, not next scan.
+            main.postDelayed(new Runnable() {
+                public void run() {
+                    if (hidePromotedOn() && decor.isAttachedToWindow()) {
+                        neutralizeProfileFeed(decor);
+                    }
+                }
+            }, 600L);
         } catch (Throwable t) {
             feedLog("error retirando feed: "
                     + t.getClass().getSimpleName());
@@ -1027,6 +958,7 @@ final class LayoutCustomizer {
                 }
             });
             for (Object[] entry : removed) {
+                if (data.contains(entry[1])) continue;
                 int index = Math.min((Integer) entry[0], data.size());
                 data.add(index, entry[1]);
             }
