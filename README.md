@@ -99,7 +99,7 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 
 🐶 **Automatic dog nursery care**
 
-When you open the dog nursery, it helps look after your puppy: it handles the popups that appear (choosing the bigger reward when offered), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses and only while you have it open. It never buys anything or watches ads for you.
+When you open the dog nursery, it helps look after your puppy: it handles the popups that appear (choosing the bigger reward when offered), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses and only while you have it open. The quiz popup is closed for you instead of answered, since its options are pictures with no readable text. It never buys anything or watches ads for you.
 
 </td>
 </tr>
@@ -220,7 +220,7 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 
 🐶 **Automatic dog nursery care** (guardería canina automática)
 
-Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen (eligiendo la recompensa mayor cuando te dan a elegir), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas y solo mientras la tienes abierta. Nunca compra nada ni ve anuncios por ti.
+Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen (eligiendo la recompensa mayor cuando te dan a elegir), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas y solo mientras la tienes abierta. El mensaje del quiz se cierra por ti en vez de responderse, porque sus opciones son imágenes sin texto legible. Nunca compra nada ni ve anuncios por ti.
 
 </td>
 </tr>

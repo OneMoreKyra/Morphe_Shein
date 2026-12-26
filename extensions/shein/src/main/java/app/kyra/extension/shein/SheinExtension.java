@@ -2565,6 +2565,23 @@ public final class SheinExtension {
                         + "if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close')return 'cerrar';"
                         + "if(t.indexOf('recoger')>=0||t.indexOf('collect')>=0||t.indexOf('alcancia')>=0||t.indexOf('premio de la suerte')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 'recoger@'+Math.round(cx/18)+','+Math.round(cy/18);"
                         + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0)return 'reclamar';return t;};"
+                        + "var quiz=body.indexOf('prueba y gana')>=0&&(body.indexOf('responde el quiz')>=0||body.indexOf('unirse ahora')>=0);"
+                        + "if(quiz&&capped.indexOf('quiz')<0){"
+                        // Quiz options are pictures (A/B images, no
+                        // option text/alt in the DOM we can trust),
+                        // so answering reliably is not possible;
+                        // Kyra's fallback: close the popup with its
+                        // X so it never blocks care, never join.
+                        + "var qx=null,qArea=1e18;"
+                        + "for(var i=0;i<els.length;i++){var e=els[i];var r;try{r=e.getBoundingClientRect();}catch(err){continue;}"
+                        + "if(r.width<8||r.height<8||r.width>90||r.height>90)continue;"
+                        + "var ccx=100*(r.left+r.width/2)/window.innerWidth,ccy=100*(r.top+r.height/2)/window.innerHeight;"
+                        + "if(ccx<82||ccy>14)continue;"
+                        + "var st;try{st=window.getComputedStyle(e);}catch(err){continue;}"
+                        + "if(st.visibility==='hidden'||st.display==='none'||st.opacity==='0')continue;"
+                        + "var area=r.width*r.height;if(area<qArea){qArea=area;qx=[Math.round(ccx),Math.round(ccy)];}}"
+                        + "if(!qx)qx=[91,6];"
+                        + "return 'ok:quiz cerrar popup@'+qx[0]+','+qx[1]+'|popup=quiz|top=quiz-x|base=quiz';}"
                         + "if(body.indexOf('alimenta')<0&&body.indexOf('recoger')<0&&body.indexOf('reclama')<0)return 'loading:dom='+els.length;"
                         + "var popup=body.indexOf('regalo gratis')>=0||body.indexOf('mas cerca')>=0||body.indexOf('recompensas diarias')>=0||body.indexOf('estas de suerte')>=0||body.indexOf('compite para compartir')>=0||body.indexOf('reclama la recompensa de hoy')>=0;"
                         // Order: blocking popups (lucky choice, compete)
