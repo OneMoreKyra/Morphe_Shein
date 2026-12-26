@@ -114,15 +114,28 @@ Stops third-party tracking inside the app: Google and Meta statistics and advert
 <td width="50%" valign="top">
 </td>
 </tr>
+<td width="50%" valign="top">
+
+🚪 **Leave checkout without the popup**
+
+Leaving the checkout screen no longer pops up the free-shipping message asking you to confirm again: one back press and you are out, and your cart stays as it is. It is on by default and can be turned off in the in-app settings.
+
+</td>
+</tr>
 <tr>
 <td width="50%" valign="top">
 
-🔒 **No telemetry** (sin telemetría)
+📦 **Shipping protection off by default**
 
-Detiene el rastreo de terceros dentro de la app: las estadísticas y la publicidad de Google y Meta, y la atribución de AppsFlyer. Viene activado y se puede apagar en los ajustes dentro de la app. No toca tu cuenta, tus pedidos ni el pago, y SHEIN aún puede ver tu actividad en sus propios servidores cuando usas tu cuenta.
+The paid "refund if your parcel is lost or damaged" extra starts unchecked at checkout instead of pre-selected, so you no longer have to untick it yourself. If you tick it, that is respected. It is on by default and can be turned off in the in-app settings.
 
 </td>
 <td width="50%" valign="top">
+
+📈 **Cart price history**
+
+Your cart gains a price-history section: a chart and statistics (start, now, lowest, highest, change and percentage) for each item you leave there. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and the history can be deleted from the section itself.
+
 </td>
 </tr>
 </table>
@@ -243,6 +256,38 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 🐶 **Automatic dog nursery care** (guardería canina automática)
 
 Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen, también los nuevos (reclamando la recompensa clara, eligiendo la mayor cuando te dan a elegir y cerrando las invitaciones), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas mientras la tienes abierta. También puedes activar **Guardería en segundo plano** en Ajustes > Automatización (desactivado por defecto): cada 6 horas abre la Guardería sola, cuida a tu perrito y se cierra. Android no deja hacerlo invisible, así que concede a SHEIN el permiso de mostrar sobre otras apps para que se abra sola, o te llegará una notificación para tocar. Primero abre la Guardería una vez con el mod activo para que aprenda el camino. El mensaje del quiz se cierra por ti en vez de responderse, porque sus opciones son imágenes sin texto legible. Nunca compra nada ni ve anuncios por ti.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🔒 **No telemetry** (sin telemetría)
+
+Detiene el rastreo de terceros dentro de la app: las estadísticas y la publicidad de Google y Meta, y la atribución de AppsFlyer. Viene activado y se puede apagar en los ajustes dentro de la app. No toca tu cuenta, tus pedidos ni el pago, y SHEIN aún puede ver tu actividad en sus propios servidores cuando usas tu cuenta.
+
+</td>
+<td width="50%" valign="top">
+
+🚪 **Leave checkout without the popup** (salir del pago sin popup)
+
+Al salir de la pantalla de pago ya no salta el aviso de envío gratis que te pide confirmar otra vez: sales con un solo atrás y tu carrito se queda como está. Viene activado y se puede apagar en los ajustes dentro de la app.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+📦 **Shipping protection off by default** (responsabilidad de envío desactivada)
+
+Ese extra pagado de «reembolso si tu paquete se pierde o daña» viene desmarcado al pagar, en vez de venir marcado y tener que desmarcarlo tú. Si tú lo marcas, se respeta. Viene activado y se puede apagar en los ajustes dentro de la app.
+
+</td>
+<td width="50%" valign="top">
+
+📈 **Cart price history** (historial de precios del carrito)
+
+Tu carrito gana una sección de historial de precios: gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) de cada producto que dejes ahí. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial se puede borrar desde la propia sección.
 
 </td>
 </tr>
