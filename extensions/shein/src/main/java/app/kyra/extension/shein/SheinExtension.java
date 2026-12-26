@@ -345,12 +345,8 @@ public final class SheinExtension {
                 hideLureIn(root, 0);
                 hideWidgetBanner(root);
             }
-            if (featureOn(FEATURE_PROMO_POPUPS, "promoPopups") && root != decor
-                    && promoText(text) && !functional(text)) {
-                if (clickExact(root, "cerrar") || clickExact(root, "close")
-                        || clickExact(root, "x") || clickExact(root, "×")) {
-                    toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
-                }
+            if (featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) {
+                handlePromoOverlay(root, decor);
             }
         }
         if (couponPanel != null) {
@@ -372,7 +368,8 @@ public final class SheinExtension {
                 | FEATURE_HIDE_EMAIL_BANNER | FEATURE_HIDE_PROMOTED)) != 0) {
             LayoutCustomizer.handle(a, decor);
         }
-        if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")) scanWebPopups();
+        if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
+                || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
         if (featureOn(FEATURE_DAILY_REWARDS, "dailyRewards")) maybeStartGames(a);
     }
 
@@ -515,9 +512,285 @@ public final class SheinExtension {
         String[] k = {"ahorros maximos", "ver en el carrito", "ruleta", "gira y gana",
                 "iphone dou", "sorteo", "regalo sorpresa", "cupon sorpresa",
                 "oferta exclusiva para ti", "elige tu regalo", "creditos de recompensa",
-                "hasta 60%", "producto gratis"};
+                "hasta 60%", "producto gratis", "tu regalo especial",
+                "devolucion de credito", "gira recomp", "jackpot",
+                "usuarios preferenciales", "cupones de alto valor"};
         for (String s : k) if (t.contains(s)) return true;
         return false;
+    }
+
+    /**
+     * Strong promotional wording for a popup overlay (ES/EN). The two
+     * popups that escaped on a real phone -- "Tu regalo especial" with
+     * coupons/credit/countdown on home and the green "Gira recomp
+     * grandes" wheel on profile -- match none of the old narrow phrases,
+     * and their close X is a picture with no text, so detection cannot
+     * rely on the old phrase list or on a text close button.
+     */
+    static boolean strongPromoText(String t) {
+        if (promoText(t)) return true;
+        String[] k = {"tu regalo", "regalo especial", "special gift", "free gift",
+                "regalo gratis", "devolucion de credito", "credit back",
+                "vence en", "expires in", "gira recomp", "spin to win",
+                "spin and win", "jackpot", "usuarios preferenciales",
+                "preferred users", "solo para ti", "just for you",
+                "cupones de alto valor", "high-value coupons",
+                "shein saver", "shein club", "unete ahora", "join now",
+                "oferta exclusiva", "exclusive offer", "descuento extra",
+                "extra discount", "% apagado", "% off", "comprar ahora",
+                "shop now", "buy now", "promocion", "promotion",
+                "recompensas grandes", "big rewards", "gira y gana",
+                "ruleta", "lucky draw", "sorteo", "producto gratis",
+                "free item", "credito de", "hasta $", "up to $"};
+        int hits = 0;
+        for (String s : k) if (t.contains(s)) hits++;
+        // One unmistakable phrase, or two weaker ones together, so a
+        // normal product card ("Promocion" label alone) is not enough
+        // unless it sits in an overlay with a close X (checked by caller
+        // through the overlay shape, not by text alone).
+        return hits >= 2
+                || t.contains("tu regalo especial")
+                || t.contains("gira recomp")
+                || t.contains("jackpot")
+                || t.contains("devolucion de credito")
+                || t.contains("cupones de alto valor")
+                || t.contains("usuarios preferenciales")
+                || t.contains("tu regalo");
+    }
+
+    /**
+     * Dialogs that must never be auto-closed: anything functional or
+     * user-started (login, privacy, payment/checkout, captcha,
+     * permissions, coupon sheet, the mod's own settings, confirmations).
+     */
+    static boolean functionalDialog(String t) {
+        String[] ok = {"iniciar sesion", "log in", "login", "contrasena", "password",
+                "privacidad", "privacy", "terminos", "terms of",
+                "finalizar compra", "checkout", "confirmar pedido", "place order",
+                "metodo de pago", "payment method", "pagar ahora", "pay now",
+                "captcha", "codigo de verificacion", "verification code",
+                "verifica tu identidad", "verify your identity",
+                "permiso", "permission", "mis cupones", "my coupons",
+                "aplicar cupon", "apply coupon", "recomendado para ti",
+                "morphe shein", "direccion de envio", "shipping address",
+                "cerrar sesion", "sign out", "eliminar cuenta", "delete account",
+                "eliminar producto", "remove item", "pedido confirmado",
+                "order confirmed", "actualizar la app", "update the app"};
+        for (String k : ok) if (t.contains(k)) return true;
+        return false;
+    }
+
+    /** View classes that are promotional dialogs/overlays by construction. */
+    static boolean promoDialogClass(String cn) {
+        if (cn.contains("Checkout") || cn.contains("Cashier")
+                || cn.contains("SuiAlertDialog") || cn.contains("VerifyWebDialog")
+                || cn.contains("AgeVerification")) return false;
+        String[] k = {"StaticPopupComponent", "pop/render/component/WebViewComponent",
+                "MeFreeGiftDialog", "MeMemberPaybackDialog", "MeOrderRetentionDialog",
+                "MemberCardRenewDialog", "JoinClubBottomPopupDialog",
+                "SuperSaverDialog", "PrimeClubPurchaseDialog", "SurpriseCouponPopup",
+                "TrendNewUserGuideDialog", "ExclusiveGuideADialog",
+                "ExclusiveGuideBDialog", "NotificationSubscribeBindDialog",
+                "WidgetCommonDialog", "DetainmentDialog", "LiveCouponDialogFragment",
+                "ShopBagPromotionDialog", "NewPromotionAddOnDialog",
+                "MixPromotionAddOnDialog", "UrgentBenefitDialog", "LowStockDialog",
+                "CartCheckoutGuideDialog", "CouponReceiveTipDialog",
+                "ShopCartGiftRententionDialog", "NewProductRecommendDialog",
+                "FloatingLure", "CartLure", "LureWidget", "HomeFloating",
+                "FloatingLayer"};
+        for (String s : k) if (cn.contains(s)) return true;
+        return false;
+    }
+
+    /** Text of the views actually shown inside a subtree. */
+    static String visibleViewText(View root) {
+        StringBuilder sb = new StringBuilder();
+        List<View> all = new ArrayList<>();
+        collectViews(root, all, 0);
+        for (View x : all) {
+            if (!x.isShown()) continue;
+            if (x instanceof TextView) {
+                CharSequence t = ((TextView) x).getText();
+                if (t != null) sb.append(t).append(' ');
+            }
+            CharSequence cd = x.getContentDescription();
+            if (cd != null) sb.append(cd).append(' ');
+        }
+        return norm(sb.toString());
+    }
+
+    /**
+     * Generic safety net for every promotional popup route, not only the
+     * pop engine patched at bytecode level: profile/home dialog jobs,
+     * club/saver dialogs, cart lure/recommend dialogs, H5 overlays and
+     * timed campaigns all end up as either a separate dialog window or
+     * an overlay inside the activity window. The old code only looked
+     * at separate windows, only for a narrow phrase list, and only
+     * clicked a text "cerrar/x" -- the escaped popups are overlays
+     * whose X is a picture, so all three checks missed them.
+     *
+     * Only the close X is ever tapped (a small clickable in the
+     * overlay's top-right corner with no call-to-action text); if there
+     * is none, the overlay itself is hidden. Buy/spin/join controls are
+     * never touched, and functional dialogs are allowlisted.
+     */
+    static void handlePromoOverlay(View root, View decor) {
+        try {
+            String text = visibleViewText(root);
+            if (text.isEmpty() && root == decor) return;
+            if (functionalDialog(text) || isCouponSheet(root, text)) return;
+            // The streak gift box / points popup are claimed by the
+            // reward feature; never just close them here.
+            if (isGiftBoxPopup(text) || isRewardPopup(text)) return;
+
+            if (root != decor) {
+                // Separate dialog window: promo wording or a known
+                // promotional dialog class anywhere inside is enough.
+                if (strongPromoText(text) || hasPromoDialogClass(root)) {
+                    closePromoOverlay(root, decor);
+                }
+                return;
+            }
+            // Overlay inside the activity window: find promo text or a
+            // promotional dialog view, then climb to the overlay
+            // container (big, but clearly not the whole page).
+            List<View> all = new ArrayList<>();
+            collectViews(decor, all, 0);
+            for (View x : all) {
+                if (!x.isShown() || x == decor) continue;
+                boolean seed = promoDialogClass(x.getClass().getName());
+                if (!seed && x instanceof TextView) {
+                    String own = norm(String.valueOf(((TextView) x).getText()));
+                    seed = own.length() >= 4 && strongPromoText(own);
+                }
+                if (!seed) continue;
+                View candidate = overlayContainer(x, decor);
+                if (candidate == null) continue;
+                String ownText = visibleViewText(candidate);
+                if (functionalDialog(ownText) || isGiftBoxPopup(ownText)
+                        || isRewardPopup(ownText)) continue;
+                if (closePromoOverlay(candidate, decor)) return;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean hasPromoDialogClass(View root) {
+        List<View> all = new ArrayList<>();
+        collectViews(root, all, 0);
+        for (View x : all) {
+            if (x.isShown() && promoDialogClass(x.getClass().getName())) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Highest ancestor of a promo seed that still looks like an overlay:
+     * at least half the screen wide and a fifth tall, limited text, and
+     * not containing the bottom navigation or a whole tab page.
+     */
+    private static View overlayContainer(View seed, View decor) {
+        View best = null;
+        View cur = seed;
+        while (cur != null && cur != decor) {
+            if (cur.getWidth() >= decor.getWidth() * 0.5f
+                    && cur.getHeight() >= decor.getHeight() * 0.18f
+                    && cur.getHeight() <= decor.getHeight()) {
+                String text = visibleViewText(cur);
+                boolean wholePage = text.length() > 700
+                        || (text.contains("comprar") && text.contains("categoria")
+                                && text.contains("trends") && text.contains("cesta"))
+                        || (text.contains("mi perfil") && text.contains("mis pedidos")
+                                && text.contains("servicio al cliente")
+                                && text.contains("lista de deseos"));
+                if (wholePage) break;
+                best = cur;
+            }
+            cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+        }
+        return best;
+    }
+
+    /**
+     * Close a promotional overlay by its X (small clickable in the
+     * top-right corner, picture or text), or hide the overlay when it
+     * has no usable X. Never taps buy/spin/join controls.
+     */
+    private static boolean closePromoOverlay(View candidate, View decor) {
+        if (candidate == null || candidate == decor) return false;
+        View close = findCloseX(candidate);
+        if (close != null) {
+            try {
+                if (close.performClick()) {
+                    toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        // Text close buttons anywhere in the overlay, as before.
+        if (clickExact(candidate, "cerrar") || clickExact(candidate, "close")
+                || clickExact(candidate, "x") || clickExact(candidate, "×")) {
+            toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+            return true;
+        }
+        if (candidate.getVisibility() == View.VISIBLE) {
+            candidate.setVisibility(View.GONE);
+            toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+            return true;
+        }
+        return false;
+    }
+
+    /** Small clickable in the overlay's top-right corner: the picture X. */
+    private static View findCloseX(View candidate) {
+        try {
+            float density = candidate.getResources().getDisplayMetrics().density;
+            int[] loc = new int[2];
+            candidate.getLocationOnScreen(loc);
+            int left = loc[0];
+            int top = loc[1];
+            int width = candidate.getWidth();
+            int height = candidate.getHeight();
+            if (width <= 0 || height <= 0) return null;
+            List<View> all = new ArrayList<>();
+            collectViews(candidate, all, 0);
+            View best = null;
+            int bestScore = Integer.MAX_VALUE;
+            for (View x : all) {
+                if (x == candidate || !x.isShown() || !x.isClickable()
+                        || !x.isEnabled()) continue;
+                int w = x.getWidth();
+                int h = x.getHeight();
+                if (w < 18 * density || h < 18 * density
+                        || w > 84 * density || h > 84 * density) continue;
+                String own = "";
+                if (x instanceof TextView) {
+                    own = norm(String.valueOf(((TextView) x).getText()));
+                }
+                if (own.isEmpty()) own = norm(String.valueOf(x.getContentDescription()));
+                boolean closeText = own.isEmpty() || own.equals("x")
+                        || own.equals("×") || own.equals("cerrar")
+                        || own.equals("close");
+                if (!closeText) continue;
+                int[] xloc = new int[2];
+                x.getLocationOnScreen(xloc);
+                int cx = xloc[0] + w / 2;
+                int cy = xloc[1] + h / 2;
+                // Top-right corner of the overlay, where SHEIN puts the X.
+                if (cx < left + width * 0.72f) continue;
+                if (cy > top + height * 0.22f) continue;
+                int score = (int) ((cx - (left + width)) * (cx - (left + width))
+                        + (cy - top) * (cy - top));
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = x;
+                }
+            }
+            return best;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     // ---------- reward / widget popups, floating offers ----------
@@ -721,7 +994,11 @@ public final class SheinExtension {
         try {
             for (WebView w : findWebViewsMain()) {
                 if (!w.isShown()) continue;
-                String js = "(function(){try{"
+                boolean promoOn = featureOn(FEATURE_PROMO_POPUPS, "promoPopups");
+                boolean rewardOn = featureOn(FEATURE_REWARD_WIDGET_POPUPS,
+                        "rewardWidgetPopups");
+                String js = "(function(){try{var promoOn=" + promoOn
+                        + ";var rewardOn=" + rewardOn + ";"
                         + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();};"
                         + "var txt=function(e){return norm(e.innerText||e.textContent).replace(/\\s+/g,' ').trim();};"
                         + "var body=norm(document.body?document.body.innerText:'');"
@@ -729,12 +1006,22 @@ public final class SheinExtension {
                         + "var findBtn=function(names){var best=null,bestArea=1e18,bestPref=false;for(var i=0;i<els.length;i++){var e=els[i];if(names.indexOf(txt(e))<0)continue;var r=e.getBoundingClientRect();if(r.width<8||r.height<8)continue;var pref=(e.tagName==='BUTTON'||e.tagName==='A'||e.getAttribute('role')==='button');var area=r.width*r.height;if((pref&&!bestPref)||(pref===bestPref&&area<bestArea)){best=e;bestArea=area;bestPref=pref;}}return best;};"
                         + "var hideOverlay=function(btn){var best=null,c=btn.parentElement;while(c&&c!==document.body){var t=norm(c.innerText||'');if(t.length>500)break;var cs=window.getComputedStyle(c);var r=c.getBoundingClientRect();if((cs.position==='fixed'||cs.position==='absolute')&&r.height>=window.innerHeight*0.4)best=c;c=c.parentElement;}if(best){best.style.visibility='hidden';best.style.pointerEvents='none';setTimeout(function(){best.style.visibility='';best.style.pointerEvents='';},4000);}};"
                         + "var gift=(body.indexOf('abre tu caja de regalo')>=0||body.indexOf('caja de regalo ahora')>=0||(body.indexOf('caja de regalo')>=0&&(body.indexOf('registro para')>=0||body.indexOf('dias racha')>=0||body.indexOf('dias de racha')>=0))||body.indexOf('open your gift box')>=0||body.indexOf('gift box now')>=0||(body.indexOf('gift box')>=0&&(body.indexOf('check-in')>=0||body.indexOf('check in')>=0||body.indexOf('streak')>=0||body.indexOf('reward')>=0)));"
-                        + "if(gift){var b=findBtn(['abrelo','open it']);if(b){var now=Date.now();if(window.__morpheGiftAt&&now-window.__morpheGiftAt<2000)return 'giftwait';window.__morpheGiftAt=now;hideOverlay(b);b.click();return 'gift';}}"
+                        + "if(rewardOn&&gift){var b=findBtn(['abrelo','open it']);if(b){var now=Date.now();if(window.__morpheGiftAt&&now-window.__morpheGiftAt<2000)return 'giftwait';window.__morpheGiftAt=now;hideOverlay(b);b.click();return 'gift';}}"
                         + "var reward=(body.indexOf('aqui esta tu recompensa')>=0||body.indexOf('here is your reward')>=0||(body.indexOf('felicidades')>=0&&body.indexOf('puntos')>=0)||(body.indexOf('congratulations')>=0&&body.indexOf('points')>=0)||((body.indexOf('dias de racha')>=0||body.indexOf('dias racha')>=0)&&body.indexOf('puntos')>=0)||((body.indexOf('day streak')>=0||body.indexOf('days streak')>=0)&&body.indexOf('points')>=0)||(body.indexOf('entendido')>=0&&body.indexOf('puntos')>=0&&body.indexOf('recompensa')>=0)||(body.indexOf('got it')>=0&&body.indexOf('points')>=0&&body.indexOf('reward')>=0));"
-                        + "if(reward){var b2=findBtn(['entendido','got it']);if(b2){var now2=Date.now();if(window.__morpheRewardAt&&now2-window.__morpheRewardAt<2000)return 'rewardwait';window.__morpheRewardAt=now2;hideOverlay(b2);b2.click();return 'reward';}}"
-                        + "if(body.indexOf('agrega el widget')>=0||body.indexOf('widget a tu pantalla de inicio')>=0){ for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);  if(t==='agregar ahora')continue;  if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'){var r=e.getBoundingClientRect();   if(r.width>=8&&r.height>=8){e.click();return 'widget';}}}"
+                        + "if(rewardOn&&reward){var b2=findBtn(['entendido','got it']);if(b2){var now2=Date.now();if(window.__morpheRewardAt&&now2-window.__morpheRewardAt<2000)return 'rewardwait';window.__morpheRewardAt=now2;hideOverlay(b2);b2.click();return 'reward';}}"
+                        + "if(rewardOn&&(body.indexOf('agrega el widget')>=0||body.indexOf('widget a tu pantalla de inicio')>=0)){ for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);  if(t==='agregar ahora')continue;  if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'){var r=e.getBoundingClientRect();   if(r.width>=8&&r.height>=8){e.click();return 'widget';}}}"
                         + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent);  if(t.indexOf('agrega el widget')>=0&&t.length<220){var c=e;   for(var k=0;k<6&&c.parentElement;k++){var pt=norm(c.parentElement.innerText||'');    if(pt.length>=220)break;c=c.parentElement;}   c.style.display='none';return 'widget';}}}"
-                        + "return '';}catch(err){return '';}})()";
+                        + "if(promoOn){var phrases=['tu regalo especial','tu regalo','regalo especial','devolucion de credito','gira recomp','jackpot','usuarios preferenciales','cupones de alto valor','shein saver','shein club','unete ahora','join now','spin to win','lucky draw','ruleta','sorteo','oferta exclusiva','exclusive offer','vence en','expires in','comprar ahora','shop now','solo para ti','just for you','promocion','promotion'];"
+                        + "var func=['iniciar sesion','login','contrasena','password','privacidad','privacy','finalizar compra','checkout','captcha','codigo de verificacion','permiso','permission','mis cupones','aplicar cupon','direccion de envio','cerrar sesion'];"
+                        + "var hits=function(t){var n=0;for(var i=0;i<phrases.length;i++)if(t.indexOf(phrases[i])>=0)n++;return n;};"
+                        + "var isFunc=function(t){for(var i=0;i<func.length;i++)if(t.indexOf(func[i])>=0)return true;return false;};"
+                        + "for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);if(t.length<4||t.length>700)continue;if(hits(t)<1)continue;"
+                        + "var ov=null,c=e;while(c&&c!==document.body){var ct=txt(c);if(ct.length>800||isFunc(ct))break;var cs=window.getComputedStyle(c);var r=c.getBoundingClientRect();if((cs.position==='fixed'||cs.position==='absolute')&&r.height>=window.innerHeight*0.3&&r.width>=window.innerWidth*0.5)ov=c;c=c.parentElement;}"
+                        + "if(!ov)continue;var ot=txt(ov);if(isFunc(ot)||hits(ot)<1)continue;"
+                        + "var orc=ov.getBoundingClientRect();var inner=ov.querySelectorAll('button,a,[role=button],div,span,img,svg,i');var closed=false;"
+                        + "for(var j=0;j<inner.length;j++){var x=inner[j];var xt=txt(x);if(!(xt===''||xt==='x'||xt==='\u00d7'||xt==='cerrar'||xt==='close'))continue;var xr=x.getBoundingClientRect();if(xr.width<14||xr.height<14||xr.width>96||xr.height>96)continue;var cx=xr.left+xr.width/2,cy=xr.top+xr.height/2;if(cx<orc.left+orc.width*0.7||cy>orc.top+orc.height*0.25)continue;x.click();closed=true;break;}"
+                        + "if(!closed)ov.style.display='none';return 'promo';}}"
+                                                + "return '';}catch(err){return '';}})()";
                 w.evaluateJavascript(js, new android.webkit.ValueCallback<String>() {
                     public void onReceiveValue(String v) {
                         try {
@@ -745,6 +1032,8 @@ public final class SheinExtension {
                                 rewardClaimedToast();
                             } else if (r.equals("widget")) {
                                 toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
+                            } else if (r.equals("promo")) {
+                                toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
                             }
                         } catch (Throwable ignored) {
                         }

@@ -28,7 +28,7 @@ Shop without popups interrupting you, with automatic coupons and daily rewards.
 
 🚫 **Disable promo popups**
 
-Promotional popups no longer interrupt your shopping.
+Promotional popups no longer interrupt your shopping: gift and credit offers, prize wheels, club and saver invitations and timed campaigns are closed for you, wherever they appear. Login, payment and other dialogs you actually need are left alone.
 
 </td>
 <td width="50%" valign="top">
@@ -146,7 +146,7 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 🚫 **Disable promo popups** (sin popups promocionales)
 
-Las promociones ya no interrumpen tus compras.
+Las promociones ya no interrumpen tus compras: ofertas de regalo y crédito, ruletas de premios, invitaciones a clubes y campañas con cuenta atrás se cierran solas, salgan donde salgan. Los diálogos que sí necesitas, como iniciar sesión o pagar, no se tocan.
 
 </td>
 <td width="50%" valign="top">

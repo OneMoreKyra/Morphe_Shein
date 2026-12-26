@@ -47,6 +47,18 @@ object ShowPopByManualFingerprint : Fingerprint(
         ),
 )
 
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes2.dex:
+// PopupHelper.c() is the final show() of the pop engine (it calls the
+// dialog's show()), so blocking here also covers callers that build a
+// popup directly instead of going through PopPageData.showPop.
+object PopupHelperShowFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/pop/core/PopupHelper;",
+    name = "c",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters = emptyList(),
+)
+
 // Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
 // the app's Application subclass. The class and method names are not
 // obfuscated, which keeps this working across nearby app versions.

@@ -37,5 +37,8 @@ val disablePromoPopupsPatch =
             ShowPopFingerprint.method.addInstructions(0, check)
             InternalShowPopFingerprint.method.addInstructions(0, check)
             ShowPopByManualFingerprint.method.addInstructions(0, check)
+            // Final show() of the pop engine: catches popups built
+            // directly, bypassing the PopPageData entry points above.
+            PopupHelperShowFingerprint.method.addInstructions(0, check)
         }
     }
