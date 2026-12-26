@@ -51,6 +51,8 @@ final class CartCheckout {
     private static long lastRetentionClickAt;
     private static boolean pageOpen;
     private static boolean historyCleaned;
+    private static String lastCartDiag = "";
+    private static long lastCartDiagAt;
 
     private CartCheckout() {
     }
@@ -82,7 +84,20 @@ final class CartCheckout {
             } else if (historyOn && isCart(decorText) && !checkout) {
                 java.util.List<CartItem> items = scanCartItems(decor);
                 recordCartItems(items);
-                ensureHistoryButtons(a, decor, items);
+                int buttons = ensureHistoryButtons(a, decor, items);
+                String diag = "filas producto: " + items.size()
+                        + ", botones historial: " + buttons
+                        + (items.isEmpty()
+                        ? ", motivo: ninguna fila con titulo y precio"
+                        : buttons == 0
+                        ? ", motivo: no se pudo inyectar en la fila" : "");
+                long now = System.currentTimeMillis();
+                if (!diag.equals(lastCartDiag)
+                        || now - lastCartDiagAt > 60000) {
+                    lastCartDiag = diag;
+                    lastCartDiagAt = now;
+                    ErrorLog.log("carrito", diag);
+                }
             } else {
                 removeHistoryButtons(decor);
                 removeHistoryPanel(decor);
@@ -301,11 +316,17 @@ final class CartCheckout {
     // ---------- 3) cart price history ----------
 
     private static boolean isCart(String t) {
-        boolean cart = t.contains("cesta") || t.contains("carrito")
-                || t.contains("shopping bag") || t.contains("my cart");
-        boolean action = t.contains("pagar") || t.contains("checkout")
-                || t.contains("total") || t.contains("comprar");
-        return cart && action;
+        // The bottom nav says Cesta/Comprar on every tab, so those
+        // alone never prove the cart is the visible page.
+        if (t.contains("ofertas del carrito")
+                || t.contains("articulos seleccionados")
+                || t.contains("cart offers")
+                || t.contains("selected items")) return true;
+        boolean cart = t.contains("carrito") || t.contains("shopping bag")
+                || t.contains("my cart");
+        boolean ship = t.contains("envio nacional")
+                || t.contains("por categoria") || t.contains("internacional");
+        return cart && ship;
     }
 
     private static final class Point {
@@ -363,7 +384,8 @@ final class CartCheckout {
         if (sep < 0) return false;
         String title = stored.substring(0, sep).trim();
         String variant = stored.substring(sep + 3).trim();
-        return isRealTitle(title) && isVariantText(variant);
+        return isRealTitle(title)
+                && (variant.isEmpty() || isVariantText(variant));
     }
 
     private static void saveHistory(Map<String, Product> map) {
@@ -453,7 +475,7 @@ final class CartCheckout {
     private static boolean isRealTitle(String raw) {
         if (raw == null) return false;
         String t = raw.trim();
-        if (t.length() < 12 || t.length() > 140) return false;
+        if (t.length() < 10 || t.length() > 160) return false;
         String n = SheinExtension.norm(t);
         if (isPromoText(n)) return false;
         if (MONEY.matcher(t).find()) return false;
@@ -461,13 +483,13 @@ final class CartCheckout {
         for (int i = 0; i < t.length(); i++) {
             if (Character.isLetter(t.charAt(i))) letters++;
         }
-        return letters >= 10;
+        return letters >= 8;
     }
 
     private static boolean isVariantText(String raw) {
         if (raw == null) return false;
         String t = raw.trim();
-        if (t.length() < 3 || t.length() > 70) return false;
+        if (t.length() < 3 || t.length() > 90) return false;
         String n = SheinExtension.norm(t);
         if (isPromoText(n) || MONEY.matcher(t).find()) return false;
         return t.contains("/")
@@ -502,9 +524,12 @@ final class CartCheckout {
             float priceSize = -1;
             for (View x : inner) {
                 if (!x.isShown()) continue;
-                if (x instanceof ImageView
-                        && x.getWidth() >= 48 * density
-                        && x.getHeight() >= 48 * density) {
+                String cls = x.getClass().getName();
+                if ((x instanceof ImageView || cls.contains("ImageView")
+                        || cls.contains("Fresco") || cls.contains("Drawee")
+                        || cls.contains("GoodsCover"))
+                        && x.getWidth() >= 40 * density
+                        && x.getHeight() >= 40 * density) {
                     image = true;
                     continue;
                 }
@@ -536,13 +561,13 @@ final class CartCheckout {
                     title = raw;
                 }
             }
-            if (!image || title == null || variant == null || price <= 0) {
+            if (title == null || price <= 0 || (!image && variant == null)) {
                 continue;
             }
             CartItem item = new CartItem();
             item.row = row;
             item.title = title;
-            item.variant = variant;
+            item.variant = variant == null ? "" : variant;
             item.price = price;
             candidates.add(item);
         }
@@ -604,7 +629,7 @@ final class CartCheckout {
      * under the quantity selector, in SHEIN's own link style. No
      * bottom bar covering the cart.
      */
-    private static void ensureHistoryButtons(final Activity a,
+    private static int ensureHistoryButtons(final Activity a,
                                              final View decor,
                                              List<CartItem> items) {
         removeHistoryPanel(decor);
@@ -623,12 +648,6 @@ final class CartCheckout {
         for (final CartItem item : items) {
             String id = productId(item);
             TextView button = null;
-            for (View x : existing) {
-                if (x.getParent() == item.row && !used.contains(x)) {
-                    button = (TextView) x;
-                    break;
-                }
-            }
             if (button == null) {
                 for (View x : existing) {
                     Object tag = x.getTag();
@@ -667,6 +686,7 @@ final class CartCheckout {
             });
             if (button.getParent() == decor) {
                 positionOverlayButton(button, item.row, decor, density);
+                button.bringToFront();
             }
             used.add(button);
         }
@@ -675,55 +695,23 @@ final class CartCheckout {
                 ((ViewGroup) x.getParent()).removeView(x);
             }
         }
+        return used.size();
     }
 
     private static boolean injectButton(TextView button, View row,
                                         View decor, float density) {
-        if (!(row instanceof ViewGroup)) return false;
-        int right = (int) (12 * density);
-        int bottom = (int) (10 * density);
+        // Always overlay on the decor: cart rows use layouts that
+        // silently ignore added children or place them off-row, and
+        // the overlay follows the row on every scan/scroll instead.
         try {
-            if (row instanceof FrameLayout) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.gravity = Gravity.BOTTOM | Gravity.END;
-                lp.rightMargin = right;
-                lp.bottomMargin = bottom;
-                ((FrameLayout) row).addView(button, lp);
-                return true;
-            }
-            if (row instanceof RelativeLayout) {
-                RelativeLayout.LayoutParams lp =
-                        new RelativeLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.addRule(RelativeLayout.ALIGN_PARENT_END);
-                lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-                lp.rightMargin = right;
-                lp.bottomMargin = bottom;
-                ((RelativeLayout) row).addView(button, lp);
-                return true;
-            }
-            if (row instanceof LinearLayout
-                    && ((LinearLayout) row).getOrientation()
-                    == LinearLayout.VERTICAL) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.gravity = Gravity.END;
-                lp.rightMargin = right;
-                lp.bottomMargin = bottom;
-                ((LinearLayout) row).addView(button, lp);
-                return true;
-            }
             if (decor instanceof FrameLayout) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.gravity = Gravity.TOP | Gravity.END;
-                lp.rightMargin = right;
+                lp.rightMargin = (int) (12 * density);
                 ((FrameLayout) decor).addView(button, lp);
+                button.bringToFront();
                 positionOverlayButton(button, row, decor, density);
                 return true;
             }
@@ -742,9 +730,15 @@ final class CartCheckout {
         decor.getLocationOnScreen(decorLoc);
         FrameLayout.LayoutParams lp =
                 (FrameLayout.LayoutParams) button.getLayoutParams();
-        lp.topMargin = Math.max(0, rowLoc[1] - decorLoc[1]
-                + row.getHeight() - (int) (38 * density));
+        int top = rowLoc[1] - decorLoc[1] + row.getHeight()
+                - (int) (38 * density);
+        lp.topMargin = Math.max(0, top);
         button.setLayoutParams(lp);
+        // Never float over the buy bar or off the visible row.
+        boolean visible = top > 0
+                && top < decor.getHeight() - (int) (130 * density)
+                && row.isShown();
+        button.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     private static void removeHistoryButtons(View decor) {
