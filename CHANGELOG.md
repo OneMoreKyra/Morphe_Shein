@@ -1,3 +1,11 @@
+## [1.7.0-dev.9](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.8...v1.7.0-dev.9) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery feeding uses a real tap so your puppy actually eats ([feef7bb](https://github.com/OneMoreKyra/Morphe_Shein/commit/feef7bbe3f1d0a702e350af82323778af7c92666))
+* hidden sections leave no blank band behind ([28999bf](https://github.com/OneMoreKyra/Morphe_Shein/commit/28999bfd3dfe04a6025720338559400d99d0fff2))
+* promoted feed on your profile is removed instead of refreshing forever ([7aaa67f](https://github.com/OneMoreKyra/Morphe_Shein/commit/7aaa67f14fbd6cc6369075ae4c4b41a30424f1cc))
+
 ## [1.7.0-dev.8](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.7...v1.7.0-dev.8) (2026-12-26)
 
 ### Bug Fixes

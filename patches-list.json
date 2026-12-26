@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.8",
+  "version": "1.7.0-dev.9",
   "patches": [
     {
       "name": "Automatic coupons",
