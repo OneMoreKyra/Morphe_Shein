@@ -2583,21 +2583,35 @@ public final class SheinExtension {
                         + "if(!qx)qx=[91,6];"
                         + "return 'ok:quiz cerrar popup@'+qx[0]+','+qx[1]+'|popup=quiz|top=quiz-x|base=quiz';}"
                         + "if(body.indexOf('alimenta')<0&&body.indexOf('recoger')<0&&body.indexOf('reclama')<0)return 'loading:dom='+els.length;"
+                        // Dynamic action discovery: score every
+                        // visible clickable by semantics + context
+                        // (popup present, goal state, reward size)
+                        // instead of memorised exact labels. New
+                        // popups are treated generically below:
+                        // claim a clear reward, close an invite/game
+                        // with its X, stop on cost/captcha phrases.
                         + "var popup=body.indexOf('regalo gratis')>=0||body.indexOf('mas cerca')>=0||body.indexOf('recompensas diarias')>=0||body.indexOf('estas de suerte')>=0||body.indexOf('compite para compartir')>=0||body.indexOf('reclama la recompensa de hoy')>=0;"
-                        // Order: blocking popups (lucky choice, compete)
-                        // -> daily reward -> close calendar/gift ->
-                        // feed to the goal -> collect rewards -> rest.
-                        + "var prio=function(t,r){"
-                        + "if(body.indexOf('estas de suerte')>=0&&(t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 0;"
-                        + "if(body.indexOf('compite para compartir')>=0&&(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0))return 1;"
-                        + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 2;"
-                        + "if(popup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 3;"
-                        + "if(!goalDone&&(/^alimenta(\\s|$|[0-9])/.test(t)||t.indexOf('dar de comer')>=0||/^feed(\\s|$|[0-9])/.test(t)))return 4;"
-                        + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 5;"
-                        + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0)return 6;"
-                        + "if(t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 7;"
-                        + "return 99;};"
-                        + "var best=null,bestT='',bestP=99,bestArea=1e18,bestGrams=-1,bestBase='',sample=[];"
+                        + "var overlay=false;"
+                        + "for(var i=0;i<els.length&&!overlay;i++){var e=els[i];var cn=String(e.className||'').toLowerCase();"
+                        + "if(cn.indexOf('dialog')<0&&cn.indexOf('modal')<0&&cn.indexOf('popup')<0&&cn.indexOf('overlay')<0)continue;"
+                        + "var r;try{r=e.getBoundingClientRect();}catch(err){continue;}"
+                        + "var st;try{st=window.getComputedStyle(e);}catch(err){continue;}"
+                        + "if(st.visibility==='hidden'||st.display==='none')continue;"
+                        + "if(r.width>window.innerWidth*0.55&&r.height>window.innerHeight*0.35&&(st.position==='fixed'||st.position==='absolute'))overlay=true;}"
+                        + "var genericPopup=popup||overlay;"
+                        + "var scoreOf=function(t){"
+                        + "var gramsM=t.match(/([0-9]+)\\s*g\\b/);var grams=gramsM?Math.min(30,parseInt(gramsM[1])/10):0;"
+                        + "if(body.indexOf('estas de suerte')>=0&&(t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 100+grams;"
+                        + "if(body.indexOf('compite para compartir')>=0&&(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0))return 95;"
+                        + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0||t.indexOf('claim')>=0))return 90;"
+                        + "if(genericPopup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 85;"
+                        + "if(!goalDone&&(/^alimenta(\\s|$|[0-9])/.test(t)||t.indexOf('dar de comer')>=0||t.indexOf('dale de comer')>=0||/^feed(\\s|$|[0-9])/.test(t)))return 80;"
+                        + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 70+grams;"
+                        + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0||t.indexOf('recibir recompensa')>=0)return 65+grams;"
+                        + "if((t.indexOf('recompensa')>=0||t.indexOf('premio')>=0||t.indexOf('gratis')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('recoger')>=0||t.indexOf('obtener')>=0))return 60+grams;"
+                        + "if(t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 50;"
+                        + "return -1;};"
+                        + "var best=null,bestT='',bestP=-1,bestArea=1e18,bestGrams=-1,bestBase='',sample=[];"
                         + "for(var i=0;i<els.length;i++){var e=els[i];var t=labelOf(e);"
                         + "if(!t||t.length>60)continue;"
                         + "var r;try{r=e.getBoundingClientRect();}catch(err){continue;}"
@@ -2607,17 +2621,31 @@ public final class SheinExtension {
                         + "if(sample.length<8&&t.length>=3&&t.length<=28&&sample.indexOf(t)<0)sample.push(t);"
                         + "var bad=false;for(var d=0;d<deny.length;d++)if(t.indexOf(deny[d])>=0)bad=true;"
                         + "if(bad)continue;"
-                        + "var pr=prio(t,r);if(pr>=99)continue;"
+                        + "var pr=scoreOf(t);if(pr<0)continue;"
                         + "var ccx=Math.round(100*(r.left+r.width/2)/window.innerWidth);"
                         + "var ccy=Math.round(100*(r.top+r.height/2)/window.innerHeight);"
                         + "var base=baseOf(t,ccx,ccy);"
                         + "if(capped.indexOf(base)>=0)continue;"
                         + "var area=r.width*r.height;"
                         + "var gramsM=t.match(/([0-9]+)\\s*g\\b/);var grams=gramsM?parseInt(gramsM[1]):0;"
-                        // Lucky popup: biggest reward wins (200g
-                        // tomorrow over 10g now), same priority.
-                        + "var better=pr<bestP||(pr===bestP&&pr===0&&grams>bestGrams)||(pr===bestP&&pr!==0&&area<bestArea);"
+                        // Highest semantic score wins; reward size
+                        // is already in the score, ties go to the
+                        // smallest (most specific) element.
+                        + "var better=pr>bestP||(pr===bestP&&area<bestArea);"
                         + "if(better){bestP=pr;bestArea=area;bestGrams=grams;best=e;bestT=t;bestBase=base;}}"
+                        + "if(genericPopup&&bestP<60&&capped.indexOf('cerrar-popup')<0){"
+                        // Unknown/new popup with no clear reward
+                        // claim: close it with its top-right X
+                        // instead of guessing or staying blocked.
+                        + "var gx=null,gArea=1e18;"
+                        + "for(var i=0;i<els.length;i++){var e=els[i];var r;try{r=e.getBoundingClientRect();}catch(err){continue;}"
+                        + "if(r.width<8||r.height<8||r.width>90||r.height>90)continue;"
+                        + "var ccx=100*(r.left+r.width/2)/window.innerWidth,ccy=100*(r.top+r.height/2)/window.innerHeight;"
+                        + "if(ccx<82||ccy>16)continue;"
+                        + "var st;try{st=window.getComputedStyle(e);}catch(err){continue;}"
+                        + "if(st.visibility==='hidden'||st.display==='none'||st.opacity==='0')continue;"
+                        + "var area=r.width*r.height;if(area<gArea){gArea=area;gx=[Math.round(ccx),Math.round(ccy)];}}"
+                        + "if(gx)return 'ok:cerrar popup@'+gx[0]+','+gx[1]+'|popup=generico|top=popup-x|base=cerrar-popup|score=85';}"
                         + "if(best){"
                         // Climb to the real clickable container: the
                         // smallest match is often a text child of the
@@ -2648,7 +2676,7 @@ public final class SheinExtension {
                         // so the page cannot be dragged or shifted.
                         + "var topEl=null;try{topEl=document.elementFromPoint(px,py);}catch(err){}"
                         + "var topDesc=topEl?(topEl.tagName+'.'+String(topEl.className||'').split(' ')[0]):'?';"
-                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado+'|top='+topDesc+'|base='+bestBase;}"
+                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado+'|top='+topDesc+'|base='+bestBase+'|score='+Math.round(bestP);}"
                         + "return 'none:dom='+els.length+' canvas='+document.querySelectorAll('canvas').length"
                         + "+' iframes='+frames+' shadow='+shadow+' textos='+sample.join('|');"
                         + "}catch(err){return 'none:dom=0 canvas=0 iframes=0 shadow=0';}})()";
@@ -2951,7 +2979,8 @@ public final class SheinExtension {
                                 String[] parts = rest.split("\\|");
                                 before = parts.length > 0 ? parts[0] : "";
                                 for (String part : parts) {
-                                    if (part.startsWith("top=")) {
+                                    if (part.startsWith("top=")
+                                            || part.startsWith("score=")) {
                                         ErrorLog.log("guarderia", "toque en "
                                                 + part + " (" + label + ")");
                                     } else if (part.startsWith("base=")) {

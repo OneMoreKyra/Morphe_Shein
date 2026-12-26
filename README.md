@@ -92,14 +92,14 @@ Hide the banner at the top that asks you to link or verify your email or phone f
 
 🙈 **Hide promoted products**
 
-Hide the promoted products under your profile shortcuts and sponsored rows on the home screen. Your searches and categories are not touched. It is off by default; turn it on in the in-app settings.
+Hide the promoted products under your profile shortcuts and sponsored rows on the home screen. It follows the profile as SHEIN rebuilds it, recognising product cards and promo banners by how they look, so they stay hidden when the page refreshes. Your searches and categories are not touched. It is off by default; turn it on in the in-app settings.
 
 </td>
 <td width="50%" valign="top">
 
 🐶 **Automatic dog nursery care**
 
-When you open the dog nursery, it helps look after your puppy: it handles the popups that appear (choosing the bigger reward when offered), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses and only while you have it open. The quiz popup is closed for you instead of answered, since its options are pictures with no readable text. It never buys anything or watches ads for you.
+When you open the dog nursery, it helps look after your puppy: it handles the popups that appear, including new ones (claiming a clear reward, choosing the bigger one when offered, and closing invitations), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses and only while you have it open. The quiz popup is closed for you instead of answered, since its options are pictures with no readable text. It never buys anything or watches ads for you.
 
 </td>
 </tr>
@@ -213,14 +213,14 @@ Oculta el aviso de arriba que pide vincular o verificar tu correo o teléfono pa
 
 🙈 **Hide promoted products** (ocultar productos promocionados)
 
-Oculta los productos promocionados de abajo en tu perfil y las filas patrocinadas del inicio. No toca tus búsquedas ni categorías. Viene desactivado; actívalo en los ajustes dentro de la app.
+Oculta los productos promocionados de abajo en tu perfil y las filas patrocinadas del inicio. Sigue tu perfil mientras SHEIN lo reconstruye, reconociendo las tarjetas de producto y los banners por su aspecto, para que sigan ocultos cuando la página se refresca. No toca tus búsquedas ni categorías. Viene desactivado; actívalo en los ajustes dentro de la app.
 
 </td>
 <td width="50%" valign="top">
 
 🐶 **Automatic dog nursery care** (guardería canina automática)
 
-Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen (eligiendo la recompensa mayor cuando te dan a elegir), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas y solo mientras la tienes abierta. El mensaje del quiz se cierra por ti en vez de responderse, porque sus opciones son imágenes sin texto legible. Nunca compra nada ni ve anuncios por ti.
+Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen, también los nuevos (reclamando la recompensa clara, eligiendo la mayor cuando te dan a elegir y cerrando las invitaciones), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas y solo mientras la tienes abierta. El mensaje del quiz se cierra por ti en vez de responderse, porque sus opciones son imágenes sin texto legible. Nunca compra nada ni ve anuncios por ti.
 
 </td>
 </tr>
