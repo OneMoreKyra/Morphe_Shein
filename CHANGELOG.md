@@ -1,3 +1,14 @@
+## [1.7.0-dev.10](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.9...v1.7.0-dev.10) (2026-12-26)
+
+### Features
+
+* dog nursery handles its popups and collects every reward ([a9cae79](https://github.com/OneMoreKyra/Morphe_Shein/commit/a9cae79a39dce0f141c73c184d1fa928e7ff55e6))
+
+### Bug Fixes
+
+* hidden profile sections leave no blank space behind ([c01756f](https://github.com/OneMoreKyra/Morphe_Shein/commit/c01756f5906c7371cb5a719894c41d2791f3e097))
+* promoted feed on your profile is found and removed again ([4bc4b28](https://github.com/OneMoreKyra/Morphe_Shein/commit/4bc4b28d545d0b802bdd4166541fd85bf70f1a00))
+
 ## [1.7.0-dev.9](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.8...v1.7.0-dev.9) (2026-12-26)
 
 ### Bug Fixes
