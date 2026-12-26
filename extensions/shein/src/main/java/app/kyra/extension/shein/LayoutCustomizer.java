@@ -114,6 +114,11 @@ final class LayoutCustomizer {
         int marginTop;
         int marginRight;
         int marginBottom;
+        int padLeft;
+        int padTop;
+        int padRight;
+        int padBottom;
+        int minHeight;
         String key;
         boolean hiddenByUs;
     }
@@ -2808,10 +2813,22 @@ final class LayoutCustomizer {
             }
             if (changed) view.setLayoutParams(lp);
         }
+        // Padding and minimum height also keep a blank band where
+        // the section was; zero them so the next visible section
+        // truly fills the space.
+        if (view.getPaddingLeft() != 0 || view.getPaddingTop() != 0
+                || view.getPaddingRight() != 0
+                || view.getPaddingBottom() != 0) {
+            view.setPadding(0, 0, 0, 0);
+        }
+        if (view.getMinimumHeight() != 0) view.setMinimumHeight(0);
         if (view.getVisibility() != View.GONE) {
             view.setVisibility(View.GONE);
         }
         if (view.getTranslationY() != 0f) view.setTranslationY(0f);
+        ViewGroup parent = view.getParent() instanceof ViewGroup
+                ? (ViewGroup) view.getParent() : null;
+        if (parent != null) parent.requestLayout();
     }
 
     /** Collapses a view and remembers how to bring it back exactly. */
@@ -2835,6 +2852,11 @@ final class LayoutCustomizer {
                 original.measuredHeight = view.getHeight();
                 original.translationY = view.getTranslationY();
                 original.alpha = view.getAlpha();
+                original.padLeft = view.getPaddingLeft();
+                original.padTop = view.getPaddingTop();
+                original.padRight = view.getPaddingRight();
+                original.padBottom = view.getPaddingBottom();
+                original.minHeight = view.getMinimumHeight();
                 if (lp instanceof ViewGroup.MarginLayoutParams) {
                     ViewGroup.MarginLayoutParams mlp =
                             (ViewGroup.MarginLayoutParams) lp;
@@ -2880,6 +2902,9 @@ final class LayoutCustomizer {
                 }
             }
             if (changed) view.setLayoutParams(lp);
+            view.setPadding(original.padLeft, original.padTop,
+                    original.padRight, original.padBottom);
+            view.setMinimumHeight(original.minHeight);
             view.setVisibility(original.visibility);
             view.setTranslationY(original.translationY);
             view.setAlpha(original.alpha);
