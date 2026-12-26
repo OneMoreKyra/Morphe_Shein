@@ -1228,6 +1228,15 @@ final class LayoutCustomizer {
                 watchDynamicList(list);
                 Object adapter = callNoArg(list, "getAdapter");
                 if (adapter == null) continue;
+                String adapterClass = adapter.getClass().getName()
+                        .toLowerCase(java.util.Locale.US);
+                // Hard guard: cart/checkout lists are never profile
+                // feed, even if screen detection ever misfires again.
+                if (adapterClass.contains("cart")
+                        || adapterClass.contains("shoppingbag")
+                        || adapterClass.contains("checkout")) {
+                    continue;
+                }
                 Object countObj = callNoArg(adapter, "getItemCount");
                 int itemCount = countObj instanceof Integer
                         ? (Integer) countObj : -1;
@@ -1713,15 +1722,18 @@ final class LayoutCustomizer {
     private static String detectScreen(Activity activity, View decor) {
         if (!SheinExtension.isMainTabsActivity(activity)) return null;
         String text = visibleText(decor, decor);
-        if (isCheckoutOrCouponText(text)) {
+        if (isCheckoutOrCouponText(text) || isCartText(text)) {
             return null;
         }
 
         int profileScore = profileAnchorScore(text);
-        boolean profileClass = hasViewClass(decor,
+        boolean profileClass = hasOnScreenViewClass(decor,
                 "MainMe", "MeFragment", "ProfileFragment", "MeTab");
-        if (profileScore >= 3 || (profileScore >= 2 && profileClass)
-                || profileClass) {
+        // Never profileClass alone: the tab pager keeps the Yo
+        // fragment in the hierarchy on every tab, so that alone
+        // classified the cart as profile and the dynamic engine
+        // removed cart products (dev.17 log, CartAdapter items=38).
+        if (profileScore >= 4 || (profileScore >= 2 && profileClass)) {
             return SCREEN_PROFILE;
         }
 
@@ -1734,6 +1746,51 @@ final class LayoutCustomizer {
             return SCREEN_HOME;
         }
         return null;
+    }
+
+    /** Cart/checkout pages are never home/profile, whatever anchors show. */
+    private static boolean isCartText(String text) {
+        if (text.contains("ofertas del carrito")
+                || text.contains("articulos seleccionados")
+                || text.contains("responsabilidad de envio")
+                || text.contains("forma de pago")
+                || text.contains("realizar el pedido")
+                || text.contains("cart offers")
+                || text.contains("selected items")) {
+            return true;
+        }
+        boolean cart = text.contains("carrito") || text.contains("cesta")
+                || text.contains("shopping bag");
+        boolean ship = text.contains("envio nacional")
+                || text.contains("internacional")
+                || text.contains("por categoria");
+        return cart && ship;
+    }
+
+    /** View class present AND actually on screen (not a hidden tab). */
+    private static boolean hasOnScreenViewClass(View decor,
+                                                String... needles) {
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(decor, decor, all);
+        int[] decorLoc = new int[2];
+        decor.getLocationOnScreen(decorLoc);
+        int[] loc = new int[2];
+        for (View v : all) {
+            if (!v.isShown() || v.getWidth() < decor.getWidth() * 0.5f
+                    || v.getHeight() < decor.getHeight() * 0.3f) continue;
+            String cls = v.getClass().getName();
+            boolean hit = false;
+            for (String needle : needles) if (cls.contains(needle)) hit = true;
+            if (!hit) continue;
+            v.getLocationOnScreen(loc);
+            if (loc[0] + v.getWidth() > decorLoc[0]
+                    && loc[0] < decorLoc[0] + decor.getWidth()
+                    && loc[1] + v.getHeight() > decorLoc[1]
+                    && loc[1] < decorLoc[1] + decor.getHeight()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isCheckoutOrCouponText(String text) {
