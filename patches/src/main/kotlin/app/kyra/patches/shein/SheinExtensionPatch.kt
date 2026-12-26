@@ -156,6 +156,59 @@ internal val settingsActivityPatch =
                 )
                 activity.setAttribute("android:configChanges", "orientation|screenSize")
                 application.appendChild(activity)
+
+                // Scheduled dog nursery: its own small activity,
+                // an alarm/boot receiver and the permissions they
+                // need (overlay + notifications are still granted
+                // by the user in system settings).
+                val dogActivity = document.createElement("activity")
+                dogActivity.setAttribute(
+                    "android:name",
+                    "app.kyra.extension.shein.DogBackgroundActivity",
+                )
+                dogActivity.setAttribute("android:exported", "false")
+                dogActivity.setAttribute(
+                    "android:theme",
+                    "@android:style/Theme.Material.Light.NoActionBar",
+                )
+                dogActivity.setAttribute("android:excludeFromRecents", "true")
+                dogActivity.setAttribute(
+                    "android:configChanges", "orientation|screenSize",
+                )
+                application.appendChild(dogActivity)
+
+                val receiver = document.createElement("receiver")
+                receiver.setAttribute(
+                    "android:name",
+                    "app.kyra.extension.shein.DogAlarmReceiver",
+                )
+                receiver.setAttribute("android:exported", "false")
+                val filter = document.createElement("intent-filter")
+                val boot = document.createElement("action")
+                boot.setAttribute(
+                    "android:name",
+                    "android.intent.action.BOOT_COMPLETED",
+                )
+                filter.appendChild(boot)
+                val alarm = document.createElement("action")
+                alarm.setAttribute(
+                    "android:name", "app.kyra.shein.DOG_ALARM",
+                )
+                filter.appendChild(alarm)
+                receiver.appendChild(filter)
+                application.appendChild(receiver)
+
+                val manifest = document.documentElement
+                for (permission in listOf(
+                    "android.permission.RECEIVE_BOOT_COMPLETED",
+                    "android.permission.POST_NOTIFICATIONS",
+                    "android.permission.SYSTEM_ALERT_WINDOW",
+                )) {
+                    val element =
+                        document.createElement("uses-permission")
+                    element.setAttribute("android:name", permission)
+                    manifest.appendChild(element)
+                }
             }
         }
     }

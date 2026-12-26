@@ -1,16 +1,24 @@
 package app.kyra.extension.shein;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.text.InputType;
 import android.util.Log;
 import android.view.Gravity;
@@ -123,6 +131,9 @@ public final class SheinExtension {
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             ErrorLog.log("inicio", "mod iniciado, SHEIN "
                     + ErrorLog.appVersion() + ", funciones " + features);
+            if (pref("dogBackground", false)) {
+                scheduleDogBackground();
+            }
             if (context instanceof Application) {
                 ((Application) context).registerActivityLifecycleCallbacks(
                         new Application.ActivityLifecycleCallbacks() {
@@ -263,6 +274,149 @@ public final class SheinExtension {
     static void setPref(String key, boolean value) {
         SharedPreferences p = prefs;
         if (p != null) p.edit().putBoolean(key, value).apply();
+        if ("dogBackground".equals(key)) {
+            if (value) {
+                scheduleDogBackground();
+            } else {
+                cancelDogBackground();
+            }
+        }
+    }
+
+    // ---------- scheduled dog nursery ----------
+    //
+    // Android will not farm quietly in the background: a service
+    // WebView is throttled, taps on an unattached view are
+    // unreliable, and starting an activity from the background is
+    // blocked on Android 10+ unless the user granted the overlay
+    // permission (or taps a notification). So scheduled runs open
+    // DogBackgroundActivity, which loads the nursery in the same
+    // app/session, lets the normal care session run and closes
+    // itself. Without the overlay permission the alarm posts a
+    // notification instead; tapping it runs the same session.
+
+    static String dogUrl() {
+        SharedPreferences p = prefs;
+        return p == null ? null : p.getString("dogUrl", null);
+    }
+
+    static void resetDogEntry() {
+        dogDoneEntry = false;
+        dogRunning = false;
+    }
+
+    static boolean dogSessionDone() {
+        return dogDoneEntry && !dogRunning;
+    }
+
+    private static PendingIntent dogAlarmIntent(Context c) {
+        Intent intent = new Intent(c, DogAlarmReceiver.class);
+        intent.setAction("app.kyra.shein.DOG_ALARM");
+        return PendingIntent.getBroadcast(c, 7712402, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void scheduleDogBackground() {
+        Context c = ctx;
+        if (c == null) return;
+        try {
+            long hours = 6;
+            SharedPreferences p = prefs;
+            if (p != null) hours = Math.max(1, Math.min(24,
+                    p.getInt("dogBgHours", 6)));
+            AlarmManager am = (AlarmManager) c.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (am == null) return;
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                    System.currentTimeMillis() + hours * 3600000L,
+                    dogAlarmIntent(c));
+            ErrorLog.log("guarderia",
+                    "segundo plano: proxima sesion en " + hours + " h");
+        } catch (Throwable t) {
+            ErrorLog.log("guarderia",
+                    "segundo plano: no se pudo programar");
+        }
+    }
+
+    static void cancelDogBackground() {
+        Context c = ctx;
+        if (c == null) return;
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (am != null) am.cancel(dogAlarmIntent(c));
+            ErrorLog.log("guarderia",
+                    "segundo plano: desactivado");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void onDogAlarm(Context context) {
+        Context c = context.getApplicationContext();
+        if (ctx == null) ctx = c;
+        if (prefs == null) {
+            prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        }
+        if (!pref("dogBackground", false)) return;
+        // Chain the next run first, so one failure never stops it.
+        scheduleDogBackground();
+        boolean overlay = Build.VERSION.SDK_INT < 23
+                || Settings.canDrawOverlays(c);
+        if (overlay) {
+            try {
+                Intent intent = new Intent(c,
+                        DogBackgroundActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(intent);
+                ErrorLog.log("guarderia",
+                        "segundo plano: abriendo la Guarderia");
+                return;
+            } catch (Throwable t) {
+                ErrorLog.log("guarderia",
+                        "segundo plano: Android bloqueo la apertura, "
+                        + "se avisa con notificacion");
+            }
+        }
+        notifyDogRun(c);
+    }
+
+    private static void notifyDogRun(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager)
+                    c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String channel = "morphe_shein_dog";
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        channel,
+                        t("Guardería Canina", "Dog nursery"),
+                        NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            Intent intent = new Intent(c, DogBackgroundActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent tap = PendingIntent.getActivity(c, 7712403,
+                    intent, PendingIntent.FLAG_UPDATE_CURRENT
+                            | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, channel)
+                    : new Notification.Builder(c);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(t("Guardería Canina",
+                            "Dog nursery"))
+                    .setContentText(t(
+                            "Toca para cuidar a tu perrito ahora",
+                            "Tap to look after your puppy now"))
+                    .setContentIntent(tap)
+                    .setAutoCancel(true);
+            nm.notify(7712404, b.build());
+            ErrorLog.log("guarderia",
+                    "segundo plano: notificacion enviada "
+                    + "(sin permiso de ventana flotante)");
+        } catch (Throwable t) {
+            ErrorLog.log("guarderia",
+                    "segundo plano: no se pudo notificar");
+        }
     }
 
     static boolean spanish() {
@@ -2411,8 +2565,16 @@ public final class SheinExtension {
 
     static boolean webViewIsDog(WebView w) {
         try {
-            String u = norm(String.valueOf(w.getUrl()));
-            return u.contains("ugrowth/game/dog") || u.contains("puppykeep");
+            String raw = String.valueOf(w.getUrl());
+            String u = norm(raw);
+            boolean dog = u.contains("ugrowth/game/dog")
+                    || u.contains("puppykeep");
+            if (dog && prefs != null && raw.startsWith("http")) {
+                // Remember the entry address for scheduled runs.
+                // Kept only in the app preferences, never logged.
+                prefs.edit().putString("dogUrl", raw).apply();
+            }
+            return dog;
         } catch (Throwable t) {
             return false;
         }

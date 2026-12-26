@@ -242,6 +242,40 @@ public final class SettingsActivity extends Activity {
                             "When you open the dog nursery, it helps look after your puppy: feeding, playing and collecting rewards with pauses. Only while you have it open; it never buys anything or watches ads for you."),
                     "dog_heart_bubble", "feed_dog_cat_doudi",
                     "sui_icon_home_check_in_gold");
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t(
+                            "Guardería en segundo plano",
+                            "Dog nursery in the background"),
+                    "dogBackground",
+                    SheinExtension.t(
+                            "Cada 6 horas abre la Guardería sola, cuida a tu perrito y se cierra. Android no deja hacerlo invisible: concede a SHEIN el permiso de mostrar sobre otras apps para que se abra sola, o te llegará una notificación para tocar. Primero abre la Guardería una vez con el mod activo.",
+                            "Every 6 hours it opens the nursery by itself, looks after your puppy and closes. Android does not allow this invisibly: allow SHEIN to display over other apps so it can open on its own, or you will get a notification to tap. First open the nursery once with the mod active."),
+                    false);
+            TextView dogPerm = note(SheinExtension.t(
+                    "Toca aquí para conceder el permiso de mostrar sobre otras apps a SHEIN.",
+                    "Tap here to allow SHEIN to display over other apps."));
+            dogPerm.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT >= 33
+                                && checkSelfPermission(
+                                        "android.permission.POST_NOTIFICATIONS")
+                                        != android.content.pm
+                                                .PackageManager
+                                                .PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{
+                                    "android.permission.POST_NOTIFICATIONS"},
+                                    7712405);
+                        }
+                        Intent intent = new Intent(
+                                "android.settings.action.MANAGE_OVERLAY_PERMISSION",
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            automationCard.addView(dogPerm);
         }
         LinearLayout soonCard = card(automationSection,
                 SheinExtension.t("Próximas automatizaciones",
