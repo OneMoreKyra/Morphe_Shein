@@ -1,3 +1,14 @@
+## [1.7.0-dev.15](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.14...v1.7.0-dev.15) (2026-12-26)
+
+### Features
+
+* no telemetry stops third-party tracking ([997d6c5](https://github.com/OneMoreKyra/Morphe_Shein/commit/997d6c528615e6abafe71a86834fe1b12cd1e8f0))
+
+### Bug Fixes
+
+* dog nursery waits out reward popups instead of leaving ([68323a7](https://github.com/OneMoreKyra/Morphe_Shein/commit/68323a7aa0644a2fac18202e38defbba5e09289a))
+* profile menu reconciles in one pass and is marked unstable ([84e0c2b](https://github.com/OneMoreKyra/Morphe_Shein/commit/84e0c2b15a4e455c82f13f8b2f007611506b93fc))
+
 ## [1.7.0-dev.14](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.13...v1.7.0-dev.14) (2026-12-26)
 
 ### Features

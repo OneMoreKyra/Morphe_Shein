@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.14",
+  "version": "1.7.0-dev.15",
   "patches": [
     {
       "name": "Automatic coupons",
@@ -266,6 +266,35 @@
     {
       "name": "In-app settings",
       "description": "Adds a Morphe SHEIN entry on the settings screen that opens the mod settings to turn each feature on or off without re-patching.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "No telemetry",
+      "description": "Stops third-party tracking inside the app (Google, Meta and AppsFlyer statistics and advertising). Your account, orders and payment are not touched.",
       "default": true,
       "category": null,
       "compatiblePackages": [
