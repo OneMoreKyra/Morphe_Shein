@@ -1,3 +1,11 @@
+## [1.7.0-dev.8](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.7...v1.7.0-dev.8) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery no longer shifts the screen or traps you inside ([2501f67](https://github.com/OneMoreKyra/Morphe_Shein/commit/2501f67b57ba5cc77a2248bdba721c39ff73ceb2))
+* hidden sections collapse so the next one fills the space ([62084ca](https://github.com/OneMoreKyra/Morphe_Shein/commit/62084ca49ea0a9b357f5d25ccb616913fad7f39d))
+* promoted products on your profile stay hidden without refreshing the tab ([3134a09](https://github.com/OneMoreKyra/Morphe_Shein/commit/3134a099e8606c6927fa957ea9e8241a9782440d))
+
 ## [1.7.0-dev.7](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.6...v1.7.0-dev.7) (2026-12-26)
 
 ### Bug Fixes
