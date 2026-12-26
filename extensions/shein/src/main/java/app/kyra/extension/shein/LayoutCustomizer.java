@@ -797,12 +797,88 @@ final class LayoutCustomizer {
      * recognised, nothing is hidden holder-by-holder (that is what
      * caused the loop) and the log says why.
      */
+    /**
+     * The profile screen (MainMeFragmentUI in 15.0.1) is one main
+     * RecyclerView (MeBaseRecyclerView) holding header, sections and
+     * the promoted feed, inside the main-tabs pager. The generic
+     * scroll-container picker returned something else (its score
+     * favoured a bigger wrapper), so dev.9 logged "sin lista
+     * principal en perfil" and never removed the feed. Pick the
+     * RecyclerView that actually holds profile sections/feed
+     * holders, and log every candidate once so the Errors log shows
+     * the real structure if this still misses.
+     */
+    private static ViewGroup findProfileRecyclerView(View decor) {
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(decor, decor, all);
+        int decorWidth = decor.getWidth();
+        int decorHeight = decor.getHeight();
+        StringBuilder diag = new StringBuilder();
+        ViewGroup best = null;
+        long bestScore = -1;
+        for (View v : all) {
+            if (!(v instanceof ViewGroup) || !v.isShown()) continue;
+            String cls = v.getClass().getName();
+            boolean isRv = cls.contains("RecyclerView");
+            boolean isScroll = cls.contains("ScrollView")
+                    || cls.contains("NestedScroll");
+            if (!isRv && !isScroll) continue;
+            ViewGroup g = (ViewGroup) v;
+            if (g.getWidth() < decorWidth * 0.5f) continue;
+            Object adapter = isRv ? callNoArg(g, "getAdapter") : null;
+            Object countObj = adapter != null
+                    ? callNoArg(adapter, "getItemCount") : null;
+            int items = countObj instanceof Integer
+                    ? (Integer) countObj : -1;
+            if (diag.length() < 220) {
+                if (diag.length() > 0) diag.append("; ");
+                diag.append(g.getClass().getSimpleName())
+                        .append(' ')
+                        .append(decorWidth > 0
+                                ? 100 * g.getWidth() / decorWidth : 0)
+                        .append("%x")
+                        .append(decorHeight > 0
+                                ? 100 * g.getHeight() / decorHeight : 0)
+                        .append("% hijos=").append(g.getChildCount());
+                if (isRv) {
+                    diag.append(" items=").append(items)
+                            .append(" adaptador=").append(adapter == null
+                                    ? "-" : adapter.getClass()
+                                            .getSimpleName());
+                }
+            }
+            if (!isRv) continue;
+            int functional = 0;
+            int product = 0;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View child = g.getChildAt(i);
+                if (child == null || !child.isShown()) continue;
+                String text = visibleText(child);
+                if (isFunctionalProfileText(text)
+                        || text.contains("cupones")
+                        || text.contains("mis pedidos")) {
+                    functional++;
+                } else if (isProductLike(text)) {
+                    product++;
+                }
+            }
+            long score = (long) g.getWidth() * g.getHeight();
+            score += (long) functional * decorWidth * decorHeight;
+            score += (long) product * decorWidth * decorHeight / 2;
+            if (items > 0) score += items;
+            if (score > bestScore) {
+                bestScore = score;
+                best = g;
+            }
+        }
+        feedLog("perfil listas: " + diag);
+        return best;
+    }
+
     private static void neutralizeProfileFeed(View decor) {
         try {
-            ViewGroup container = findScrollContainer(decor);
-            if (container == null
-                    || !container.getClass().getName()
-                            .contains("RecyclerView")) {
+            ViewGroup container = findProfileRecyclerView(decor);
+            if (container == null) {
                 feedLog("sin lista principal en perfil");
                 return;
             }
@@ -819,7 +895,10 @@ final class LayoutCustomizer {
             // by adapter position.
             int firstFeed = -1;
             int feedHolders = 0;
+            int lastFunctional = -1;
             Set<Integer> functionalPos = new HashSet<>();
+            float density = decor.getResources()
+                    .getDisplayMetrics().density;
             for (int i = 0; i < container.getChildCount(); i++) {
                 View child = container.getChildAt(i);
                 if (child == null || !child.isShown()) continue;
@@ -835,12 +914,35 @@ final class LayoutCustomizer {
                         || text.contains("servicio al cliente")
                         || text.contains("lista de deseos")) {
                     functionalPos.add(pos);
-                } else if (isProductLike(text)) {
+                    if (pos > lastFunctional) lastFunctional = pos;
+                }
+            }
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                if (child == null || !child.isShown()) continue;
+                Object posObj = callOneArg(container,
+                        "getChildAdapterPosition", View.class, child);
+                if (!(posObj instanceof Integer)) continue;
+                int pos = (Integer) posObj;
+                if (pos < 0 || pos >= itemCount
+                        || functionalPos.contains(pos)) continue;
+                String text = visibleText(child);
+                // Product cards may show no price yet (image first),
+                // so a half-width tall holder below the functional
+                // sections is a grid card too. The dog-game promo
+                // banner ("No Pares Ahora") rides with the feed.
+                boolean gridCard = pos > lastFunctional
+                        && child.getWidth() > 0
+                        && child.getWidth() <= decor.getWidth() * 0.56f
+                        && child.getHeight() >= 80 * density;
+                boolean gameBanner = text.contains("no pares ahora")
+                        || text.contains("tu recompensa te espera");
+                if (isProductLike(text) || gridCard || gameBanner) {
                     feedHolders++;
                     if (firstFeed < 0 || pos < firstFeed) firstFeed = pos;
                 }
             }
-            if (firstFeed < 0 || feedHolders < 2) {
+            if (firstFeed < 0 || feedHolders < 1) {
                 // Feed not on screen yet (user at the top): nothing
                 // to remove until its holders bind; the scan loop
                 // catches it when she scrolls, before pagination
@@ -906,7 +1008,7 @@ final class LayoutCustomizer {
     /** Puts the removed feed items back when the switch goes off. */
     private static void restoreProfileFeed(View decor) {
         try {
-            ViewGroup container = findScrollContainer(decor);
+            ViewGroup container = findProfileRecyclerView(decor);
             if (container == null) return;
             Object adapter = callNoArg(container, "getAdapter");
             if (adapter == null) return;
