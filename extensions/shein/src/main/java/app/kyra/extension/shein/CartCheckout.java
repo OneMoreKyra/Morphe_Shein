@@ -386,10 +386,6 @@ final class CartCheckout {
         p.edit().putString(HISTORY_KEY, sb.toString()).apply();
     }
 
-    private static void recordCartPrices(View decor) {
-        recordCartItems(scanCartItems(decor));
-    }
-
     private static void recordCartItems(List<CartItem> items) {
         if (items.isEmpty()) return;
         Map<String, Product> history = loadHistory();
@@ -990,56 +986,107 @@ final class CartCheckout {
     private static final class ChartView extends View {
         private final List<Point> points;
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint axis = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint grid = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         ChartView(Activity a, List<Point> points) {
             super(a);
             this.points = points;
-            line.setColor(0xFF0E9F6E);
-            line.setStrokeWidth(3f);
+            float density = a.getResources().getDisplayMetrics().density;
+            line.setColor(0xFFFA6338);
+            line.setStrokeWidth(2.5f * density);
             line.setStyle(Paint.Style.STROKE);
-            dot.setColor(0xFF0E9F6E);
+            line.setStrokeJoin(Paint.Join.ROUND);
+            line.setStrokeCap(Paint.Cap.ROUND);
+            fill.setColor(0x1FFA6338);
+            fill.setStyle(Paint.Style.FILL);
+            dot.setColor(0xFFFA6338);
             dot.setStyle(Paint.Style.FILL);
-            axis.setColor(0xFF999999);
-            axis.setStrokeWidth(1f);
+            grid.setColor(0xFFEEEEEE);
+            grid.setStrokeWidth(Math.max(1f, density));
+            label.setColor(0xFFAAAAAA);
+            label.setTextSize(11f * density);
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (points.isEmpty()) return;
-            float w = getWidth();
-            float h = getHeight();
-            float padX = 10f;
-            float padY = 10f;
-            canvas.drawLine(padX, h - padY, w - padX, h - padY, axis);
+            float density = getResources().getDisplayMetrics().density;
+            float left = 56 * density;
+            float right = getWidth() - 10 * density;
+            float top = 14 * density;
+            float bottom = getHeight() - 26 * density;
             double min = Double.MAX_VALUE;
             double max = -Double.MAX_VALUE;
             long t0 = points.get(0).ts;
             long t1 = points.get(points.size() - 1).ts;
-            for (Point p : points) {
-                min = Math.min(min, p.price);
-                max = Math.max(max, p.price);
+            for (Point pt : points) {
+                min = Math.min(min, pt.price);
+                max = Math.max(max, pt.price);
             }
-            if (max - min < 0.01) {
-                max += 0.5;
-                min -= 0.5;
+            double lo = min;
+            double hi = max;
+            if (hi - lo < 0.01) {
+                hi += 0.5;
+                lo -= 0.5;
+            }
+            // Gridlines with price labels, SHEIN-grey.
+            label.setTextAlign(Paint.Align.RIGHT);
+            for (int i = 0; i <= 2; i++) {
+                float y = top + (bottom - top) * i / 2f;
+                canvas.drawLine(left, y, right, y, grid);
+                double v = hi - (hi - lo) * i / 2.0;
+                canvas.drawText(money(v), left - 6 * density,
+                        y + 4 * density, label);
             }
             Path path = new Path();
+            Path area = new Path();
             for (int i = 0; i < points.size(); i++) {
-                Point p = points.get(i);
-                float x = points.size() == 1 ? w / 2f
-                        : padX + (w - 2 * padX)
+                Point pt = points.get(i);
+                float x = points.size() == 1 ? (left + right) / 2f
+                        : left + (right - left)
                         * (t1 == t0 ? (float) i / (points.size() - 1)
-                        : (float) (p.ts - t0) / (float) (t1 - t0));
-                float y = padY + (h - 2 * padY)
-                        * (1f - (float) ((p.price - min) / (max - min)));
-                if (i == 0) path.moveTo(x, y);
-                else path.lineTo(x, y);
-                canvas.drawCircle(x, y, 4f, dot);
+                        : (float) (pt.ts - t0) / (float) (t1 - t0));
+                float y = top + (bottom - top)
+                        * (1f - (float) ((pt.price - lo) / (hi - lo)));
+                if (i == 0) {
+                    path.moveTo(x, y);
+                    area.moveTo(x, bottom);
+                    area.lineTo(x, y);
+                } else {
+                    path.lineTo(x, y);
+                    area.lineTo(x, y);
+                }
+                if (i == points.size() - 1) area.lineTo(x, bottom);
+                canvas.drawCircle(x, y, 3.5f * density, dot);
             }
-            if (points.size() > 1) canvas.drawPath(path, line);
+            if (points.size() > 1) {
+                area.close();
+                canvas.drawPath(area, fill);
+                canvas.drawPath(path, line);
+                for (int i = 0; i < points.size(); i++) {
+                    Point pt = points.get(i);
+                    float x = left + (right - left)
+                            * (t1 == t0 ? (float) i / (points.size() - 1)
+                            : (float) (pt.ts - t0) / (float) (t1 - t0));
+                    float y = top + (bottom - top)
+                            * (1f - (float) ((pt.price - lo) / (hi - lo)));
+                    canvas.drawCircle(x, y, 3.5f * density, dot);
+                }
+            }
+            SimpleDateFormat fmt = new SimpleDateFormat("dd MMM",
+                    Locale.getDefault());
+            label.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(fmt.format(new Date(t0)), left,
+                    getHeight() - 8 * density, label);
+            if (t1 != t0) {
+                label.setTextAlign(Paint.Align.RIGHT);
+                canvas.drawText(fmt.format(new Date(t1)), right,
+                        getHeight() - 8 * density, label);
+            }
         }
     }
 }

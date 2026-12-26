@@ -134,7 +134,7 @@ The paid "refund if your parcel is lost or damaged" extra starts unchecked at ch
 
 📈 **Cart price history**
 
-Your cart gains a price-history section: a chart and statistics (start, now, lowest, highest, change and percentage) for each item you leave there. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and the history can be deleted from the section itself.
+Each item in your cart gets a small "History" link. It opens that product's own page with a chart and statistics (start, now, lowest, highest, change and percentage), styled like SHEIN itself. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and each product's history can be deleted from its page.
 
 </td>
 </tr>
@@ -287,7 +287,7 @@ Ese extra pagado de «reembolso si tu paquete se pierde o daña» viene desmarca
 
 📈 **Cart price history** (historial de precios del carrito)
 
-Tu carrito gana una sección de historial de precios: gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) de cada producto que dejes ahí. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial se puede borrar desde la propia sección.
+Cada producto de tu carrito lleva un enlace pequeño de «Historial». Abre la página propia de ese producto, con gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) y el mismo aspecto de SHEIN. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial de cada producto se puede borrar desde su página.
 
 </td>
 </tr>
