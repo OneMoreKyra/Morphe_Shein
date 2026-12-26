@@ -904,6 +904,9 @@ public final class SheinExtension {
                 "morphe shein", "direccion de envio", "shipping address",
                 "cerrar sesion", "sign out", "eliminar cuenta", "delete account",
                 "eliminar producto", "remove item", "pedido confirmado",
+                "anadir al carrito", "add to bag", "add to cart",
+                "comprar ahora", "buy now", "selecciona talla",
+                "select size", "guia de tallas", "size guide",
                 "order confirmed", "actualizar la app", "update the app"};
         for (String k : ok) if (t.contains(k)) return true;
         return false;
@@ -984,6 +987,22 @@ public final class SheinExtension {
         ErrorLog.log("popup", message);
     }
 
+    /** Safe log label for a popup: category keywords only. */
+    static String promoCategory(String t) {
+        if (t == null) return "promocional";
+        String[] keys = {"cupon", "descuento", "envio gratis", "regalo",
+                "ruleta", "recompensa", "oferta", "club", "puntos",
+                "ultimo dia", "felicidades", "promocion"};
+        StringBuilder sb = new StringBuilder();
+        for (String k : keys) {
+            if (t.contains(k)) {
+                if (sb.length() > 0) sb.append('/');
+                sb.append(k);
+            }
+        }
+        return sb.length() == 0 ? "promocional" : sb.toString();
+    }
+
     static void handlePromoOverlay(View root, View decor) {
         try {
             String text = visibleViewText(root);
@@ -1024,8 +1043,7 @@ public final class SheinExtension {
                 if (candidate == null) {
                     logPopupOnce("promocional detectado pero sin "
                             + "contenedor cerrable: "
-                            + visibleViewText(x).substring(0,
-                                    Math.min(60, visibleViewText(x).length())));
+                            + promoCategory(visibleViewText(x)));
                     continue;
                 }
                 String ownText = visibleViewText(candidate);
@@ -1034,8 +1052,7 @@ public final class SheinExtension {
                         || isGiftBoxPopup(ownText)
                         || isRewardPopup(ownText)) {
                     logPopupOnce("no cerrado, parece funcional: "
-                            + ownText.substring(0,
-                                    Math.min(60, ownText.length())));
+                            + promoCategory(ownText));
                     continue;
                 }
                 if (closePromoOverlay(candidate, decor, ownText)) return;
@@ -1121,8 +1138,9 @@ public final class SheinExtension {
     private static boolean closePromoOverlay(View candidate, View decor,
                                              String ownText) {
         if (candidate == null || candidate == decor) return false;
-        String what = ownText == null ? "" : ownText.substring(0,
-                Math.min(60, ownText.length()));
+        // Log only the promo category, never the raw sheet text:
+        // page text can carry the user's address or order details.
+        String what = promoCategory(ownText);
         int pctW = decor.getWidth() > 0
                 ? Math.round(100f * candidate.getWidth() / decor.getWidth()) : 0;
         int pctH = decor.getHeight() > 0
