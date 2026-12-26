@@ -1381,6 +1381,12 @@ final class LayoutCustomizer {
      * made it flash. Re-applying right after attach keeps it hidden.
      */
     private static void watchHierarchy(View decor) {
+        // Dynamic: watch every list on screen, not one chosen
+        // container, so re-bound hidden holders are caught wherever
+        // SHEIN puts them this refresh.
+        for (ViewGroup list : collectDynamicLists(decor)) {
+            watchDynamicList(list);
+        }
         ViewGroup container = findScrollContainer(decor);
         if (container == null || hierarchyWatched.containsKey(container)) {
             return;
@@ -1399,7 +1405,7 @@ final class LayoutCustomizer {
 
     private static void scheduleFastReapply() {
         if (applying || fastReapplyPending || pendingScreen != null) return;
-        if (modified.isEmpty() || lastScreen == null) return;
+        if (lastScreen == null) return;
         // Only when a holder we hid actually reappeared (recycled
         // bind). Reacting to every global layout made our own
         // hide/restore trigger the next layout and the next reapply,
@@ -1417,7 +1423,19 @@ final class LayoutCustomizer {
                 }
             }
         }
-        if (!reappeared) return;
+        if (!reappeared) {
+            // No holder we hid is back, but a saved hidden section
+            // may have been re-bound as a fresh holder (new view,
+            // same text/structure): re-apply by identity, throttled
+            // harder so layout passes cannot loop.
+            boolean hiddenSaved = lastScreen != null
+                    && (!savedHidden(lastScreen).isEmpty()
+                            || !savedHiddenItems(lastScreen).isEmpty());
+            if (!hiddenSaved
+                    || System.currentTimeMillis()
+                            - lastFastReapplyAt < 700L) {
+                return;
+            }
         }
         long now = System.currentTimeMillis();
         if (now - lastFastReapplyAt < 250L) return;
