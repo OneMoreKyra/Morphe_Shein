@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-26T19:34:34",
-  "description": "## [1.7.0-dev.5](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-26)\n\n### Bug Fixes\n\n* close promotional popups wherever they appear ([4cd1c1f](https://github.com/OneMoreKyra/Morphe_Shein/commit/4cd1c1fce8ce5c2baedafc63dfa31c2117d0db9a))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.5/patches-1.7.0-dev.5.mpp",
+  "created_at": "2026-12-26T19:47:30",
+  "description": "## [1.7.0-dev.6](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-26)\n\n### Features\n\n* cart and checkout offer sheets, dog nursery care, automation and errors tabs ([e5437af](https://github.com/OneMoreKyra/Morphe_Shein/commit/e5437afd81c4047022da6aaf6f9d362322818e54))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.6/patches-1.7.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.5"
+  "version": "1.7.0-dev.6"
 }
