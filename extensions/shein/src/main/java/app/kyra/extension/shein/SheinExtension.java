@@ -102,6 +102,7 @@ public final class SheinExtension {
     private static volatile boolean dogRunning;
     private static volatile long lastDogStart;
     private static volatile boolean dogToastShown;
+    private static volatile boolean dogNoEffect;
     private static volatile long lastRewardClaimToastAt;
 
     private SheinExtension() {
@@ -385,8 +386,10 @@ public final class SheinExtension {
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
                 || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
+        boolean rawDogScreen = isDogScreen(decorText);
+        if (!rawDogScreen) dogNoEffect = false;
         boolean dogScreen = featureOn(FEATURE_DOG_NURSERY, "dogNursery")
-                && isDogScreen(decorText);
+                && rawDogScreen;
         if (dogScreen) maybeStartDogNursery(a);
         if (!dogScreen && featureOn(FEATURE_DAILY_REWARDS, "dailyRewards")) {
             maybeStartGames(a);
@@ -2494,7 +2497,7 @@ public final class SheinExtension {
      * collecting. Bottom-nav tiles (Mercado, Prueba y gana, Plantar
      * Flores) and buy/ad/invite controls are never tapped. Searches
      * shadow DOM and same-origin iframes, reads aria-label/title/alt,
-     * and taps with real touch events. Returns "ok:<label>@<x%>,<y%>",
+     * and clicks without scrolling or dragging the page. Returns "ok:<label>@<x%>,<y%>",
      * "stop:<phrase>", or "none:dom=N canvas=N iframes=N shadow=N"
      * plus a short sample of visible game text, so the Errors log can
      * tell a canvas game from a missed button.
@@ -2568,16 +2571,34 @@ public final class SheinExtension {
                         + "if(capped.indexOf(baseOf(t))>=0)continue;"
                         + "var area=r.width*r.height;"
                         + "if(pr<bestP||(pr===bestP&&area<bestArea)){bestP=pr;bestArea=area;best=e;bestT=t;}}"
-                        + "if(best){var r2=best.getBoundingClientRect();"
-                        + "var cx=Math.round(100*(r2.left+r2.width/2)/window.innerWidth);"
-                        + "var cy=Math.round(100*(r2.top+r2.height/2)/window.innerHeight);"
-                        + "try{best.scrollIntoView({block:'center'});}catch(err){}"
-                        + "var fire=function(type,Ctor){try{best.dispatchEvent(new Ctor(type,{bubbles:true,cancelable:true,clientX:r2.left+r2.width/2,clientY:r2.top+r2.height/2}));}catch(err){}};"
-                        + "fire('pointerdown',PointerEvent);fire('touchstart',TouchEvent);"
-                        + "fire('mousedown',MouseEvent);fire('pointerup',PointerEvent);"
-                        + "fire('touchend',TouchEvent);fire('mouseup',MouseEvent);"
-                        + "try{best.click();}catch(err){}"
-                        + "return 'ok:'+bestT+'@'+cx+','+cy;}"
+                        + "if(best){"
+                        // Climb to the real clickable container: the
+                        // smallest match is often a text child of the
+                        // sack/button and clicking it alone did nothing.
+                        + "var node=best;"
+                        + "for(var up=0;up<6&&node.parentElement;up++){var par=node.parentElement;"
+                        + "var pr=par.getBoundingClientRect();"
+                        + "if(pr.width>window.innerWidth*0.92||pr.height>window.innerHeight*0.5)break;"
+                        + "var pst;try{pst=window.getComputedStyle(par);}catch(err){pst=null;}"
+                        + "if(par.onclick||par.getAttribute('role')==='button'||(pst&&pst.cursor==='pointer'))node=par;"
+                        + "else if(node===best)node=par;else break;}"
+                        + "var r2=node.getBoundingClientRect();"
+                        + "var px=r2.left+r2.width/2,py=r2.top+r2.height/2;"
+                        + "var cx=Math.round(100*px/window.innerWidth);"
+                        + "var cy=Math.round(100*py/window.innerHeight);"
+                        + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var sacoAll=body.match(/alimenta\\s*[0-9]+/g);"
+                        + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
+                        + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?');"
+                        // Click only. scrollIntoView and synthetic
+                        // touch sequences dragged the H5 page up,
+                        // cut off its header and trapped Kyra in the
+                        // nursery with no way out but killing the app.
+                        + "var sx=window.scrollX||0,sy=window.scrollY||0;"
+                        + "var topEl=null;try{topEl=document.elementFromPoint(px,py);}catch(err){}"
+                        + "try{if(topEl&&(topEl===node||node.contains(topEl)||topEl.contains(node)))topEl.click();else node.click();}catch(err){}"
+                        + "try{if((window.scrollX||0)!==sx||(window.scrollY||0)!==sy)window.scrollTo(sx,sy);}catch(err){}"
+                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado;}"
                         + "return 'none:dom='+els.length+' canvas='+document.querySelectorAll('canvas').length"
                         + "+' iframes='+frames+' shadow='+shadow+' textos='+sample.join('|');"
                         + "}catch(err){return 'none:dom=0 canvas=0 iframes=0 shadow=0';}})()";
@@ -2608,8 +2629,65 @@ public final class SheinExtension {
         return "null".equals(r) ? "" : r;
     }
 
+    /** Visible nursery state (feed goal / sack grams) + DOM counts. */
+    static String dogStateWeb() {
+        final String[] result = {""};
+        final CountDownLatch latch = new CountDownLatch(1);
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    WebView target = null;
+                    for (WebView w : findWebViewsMain()) {
+                        if (w.isShown() && webViewIsDog(w)) {
+                            target = w;
+                            break;
+                        }
+                    }
+                    if (target == null) {
+                        latch.countDown();
+                        return;
+                    }
+                    String js = "(function(){try{"
+                        + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ');};"
+                        + "var body=norm(document.body?document.body.innerText:'');"
+                        + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var sacoAll=body.match(/alimenta\\s*[0-9]+/g);"
+                        + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
+                        + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')"
+                        + "+' dom='+document.querySelectorAll('*').length"
+                        + "+' canvas='+document.querySelectorAll('canvas').length;"
+                        + "}catch(err){return '';}})()";
+                    target.evaluateJavascript(js,
+                            new android.webkit.ValueCallback<String>() {
+                        public void onReceiveValue(String v) {
+                            try {
+                                result[0] = v == null ? ""
+                                        : v.replaceAll("^\"|\"$", "").trim();
+                            } catch (Throwable ignored) {
+                            }
+                            latch.countDown();
+                        }
+                    });
+                    main.postDelayed(new Runnable() {
+                        public void run() {
+                            latch.countDown();
+                        }
+                    }, 2000);
+                } catch (Throwable t) {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(3, TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
+        String r = result[0] == null ? "" : result[0];
+        return "null".equals(r) ? "" : r;
+    }
+
     private static void maybeStartDogNursery(final Activity a) {
-        if (dogRunning || a == null || a.isFinishing()) return;
+        if (dogRunning || dogNoEffect || a == null || a.isFinishing()) return;
         long now = System.currentTimeMillis();
         if (now - lastDogStart < 8000) return;
         lastDogStart = now;
@@ -2618,6 +2696,7 @@ public final class SheinExtension {
             public void run() {
                 int taps = 0;
                 int noneRetries = 0;
+                int feedNoEffect = 0;
                 Map<String, Integer> labelCounts = new HashMap<>();
                 Set<Object> clickedViews =
                         Collections.newSetFromMap(new WeakHashMap<>());
@@ -2634,7 +2713,7 @@ public final class SheinExtension {
                                 "Dog nursery: looking after your puppy…"),
                                 false, TOAST_DOG_NURSERY);
                     }
-                    while (taps < 12) {
+                    while (taps < 8) {
                         Activity cur = current.get();
                         if (cur == null || cur.isFinishing() || cur.isDestroyed()) break;
                         if (!featureOn(FEATURE_DOG_NURSERY, "dogNursery")) break;
@@ -2672,7 +2751,7 @@ public final class SheinExtension {
                         final Set<String> capped = new HashSet<>();
                         for (Map.Entry<String, Integer> e
                                 : labelCounts.entrySet()) {
-                            int cap = "alimenta".equals(e.getKey()) ? 5 : 2;
+                            int cap = "alimenta".equals(e.getKey()) ? 3 : 2;
                             if (e.getValue() >= cap) capped.add(e.getKey());
                         }
                         String label = "";
@@ -2728,6 +2807,32 @@ public final class SheinExtension {
                             noneRetries = 0;
                             label = norm(result.substring(3));
                             if (dogDenyLabel(label)) break;
+                            String before = "";
+                            int bar = label.indexOf('|');
+                            if (bar >= 0) {
+                                before = label.substring(bar + 1);
+                                label = label.substring(0, bar);
+                            }
+                            if ("alimenta".equals(dogBaseLabel(label))
+                                    && !before.isEmpty()) {
+                                Thread.sleep(1800);
+                                String after = dogStateWeb();
+                                String afterState = after.split(" ")[0];
+                                ErrorLog.log("guarderia", "alimenta "
+                                        + before + " -> " + after);
+                                if (afterState.equals(before)) {
+                                    if (++feedNoEffect >= 2) {
+                                        dogNoEffect = true;
+                                        ErrorLog.log("guarderia",
+                                                "sin efecto al alimentar, "
+                                                + "se detiene: " + after);
+                                        taps++;
+                                        break;
+                                    }
+                                } else {
+                                    feedNoEffect = 0;
+                                }
+                            }
                         }
                         taps++;
                         String base = dogBaseLabel(label);

@@ -99,7 +99,7 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 
 🐶 **Automatic dog nursery care**
 
-When you open the dog nursery, it helps look after your puppy: it claims today's reward, feeds your puppy and collects rewards with pauses, only while you have it open. It never buys anything or watches ads for you.
+When you open the dog nursery, it helps look after your puppy: it claims today's reward, tries to feed your puppy and collect rewards with pauses, only while you have it open, and stops on its own if feeding has no effect. It never buys anything or watches ads for you.
 
 </td>
 </tr>
@@ -220,7 +220,7 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 
 🐶 **Automatic dog nursery care** (guardería canina automática)
 
-Cuando abres la Guardería, te ayuda a cuidar a tu perrito: reclama la recompensa de hoy, lo alimenta y recoge recompensas con pausas, solo mientras la tienes abierta. Nunca compra nada ni ve anuncios por ti.
+Cuando abres la Guardería, te ayuda a cuidar a tu perrito: reclama la recompensa de hoy, intenta alimentarlo y recoger recompensas con pausas, solo mientras la tienes abierta, y se detiene sola si alimentar no tiene efecto. Nunca compra nada ni ve anuncios por ti.
 
 </td>
 </tr>
