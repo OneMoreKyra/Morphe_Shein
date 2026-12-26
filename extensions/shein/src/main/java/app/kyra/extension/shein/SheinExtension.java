@@ -2436,6 +2436,7 @@ public final class SheinExtension {
                 // not care actions.
                 "mercado", "prueba y gana", "victorias faciles",
                 "plantar", "obten mas", "get more", "veces mas",
+                "hora de juego", "tesoro", "widget", "cupones",
                 "times more"};
         for (String s : k) if (t.contains(s)) return true;
         return false;
@@ -2448,6 +2449,7 @@ public final class SheinExtension {
                 "dale de comer", "comida", "jugar", "acariciar", "banar",
                 "pasear", "recoger", "reclamar", "recompensa de hoy",
                 "obtener recompensa", "recibir recompensa", "entendido",
+                "recompensa del conejo", "obtener", "encontre",
                 "feed", "play", "pet the", "bathe", "bath", "walk",
                 "collect", "claim", "got it"};
         for (String s : k) if (t.contains(s)) return true;
@@ -2456,6 +2458,10 @@ public final class SheinExtension {
 
     /** Cap key: "alimenta 500" and "alimenta" share one budget. */
     static String dogBaseLabel(String t) {
+        if (t.contains("alimenta ahora") || t.contains("feed now")) {
+            return "alimenta ahora";
+        }
+        if (t.contains("manana") || t.contains("solamente")) return "suerte";
         if (t.startsWith("alimenta") || t.startsWith("feed")) return "alimenta";
         if (t.contains("recompensa de hoy")) return "recompensa de hoy";
         if (t.contains("recoger") || t.contains("collect")) return "recoger";
@@ -2540,24 +2546,39 @@ public final class SheinExtension {
                         + "var stops=['verificacion de seguridad','desliza para verificar','introduce el codigo','demasiados intentos','cuenta bloqueada','datos de pago','confirmar pago','introduce tu tarjeta'];"
                         + "for(var i=0;i<stops.length;i++)if(body.indexOf(stops[i])>=0)return 'stop:'+stops[i];"
                         + "if(body.indexOf('captcha')>=0&&(body.indexOf('verific')>=0||body.indexOf('desliza')>=0||body.indexOf('resuelve')>=0))return 'stop:captcha';"
-                        + "var deny=['comprar','pagar','pay','buy','checkout','ver anuncio','watch ad','anuncio','video','invitar','invite','compartir','share','canjear','intercambiar','exchange','recargar','suscribir','subscribe','mercado','prueba y gana','victorias faciles','plantar','obten mas','get more','veces mas','times more'];"
+                        + "var deny=['comprar','pagar','pay','buy','checkout','ver anuncio','watch ad','anuncio','video','invitar','invite','compartir','share','canjear','intercambiar','exchange','recargar','suscribir','subscribe','mercado','prueba y gana','victorias faciles','plantar','obten mas','get more','veces mas','times more','hora de juego','tesoro','widget','cupones'];"
                         + "var labelOf=function(e){var t=norm(e.innerText||e.textContent);"
                         + "var alt=norm(e.getAttribute&&(e.getAttribute('aria-label')||e.getAttribute('title')||e.getAttribute('alt')||e.value));"
                         + "if(t.length>60)t=alt;if(!t)t=alt;return t;};"
-                        + "var baseOf=function(t){if(t.indexOf('alimenta')===0||t.indexOf('feed')===0)return 'alimenta';"
+                        + "var goalM0=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
+                        + "var goalDone=goalM0&&parseInt(goalM0[1])>=parseInt(goalM0[2]);"
+                        // Position-bucketed base: each Recoger tile
+                        // (Amigos, Alcancia, Premio, Inicia sesion)
+                        // gets its own one-shot budget instead of
+                        // sharing one 'recoger' cap of two.
+                        + "var baseOf=function(t,cx,cy){"
+                        + "if(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0)return 'alimenta ahora';"
+                        + "if(t.indexOf('manana')>=0||t.indexOf('solamente')>=0)return 'suerte';"
+                        + "if(t.indexOf('alimenta')===0||t.indexOf('feed')===0)return 'alimenta';"
                         + "if(t.indexOf('recompensa de hoy')>=0)return 'recompensa de hoy';"
-                        + "if(t.indexOf('recoger')>=0||t.indexOf('collect')>=0)return 'recoger';"
-                        + "if(t.indexOf('reclamar')>=0||t.indexOf('claim')>=0)return 'reclamar';return t;};"
-                        + "var popup=body.indexOf('regalo gratis')>=0||body.indexOf('mas cerca')>=0||body.indexOf('recompensas diarias')>=0;"
-                        + "var prio=function(t){"
-                        + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 0;"
-                        + "if(popup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 1;"
-                        + "if(t.indexOf('alimenta')===0||t.indexOf('alimentar')>=0||t.indexOf('dar de comer')>=0||t.indexOf('feed')===0)return 2;"
-                        + "if(t==='recoger'||t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0)return 3;"
-                        + "if(t.indexOf('reclamar')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0)return 4;"
-                        + "if(t.indexOf('jugar')>=0||t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('play')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 5;"
+                        + "if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close')return 'cerrar';"
+                        + "if(t.indexOf('recoger')>=0||t.indexOf('collect')>=0||t.indexOf('alcancia')>=0||t.indexOf('premio de la suerte')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 'recoger@'+Math.round(cx/18)+','+Math.round(cy/18);"
+                        + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0)return 'reclamar';return t;};"
+                        + "var popup=body.indexOf('regalo gratis')>=0||body.indexOf('mas cerca')>=0||body.indexOf('recompensas diarias')>=0||body.indexOf('estas de suerte')>=0||body.indexOf('compite para compartir')>=0||body.indexOf('reclama la recompensa de hoy')>=0;"
+                        // Order: blocking popups (lucky choice, compete)
+                        // -> daily reward -> close calendar/gift ->
+                        // feed to the goal -> collect rewards -> rest.
+                        + "var prio=function(t,r){"
+                        + "if((t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 0;"
+                        + "if(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0)return 1;"
+                        + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 2;"
+                        + "if(popup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 3;"
+                        + "if(!goalDone&&(t.indexOf('alimenta')===0||t.indexOf('alimentar')>=0||t.indexOf('dar de comer')>=0||t.indexOf('feed')===0))return 4;"
+                        + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 5;"
+                        + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0)return 6;"
+                        + "if(t.indexOf('jugar')>=0||t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('play')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 7;"
                         + "return 99;};"
-                        + "var best=null,bestT='',bestP=99,bestArea=1e18,sample=[];"
+                        + "var best=null,bestT='',bestP=99,bestArea=1e18,bestGrams=-1,bestBase='',sample=[];"
                         + "for(var i=0;i<els.length;i++){var e=els[i];var t=labelOf(e);"
                         + "if(!t||t.length>60)continue;"
                         + "var r;try{r=e.getBoundingClientRect();}catch(err){continue;}"
@@ -2567,10 +2588,17 @@ public final class SheinExtension {
                         + "if(sample.length<8&&t.length>=3&&t.length<=28&&sample.indexOf(t)<0)sample.push(t);"
                         + "var bad=false;for(var d=0;d<deny.length;d++)if(t.indexOf(deny[d])>=0)bad=true;"
                         + "if(bad)continue;"
-                        + "var pr=prio(t);if(pr>=99)continue;"
-                        + "if(capped.indexOf(baseOf(t))>=0)continue;"
+                        + "var pr=prio(t,r);if(pr>=99)continue;"
+                        + "var ccx=Math.round(100*(r.left+r.width/2)/window.innerWidth);"
+                        + "var ccy=Math.round(100*(r.top+r.height/2)/window.innerHeight);"
+                        + "var base=baseOf(t,ccx,ccy);"
+                        + "if(capped.indexOf(base)>=0)continue;"
                         + "var area=r.width*r.height;"
-                        + "if(pr<bestP||(pr===bestP&&area<bestArea)){bestP=pr;bestArea=area;best=e;bestT=t;}}"
+                        + "var gramsM=t.match(/([0-9]+)\\s*g\\b/);var grams=gramsM?parseInt(gramsM[1]):0;"
+                        // Lucky popup: biggest reward wins (200g
+                        // tomorrow over 10g now), same priority.
+                        + "var better=pr<bestP||(pr===bestP&&pr===0&&grams>bestGrams)||(pr===bestP&&pr!==0&&area<bestArea);"
+                        + "if(better){bestP=pr;bestArea=area;bestGrams=grams;best=e;bestT=t;bestBase=base;}}"
                         + "if(best){"
                         // Climb to the real clickable container: the
                         // smallest match is often a text child of the
@@ -2589,7 +2617,9 @@ public final class SheinExtension {
                         + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
                         + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
-                        + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?');"
+                        + "var recN=(body.match(/recoger/g)||[]).length;"
+                        + "var pop=(body.indexOf('estas de suerte')>=0?'suerte':'')+(body.indexOf('compite para compartir')>=0?'compite':'')+(body.indexOf('recompensas diarias')>=0?'diarias':'');"
+                        + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-');"
                         // Locate only, never click from JS: dev.8
                         // proved DOM click() does not feed (goal
                         // stayed 0/3, dom=864 canvas=1) -- the game
@@ -2599,7 +2629,7 @@ public final class SheinExtension {
                         // so the page cannot be dragged or shifted.
                         + "var topEl=null;try{topEl=document.elementFromPoint(px,py);}catch(err){}"
                         + "var topDesc=topEl?(topEl.tagName+'.'+String(topEl.className||'').split(' ')[0]):'?';"
-                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado+'|top='+topDesc;}"
+                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado+'|top='+topDesc+'|base='+bestBase;}"
                         + "return 'none:dom='+els.length+' canvas='+document.querySelectorAll('canvas').length"
                         + "+' iframes='+frames+' shadow='+shadow+' textos='+sample.join('|');"
                         + "}catch(err){return 'none:dom=0 canvas=0 iframes=0 shadow=0';}})()";
@@ -2654,7 +2684,9 @@ public final class SheinExtension {
                         + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
                         + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
-                        + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')"
+                        + "var recN=(body.match(/recoger/g)||[]).length;"
+                        + "var pop=(body.indexOf('estas de suerte')>=0?'suerte':'')+(body.indexOf('compite para compartir')>=0?'compite':'')+(body.indexOf('recompensas diarias')>=0?'diarias':'');"
+                        + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')+',recoger='+recN+',popup='+(pop||'-')"
                         + "+' dom='+document.querySelectorAll('*').length"
                         + "+' canvas='+document.querySelectorAll('canvas').length;"
                         + "}catch(err){return '';}})()";
@@ -2775,7 +2807,7 @@ public final class SheinExtension {
                                 "Dog nursery: looking after your puppy…"),
                                 false, TOAST_DOG_NURSERY);
                     }
-                    while (taps < 8) {
+                    while (taps < 14) {
                         Activity cur = current.get();
                         if (cur == null || cur.isFinishing() || cur.isDestroyed()) break;
                         if (!featureOn(FEATURE_DOG_NURSERY, "dogNursery")) break;
@@ -2813,9 +2845,18 @@ public final class SheinExtension {
                         final Set<String> capped = new HashSet<>();
                         for (Map.Entry<String, Integer> e
                                 : labelCounts.entrySet()) {
-                            int cap = "alimenta".equals(e.getKey()) ? 3 : 2;
-                            if (e.getValue() >= cap) capped.add(e.getKey());
+                            String k = e.getKey();
+                            // Feed repeats to the goal; each collect
+                            // tile once; popups/claims a couple.
+                            int cap = "alimenta".equals(k) ? 3
+                                    : "alimenta ahora".equals(k) ? 2
+                                    : "cerrar".equals(k) ? 3
+                                    : "reclamar".equals(k) ? 2
+                                    : "entendido".equals(k) ? 2
+                                    : 1;
+                            if (e.getValue() >= cap) capped.add(k);
                         }
+                        if (feedNoEffect >= 2) capped.add("alimenta");
                         String label = "";
                         final View[] btn = {null};
                         final CountDownLatch l2 = new CountDownLatch(1);
@@ -2870,18 +2911,26 @@ public final class SheinExtension {
                             label = norm(result.substring(3));
                             if (dogDenyLabel(label)) break;
                             String before = "";
+                            String webBase = "";
                             int bar = label.indexOf('|');
                             if (bar >= 0) {
                                 String rest = label.substring(bar + 1);
                                 label = label.substring(0, bar);
-                                int bar2 = rest.indexOf('|');
-                                before = bar2 >= 0
-                                        ? rest.substring(0, bar2) : rest;
-                                if (bar2 >= 0) {
-                                    ErrorLog.log("guarderia", "toque en "
-                                            + rest.substring(bar2 + 1)
-                                            + " (" + label + ")");
+                                String[] parts = rest.split("\\|");
+                                before = parts.length > 0 ? parts[0] : "";
+                                for (String part : parts) {
+                                    if (part.startsWith("top=")) {
+                                        ErrorLog.log("guarderia", "toque en "
+                                                + part + " (" + label + ")");
+                                    } else if (part.startsWith("base=")) {
+                                        webBase = part.substring(5);
+                                    }
                                 }
+                            }
+                            if (!webBase.isEmpty()) {
+                                // Count by the JS base (position-
+                                // bucketed for collect tiles).
+                                label = label + "\u0001" + webBase;
                             }
                             // Real native tap at the located point;
                             // DOM click() never fed the puppy.
@@ -2904,32 +2953,46 @@ public final class SheinExtension {
                                         "sin WebView para tocar, se detiene");
                                 break;
                             }
-                            if ("alimenta".equals(dogBaseLabel(label))
-                                    && !before.isEmpty()) {
-                                Thread.sleep(1800);
+                            if (!before.isEmpty()) {
+                                // Verify every act, not just feeding:
+                                // goal/sack, Recoger badges left and
+                                // which popup is still up.
+                                Thread.sleep(1600);
                                 String after = dogStateWeb();
                                 String afterState = after.split(" ")[0];
-                                ErrorLog.log("guarderia", "alimenta "
-                                        + before + " -> " + after);
-                                if (afterState.equals(before)) {
-                                    if (++feedNoEffect >= 2) {
-                                        dogNoEffect = true;
-                                        ErrorLog.log("guarderia",
-                                                "sin efecto al alimentar, "
-                                                + "se detiene: " + after);
-                                        taps++;
-                                        break;
+                                String shown = label.split("\u0001")[0];
+                                ErrorLog.log("guarderia", shown + " "
+                                        + before + " -> " + after
+                                        + (afterState.equals(before)
+                                                ? " (sin cambio visible)"
+                                                : ""));
+                                if ("alimenta".equals(
+                                        dogBaseLabel(shown))) {
+                                    if (afterState.equals(before)) {
+                                        if (++feedNoEffect >= 2) {
+                                            // Stop feeding, but keep
+                                            // collecting what is left
+                                            // instead of ending here.
+                                            ErrorLog.log("guarderia",
+                                                    "sin efecto al "
+                                                    + "alimentar; sigue "
+                                                    + "con recoger");
+                                        }
+                                    } else {
+                                        feedNoEffect = 0;
                                     }
-                                } else {
-                                    feedNoEffect = 0;
                                 }
                             }
                         }
                         taps++;
-                        String base = dogBaseLabel(label);
+                        String[] labelParts = label.split("\u0001");
+                        String base = labelParts.length > 1
+                                ? labelParts[1]
+                                : dogBaseLabel(labelParts[0]);
                         Integer prev = labelCounts.get(base);
                         labelCounts.put(base, prev == null ? 1 : prev + 1);
-                        ErrorLog.log("guarderia", "accion: " + label);
+                        ErrorLog.log("guarderia",
+                                "accion: " + labelParts[0]);
                         Thread.sleep(1700 + rnd.nextInt(1300));
                     }
                 } catch (Throwable t) {
