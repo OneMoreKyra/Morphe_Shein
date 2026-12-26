@@ -1,3 +1,11 @@
+## [1.7.0-dev.13](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.12...v1.7.0-dev.13) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery discovers actions by meaning, including new popups ([891ac73](https://github.com/OneMoreKyra/Morphe_Shein/commit/891ac7305c950b1ec48db213843ac49a4be4a64e))
+* hidden sections stay collapsed wherever SHEIN rebinds them ([6a5728b](https://github.com/OneMoreKyra/Morphe_Shein/commit/6a5728be48c2a3a36b26c38bcecc3f61ecb08c4e))
+* promoted products are recognised dynamically wherever they appear ([bf5cd4b](https://github.com/OneMoreKyra/Morphe_Shein/commit/bf5cd4b2e92da02ecb15d9dcb7275094450f7a31))
+
 ## [1.7.0-dev.12](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.11...v1.7.0-dev.12) (2026-12-26)
 
 ### Bug Fixes
