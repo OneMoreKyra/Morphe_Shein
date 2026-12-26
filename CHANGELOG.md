@@ -1,3 +1,14 @@
+## [1.7.0-dev.17](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.16...v1.7.0-dev.17) (2026-12-26)
+
+### Features
+
+* individual price history page styled like SHEIN ([621c5b1](https://github.com/OneMoreKyra/Morphe_Shein/commit/621c5b1f75a9c06beeda29872d4eee9b996176a6))
+* price history button on each cart item ([c59bd90](https://github.com/OneMoreKyra/Morphe_Shein/commit/c59bd9094459de57c7a02ac61038664a5db21d76))
+
+### Bug Fixes
+
+* price history only tracks real cart products ([582085d](https://github.com/OneMoreKyra/Morphe_Shein/commit/582085d9f7ab57244163073c0221f3d46feae4d5))
+
 ## [1.7.0-dev.16](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.15...v1.7.0-dev.16) (2026-12-26)
 
 ### Features
