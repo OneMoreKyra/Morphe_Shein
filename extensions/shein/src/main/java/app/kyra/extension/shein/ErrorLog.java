@@ -70,7 +70,7 @@ final class ErrorLog {
             String raw = prefs.getString(KEY, "");
             if (raw == null || raw.isEmpty()) return out;
             for (String line : raw.split("\n")) {
-                if (!line.trim().isEmpty()) out.add(line);
+                if (!line.trim().isEmpty()) out.add(sanitize(line));
             }
         } catch (Throwable ignored) {
         }
@@ -122,6 +122,9 @@ final class ErrorLog {
         // was once read back as a promotional popup).
         s = s.replaceAll("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} "
                 + "\\[[a-z]+\\] ", "");
+        // Addresses: drop everything after a ship-to/address label.
+        s = s.replaceAll("(?i)(enviar a|ship to|direccion de envio|"
+                + "shipping address|mi direccion)\\b.*", "$1 <direccion>");
         // Emails, URLs (query strings can carry ids) and money amounts.
         s = s.replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.]+", "<correo>");
         s = s.replaceAll("https?://\\S+", "<enlace>");
