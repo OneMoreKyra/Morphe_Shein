@@ -3132,6 +3132,7 @@ public final class SheinExtension {
                 int feedNoEffect = 0;
                 int collectNoEffect = 0;
                 boolean goalCompleteSeen = false;
+                int notDogRetries = 0;
                 String lastBase = "";
                 Map<String, Integer> labelCounts = new HashMap<>();
                 Set<Object> clickedViews =
@@ -3179,6 +3180,14 @@ public final class SheinExtension {
                         });
                         l0.await(3, TimeUnit.SECONDS);
                         if (!onDog[0]) {
+                            // A reward popup (e.g. suerte after
+                            // recoger) can cover the nursery text
+                            // for a scan; give it a few chances to
+                            // be handled instead of leaving at once.
+                            if (++notDogRetries <= 3) {
+                                Thread.sleep(1200);
+                                continue;
+                            }
                             if (!lastBase.isEmpty()) {
                                 ErrorLog.log("guarderia",
                                         "salio de la Guarderia tras "
@@ -3188,6 +3197,7 @@ public final class SheinExtension {
                             break;
                         }
 
+                        notDogRetries = 0;
                         // Labels that used up their budget are skipped,
                         // not a reason to end the whole session: feeding
                         // may repeat (goal "Alimenta 3 veces"), collecting
