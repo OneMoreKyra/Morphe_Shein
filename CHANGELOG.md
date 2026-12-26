@@ -1,3 +1,11 @@
+## [1.7.0-dev.11](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.10...v1.7.0-dev.11) (2026-12-26)
+
+### Bug Fixes
+
+* dog nursery waits for loading and only taps exact care buttons ([b0c11c1](https://github.com/OneMoreKyra/Morphe_Shein/commit/b0c11c1e5753dad4595f3a64ceed5265b45b888a))
+* hidden profile sections collapse their holder so no blank gap remains ([39bd447](https://github.com/OneMoreKyra/Morphe_Shein/commit/39bd4478521c75fa33d2a1872b3922171b9bbfdb))
+* promoted feed is removed from the real profile list and stays removed ([65875cd](https://github.com/OneMoreKyra/Morphe_Shein/commit/65875cdb78f0b7c0ecd75785c4f51f9bf9b90a54))
+
 ## [1.7.0-dev.10](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.9...v1.7.0-dev.10) (2026-12-26)
 
 ### Features
