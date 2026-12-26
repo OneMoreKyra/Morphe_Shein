@@ -2886,7 +2886,8 @@ final class LayoutCustomizer {
         // holds only this section.
         View holder = holderRoot(view);
         if (holder != null && holder != view
-                && holderHoldsOnly(holder, view)) {
+                && (holderHoldsOnly(holder, view)
+                        || holderTallerWithoutAnchors(holder, view))) {
             Original existing = modified.get(holder);
             if (existing == null || (existing.key != null
                     && existing.key.endsWith("#holder"))) {
@@ -2935,6 +2936,26 @@ final class LayoutCustomizer {
         return holderText.length() <= viewText.length() + 24;
     }
 
+    /** Holder much taller than the hidden view, no extra anchors. */
+    private static boolean holderTallerWithoutAnchors(View holder,
+                                                      View view) {
+        if (holder.getHeight() <= view.getHeight() * 3 / 2 + 24) {
+            return false;
+        }
+        String holderText = visibleText(holder);
+        String viewText = visibleText(view);
+        String[] anchors = {"mis pedidos", "cupones", "cartera",
+                "servicio al cliente", "lista de deseos",
+                "check in diario", "mi perfil", "puntos"};
+        for (String anchor : anchors) {
+            if (holderText.contains(anchor)
+                    && !viewText.contains(anchor)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * A section card with some tiles hidden keeps the fixed height
      * the adapter gave its holder (near-empty Check-in card). Let
@@ -2961,10 +2982,19 @@ final class LayoutCustomizer {
         }
         rememberOriginal(holder, section.key + "#fit");
         ViewGroup.LayoutParams lp = holder.getLayoutParams();
-        if (lp != null && lp.height > 0) {
+        if (lp != null && lp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
             lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             holder.setLayoutParams(lp);
             holder.requestLayout();
+        }
+        for (View sectionView : section.views) {
+            ViewGroup.LayoutParams slp = sectionView.getLayoutParams();
+            if (slp != null && slp.height > 0
+                    && modified.get(sectionView) == null) {
+                slp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                sectionView.setLayoutParams(slp);
+                sectionView.requestLayout();
+            }
         }
     }
 
