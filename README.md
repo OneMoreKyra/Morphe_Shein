@@ -76,7 +76,7 @@ A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where 
 
 🎨 **Customize home and profile**
 
-Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel. You can also hide single buttons inside a section, like just Customer service, without removing the whole row.
+Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel. You can also hide single buttons inside a section, like just Customer service, without removing the whole row. **Unstable:** the profile part is still being tested and may look odd depending on your account or SHEIN version; you can turn it off in the in-app settings.
 
 </td>
 <td width="50%" valign="top">
@@ -101,6 +101,28 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 
 When you open the dog nursery, it helps look after your puppy: it handles the popups that appear, including new ones (claiming a clear reward, choosing the bigger one when offered, and closing invitations), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses while you have it open. You can also turn on **Dog nursery in the background** in Settings > Automation (off by default): every 6 hours it opens the nursery by itself, looks after your puppy and closes. Android does not allow this invisibly, so allow SHEIN to display over other apps for it to open on its own, or you will get a notification to tap instead. Open the nursery once with the mod active first so it learns the way in. The quiz popup is closed for you instead of answered, since its options are pictures with no readable text. It never buys anything or watches ads for you.
 
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🔒 **No telemetry**
+
+Stops third-party tracking inside the app: Google and Meta statistics and advertising, and AppsFlyer attribution. It is on by default and can be turned off in the in-app settings. Your account, orders and payment are not touched, and SHEIN can still see your activity on its own servers when you use your account.
+
+</td>
+<td width="50%" valign="top">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+🔒 **No telemetry** (sin telemetría)
+
+Detiene el rastreo de terceros dentro de la app: las estadísticas y la publicidad de Google y Meta, y la atribución de AppsFlyer. Viene activado y se puede apagar en los ajustes dentro de la app. No toca tu cuenta, tus pedidos ni el pago, y SHEIN aún puede ver tu actividad en sus propios servidores cuando usas tu cuenta.
+
+</td>
+<td width="50%" valign="top">
 </td>
 </tr>
 </table>
@@ -197,7 +219,7 @@ Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes d
 
 🎨 **Customize home and profile** (inicio y perfil a tu gusto)
 
-Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono. También puedes ocultar botones sueltos dentro de una sección, como solo Servicio al cliente, sin quitar toda la fila.
+Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono. También puedes ocultar botones sueltos dentro de una sección, como solo Servicio al cliente, sin quitar toda la fila. **Inestable:** la parte del perfil todavía está en pruebas y puede verse rara según tu cuenta o la versión de SHEIN; puedes apagarla en los ajustes dentro de la app.
 
 </td>
 <td width="50%" valign="top">

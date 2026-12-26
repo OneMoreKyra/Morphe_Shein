@@ -163,6 +163,25 @@ public final class SettingsActivity extends Activity {
                     "sui_icon_me_2xs_fill", "ico_default_avatar",
                     "ic_kids_profile");
         }
+        if (hasCustomize) {
+            LinearLayout warnRow = new LinearLayout(this);
+            warnRow.setOrientation(LinearLayout.VERTICAL);
+            warnRow.setPadding(dp(16), 0, dp(16), dp(12));
+            warnRow.addView(warning(SheinExtension.t(
+                    "Inestable: «Perfil a tu gusto», el aviso de correo y los productos promocionados todav\u00eda est\u00e1n en pruebas. Tu perfil puede verse raro, con huecos o secciones que vuelven seg\u00fan tu cuenta. Si pasa, apaga estas opciones y vuelve a entrar a Yo.",
+                    "Unstable: \u201cProfile your way\u201d, the email banner and promoted products are still being tested. Your profile may look odd, with gaps or sections coming back, depending on your account. If that happens, turn these options off and reopen Me.")));
+            featuresCard.addView(warnRow);
+        }
+        if ((features & SheinExtension.FEATURE_NO_TELEMETRY) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Sin telemetr\u00eda", "No telemetry"),
+                    "noTelemetry",
+                    SheinExtension.t(
+                            "Detiene el rastreo de terceros dentro de la app (estad\u00edsticas y publicidad de Google, Meta y AppsFlyer). No toca tu cuenta, tus pedidos ni el pago. SHEIN a\u00fan puede ver tu actividad en sus servidores cuando usas tu cuenta. Viene activado.",
+                            "Stops third-party tracking inside the app (Google, Meta and AppsFlyer statistics and advertising). It does not touch your account, orders or payment. SHEIN can still see your activity on its servers when you use your account. It is on by default."),
+                    true,
+                    "sui_icon_activity", "sui_icon_flashsale");
+        }
         if (hasCustomize
                 || (features & SheinExtension.FEATURE_HIDE_EMAIL_BANNER) != 0) {
             first = featureToggleRow(featuresCard, first,
@@ -972,6 +991,15 @@ public final class SettingsActivity extends Activity {
             }
         }
         root.addView(editorHeader(screen, hasCapture));
+        if (LayoutCustomizer.SCREEN_PROFILE.equals(screen)) {
+            LinearLayout warnRow = new LinearLayout(this);
+            warnRow.setOrientation(LinearLayout.VERTICAL);
+            warnRow.setPadding(dp(16), dp(12), dp(16), 0);
+            warnRow.addView(warning(SheinExtension.t(
+                    "Inestable: personalizar el perfil todav\u00eda est\u00e1 en pruebas y puede verse raro seg\u00fan tu cuenta o la versi\u00f3n de SHEIN. Si algo se ve mal, apaga «Perfil a tu gusto» en Funciones.",
+                    "Unstable: customizing your profile is still being tested and may look odd depending on your account or SHEIN version. If something looks wrong, turn off \u201cProfile your way\u201d under Features.")));
+            root.addView(warnRow);
+        }
         if (!hasCapture) {
             buildMissingCaptureUi(root, screen);
             setContentView(root);

@@ -375,7 +375,20 @@ final class LayoutCustomizer {
      * Detects the home/profile screen, applies the saved layout when
      * its switch is on, and refreshes the real capture when needed.
      */
+    static boolean isProfileScreen(Activity a, View decor) {
+        try {
+            return SCREEN_PROFILE.equals(detectScreen(a, decor));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     static void handle(Activity activity, View decor) {
+        // One reconciliation pass at a time: listeners, the scan
+        // loop and fast-reapply used to mutate the same screen
+        // concurrently, so the result depended on who ran last.
+        if (applying) return;
+        applying = true;
         try {
             // While an explicit auto-capture is running, let its fast loop
             // manage tab selection, restore, and capture without racing.
@@ -430,15 +443,10 @@ final class LayoutCustomizer {
                         ? SheinExtension.pref("profileCustom", true)
                         : SheinExtension.pref("cleanerHome", true);
                 if (customizePatched && enabled) {
-                    applying = true;
-                    try {
-                        if (web) {
-                            applyWebLayout(screen, decor);
-                        } else {
-                            applyLayout(screen, sections);
-                        }
-                    } finally {
-                        applying = false;
+                    if (web) {
+                        applyWebLayout(screen, decor);
+                    } else {
+                        applyLayout(screen, sections);
                     }
                 } else if (!modified.isEmpty()) {
                     restoreLayoutModified();
@@ -447,19 +455,17 @@ final class LayoutCustomizer {
             // Extra switches run even when no layout is saved and even
             // if section detection is having a bad scan: the email
             // banner lives outside the scrolling container.
-            applying = true;
-            try {
-                applyExtras(screen, decor, web ? null : sections);
-                if (web) applyWebExtras(screen, decor);
-            } finally {
-                applying = false;
-            }
+            applyExtras(screen, decor, web ? null : sections);
+            if (web) applyWebExtras(screen, decor);
             if (customizePatched && sections.size() >= 2) {
                 maybeCapture(activity, decor, screen, sections);
             }
         } catch (Throwable t) {
-            applying = false;
+            ErrorLog.log("perfil", "reconciliacion fallo: "
+                    + t.getClass().getSimpleName());
             Log.w(TAG, "customize fail", t);
+        } finally {
+            applying = false;
         }
     }
 
@@ -1311,13 +1317,19 @@ final class LayoutCustomizer {
                             }
                             Object item = data.get(pos);
                             int cls = classifyItem(item);
-                            if (cls == CLS_FUNCIONAL
-                                    || cls == CLS_CHIP) {
+                            // Only items that classify as product
+                            // or banner in the data itself are
+                            // removed; unknown/functional/chip
+                            // items are never deleted (the holder
+                            // collapse fallback handles the rest).
+                            if (cls != CLS_PRODUCTO
+                                    && cls != CLS_BANNER) {
                                 reason = "item "
                                         + item.getClass().getSimpleName()
                                         + " clasificado "
-                                        + (cls == CLS_CHIP
-                                                ? "chip" : "funcional");
+                                        + (cls == CLS_CHIP ? "chip"
+                                        : cls == CLS_FUNCIONAL
+                                                ? "funcional" : "otro");
                                 continue;
                             }
                             List<Object[]> removed =
@@ -1326,16 +1338,16 @@ final class LayoutCustomizer {
                                 removed = new ArrayList<>();
                                 removedFeedItems.put(data, removed);
                             }
-                            removed.add(new Object[]{pos, item});
+                            boolean already = false;
+                            for (Object[] e : removed) {
+                                if (e[1] == item) already = true;
+                            }
+                            if (!already) {
+                                removed.add(new Object[]{pos, item});
+                            }
                             data.remove(pos);
                             removedNow++;
                             done = true;
-                            callNoArg(pair[0],
-                                    "notifyDataSetChanged");
-                            if (adapter != pair[0]) {
-                                callNoArg(adapter,
-                                        "notifyDataSetChanged");
-                            }
                             break;
                         }
                         if (!done) {
@@ -1345,6 +1357,10 @@ final class LayoutCustomizer {
                         }
                     }
                     if (removedNow > 0) {
+                        // One notify for the whole batch, not one
+                        // per item (each notify rebinds everything
+                        // and re-triggered this pass).
+                        callNoArg(adapter, "notifyDataSetChanged");
                         clearPagination(list);
                         list.requestLayout();
                     }
@@ -3355,15 +3371,28 @@ final class LayoutCustomizer {
                 || view.getPaddingRight() != 0
                 || view.getPaddingBottom() != 0) {
             view.setPadding(0, 0, 0, 0);
+            changed = true;
         }
-        if (view.getMinimumHeight() != 0) view.setMinimumHeight(0);
+        if (view.getMinimumHeight() != 0) {
+            view.setMinimumHeight(0);
+            changed = true;
+        }
         if (view.getVisibility() != View.GONE) {
             view.setVisibility(View.GONE);
+            changed = true;
         }
-        if (view.getTranslationY() != 0f) view.setTranslationY(0f);
-        ViewGroup parent = view.getParent() instanceof ViewGroup
-                ? (ViewGroup) view.getParent() : null;
-        if (parent != null) parent.requestLayout();
+        if (view.getTranslationY() != 0f) {
+            view.setTranslationY(0f);
+            changed = true;
+        }
+        // Only ask for layout when something actually changed:
+        // unconditional requestLayout fed the listeners that
+        // re-ran this pass forever while anything was hidden.
+        if (changed) {
+            ViewGroup parent = view.getParent() instanceof ViewGroup
+                    ? (ViewGroup) view.getParent() : null;
+            if (parent != null) parent.requestLayout();
+        }
     }
 
     /** Collapses a view and remembers how to bring it back exactly. */
@@ -3599,7 +3628,9 @@ final class LayoutCustomizer {
                 // something else. A holder that scrolled off keeps
                 // its record, so the hidden section does not pop
                 // back in when it returns.
-                if (view.isAttachedToWindow() && view.isShown()) {
+                if (view.isAttachedToWindow()
+                        && (view.isShown()
+                        || view.getVisibility() == View.GONE)) {
                     stale.add(view);
                 }
             }
