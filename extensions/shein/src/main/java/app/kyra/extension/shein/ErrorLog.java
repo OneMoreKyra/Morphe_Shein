@@ -118,6 +118,10 @@ final class ErrorLog {
     static String sanitize(String message) {
         if (message == null) return "";
         String s = message.replaceAll("\\s+", " ").trim();
+        // Never record echoes of the log itself (the Errors tab text
+        // was once read back as a promotional popup).
+        s = s.replaceAll("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} "
+                + "\\[[a-z]+\\] ", "");
         // Emails, URLs (query strings can carry ids) and money amounts.
         s = s.replaceAll("[\\w.+-]+@[\\w-]+\\.[\\w.]+", "<correo>");
         s = s.replaceAll("https?://\\S+", "<enlace>");
