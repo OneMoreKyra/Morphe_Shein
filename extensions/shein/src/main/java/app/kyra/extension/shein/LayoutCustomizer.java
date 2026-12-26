@@ -152,6 +152,17 @@ final class LayoutCustomizer {
     private static final Map<View, Boolean> feedScrollCleared =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static String lastFeedLog = "";
+    // Dynamic profile engine (dev.13): every list on the tab is
+    // observed and its items classified by runtime behaviour, not
+    // by adapter/class names chosen once. SHEIN rebuilds and
+    // renames things between refreshes; behaviour (price + big
+    // image card, promo banner, functional floor, icon chip) is
+    // what stays recognisable.
+    private static final Map<View, Boolean> dynamicWatched =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static boolean dynamicApplying;
+    private static boolean dynamicPending;
+    private static long lastDynamicAt;
     private static volatile boolean captureInFlight;
     private static volatile long captureStartedAt;
 
@@ -886,159 +897,471 @@ final class LayoutCustomizer {
         }
     }
 
-    /**
-     * The real profile main list, chosen by content: the candidate
-     * whose items include the promoted feed (CCCContent/FeedsHeader)
-     * and functional profile floors. The nested icon strip
-     * (MeDynamicServiceAdapter, 96%x8%) has neither, so it can
-     * never win again. Returns {container, adapter, backingList}
-     * or null; logs every candidate with its full adapter class
-     * name and item-type census, untruncated, as evidence.
-     */
-    private static Object[] findProfileFeedTarget(View decor) {
+    // ---------- dynamic profile engine ----------
+    // Kyra, 2026-12-26: "Deja de hacerlo estatico, probablemente
+    // todo en la app se maneje dinamicamente asi que haz que el
+    // parche sea dinamico igual". She is right: dev.6-dev.12 chased
+    // adapter names, item classes and one chosen list, and the app
+    // moved every time (dev.12 picked the icon-chip strip and
+    // declared the feed removed while the real list sat untouched).
+    // Now every list that appears on the profile tab is observed,
+    // every item/holder is classified by what it does at runtime,
+    // and product/banner items are removed wherever they appear,
+    // every time the data is repositioned. Known class names are
+    // one signal among several, never the only one.
+
+    private static final int CLS_OTRO = 0;
+    private static final int CLS_PRODUCTO = 1;
+    private static final int CLS_BANNER = 2;
+    private static final int CLS_FUNCIONAL = 3;
+    private static final int CLS_CHIP = 4;
+
+    private static boolean hasMethod(Object target, String name) {
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                cls.getDeclaredMethod(name);
+                return true;
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return false;
+    }
+
+    /** Every adapter-backed list currently on screen, by behaviour. */
+    private static List<ViewGroup> collectDynamicLists(View decor) {
         List<View> all = new ArrayList<>();
         collectVisibleViews(decor, decor, all);
-        StringBuilder diag = new StringBuilder();
-        Object[] best = null;
-        int bestScore = 0;
+        List<ViewGroup> out = new ArrayList<>();
+        java.util.Set<View> seen = Collections.newSetFromMap(
+                new java.util.IdentityHashMap<View, Boolean>());
         for (View v : all) {
             if (!(v instanceof ViewGroup) || !v.isShown()) continue;
+            if (!seen.add(v)) continue;
             String cls = v.getClass().getName();
-            if (!cls.contains("RecyclerView")) continue;
-            ViewGroup g = (ViewGroup) v;
-            Object adapter = callNoArg(g, "getAdapter");
-            if (adapter == null) continue;
-            List<Object[]> pairs = new ArrayList<>();
-            collectAdapterPairs(adapter, 0, pairs,
-                    Collections.newSetFromMap(
-                            new java.util.IdentityHashMap<>()));
-            for (Object[] pair : pairs) {
-                List<?> data = (List<?>) pair[1];
-                Map<String, Integer> census = new LinkedHashMap<>();
-                int feed = 0;
-                int functional = 0;
-                for (Object item : data) {
-                    String name = item == null ? "null"
-                            : item.getClass().getSimpleName();
-                    Integer n = census.get(name);
-                    census.put(name, n == null ? 1 : n + 1);
-                    if (isFeedItem(item)) feed++;
-                    else if (isFunctionalItem(item)) functional++;
-                }
-                if (diag.length() > 0) diag.append("; ");
-                diag.append(g.getClass().getSimpleName())
-                        .append(" items=").append(data.size())
-                        .append(" adaptador=")
-                        .append(pair[0].getClass().getName())
-                        .append(" tipos=").append(census);
-                int score = feed * 10 + functional * 3 + data.size();
-                if ((feed > 0 || functional >= 2) && score > bestScore) {
-                    bestScore = score;
-                    best = new Object[]{g, pair[0], data, adapter};
-                }
+            boolean listLike = cls.contains("RecyclerView")
+                    || cls.contains("ListView")
+                    || cls.contains("GridView");
+            if (!listLike && !hasMethod(v, "getChildAdapterPosition")) {
+                continue;
             }
+            if (callNoArg(v, "getAdapter") == null) continue;
+            out.add((ViewGroup) v);
         }
-        feedLog("perfil listas: " + diag);
-        return best;
+        return out;
     }
 
-    private static void neutralizeProfileFeed(final View decor) {
+    /**
+     * Watches one list for data/layout changes so repositioned feed
+     * and re-bound hidden holders are handled in the same visit,
+     * not next scan. Throttled, re-entrancy guarded, and a no-op
+     * when nothing classifies as product/banner, so it cannot loop.
+     */
+    private static void watchDynamicList(final ViewGroup list) {
+        if (dynamicWatched.containsKey(list)) return;
+        dynamicWatched.put(list, Boolean.TRUE);
         try {
-            Object[] target = findProfileFeedTarget(decor);
-            if (target == null) {
-                feedLog("sin lista principal en perfil "
-                        + "(ninguna lista con feed/secciones)");
-                return;
+            android.view.ViewTreeObserver vto = list.getViewTreeObserver();
+            vto.addOnGlobalLayoutListener(
+                    new android.view.ViewTreeObserver
+                            .OnGlobalLayoutListener() {
+                        public void onGlobalLayout() {
+                            scheduleDynamicProfile();
+                            scheduleFastReapply();
+                        }
+                    });
+            vto.addOnScrollChangedListener(
+                    new android.view.ViewTreeObserver
+                            .OnScrollChangedListener() {
+                        public void onScrollChanged() {
+                            scheduleDynamicProfile();
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void scheduleDynamicProfile() {
+        if (dynamicApplying || dynamicPending) return;
+        if (!SCREEN_PROFILE.equals(lastScreen) || !hidePromotedOn()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastDynamicAt < 300L) return;
+        dynamicPending = true;
+        main.postDelayed(new Runnable() {
+            public void run() {
+                dynamicPending = false;
+                lastDynamicAt = System.currentTimeMillis();
+                View decor = lastDecor.get();
+                if (decor == null || !decor.isAttachedToWindow()) return;
+                if (!SCREEN_PROFILE.equals(lastScreen)
+                        || !hidePromotedOn()) {
+                    return;
+                }
+                neutralizeProfileFeed(decor);
             }
-            ViewGroup container = (ViewGroup) target[0];
-            Object adapter = target[1];
-            List<?> backing = (List<?>) target[2];
-            @SuppressWarnings("unchecked")
-            List<Object> data = (List<Object>) backing;
-            // Item-type census, sanitised: class names and counts
-            // only, so the log proves what the feed is made of.
-            Map<String, Integer> census = new LinkedHashMap<>();
-            int feedCount = 0;
-            for (Object item : data) {
-                String name = item == null ? "null"
-                        : item.getClass().getSimpleName();
-                Integer n = census.get(name);
-                census.put(name, n == null ? 1 : n + 1);
-                if (isFeedItem(item)) feedCount++;
+        }, 120L);
+    }
+
+    private static boolean hasPriceSignal(String text) {
+        return text.contains("$") || text.contains("mxn")
+                || text.contains("\u20ac")
+                || text.matches(".*[0-9]+\\s*%\\s*(dto|off|descuento).*");
+    }
+
+    private static boolean hasPromoSignal(String text) {
+        return text.contains("dto") || text.contains("descuento")
+                || text.contains("envio gratis")
+                || text.contains("free shipping")
+                || text.contains("no pares") || text.contains("regalo")
+                || text.contains("oferta") || text.contains("promocion")
+                || text.contains("patrocinado")
+                || text.contains("sponsored")
+                || text.contains("publicidad");
+    }
+
+    private static boolean isFunctionalAnchor(String text) {
+        return isFunctionalProfileText(text)
+                || text.contains("cupones") || text.contains("puntos")
+                || text.contains("cartera") || text.contains("wallet")
+                || text.contains("no pagado")
+                || text.contains("procesando")
+                || text.contains("enviado")
+                || text.contains("devolucion")
+                || text.contains("mi perfil")
+                || text.contains("check in");
+    }
+
+    /** Big image inside a holder: product cards carry one. */
+    private static boolean hasBigImage(View root, float density) {
+        List<View> all = new ArrayList<>();
+        collectVisibleViews(root, root, all);
+        for (View v : all) {
+            String cls = v.getClass().getName();
+            if ((cls.contains("ImageView") || cls.contains("Fresco")
+                    || cls.contains("Drawee"))
+                    && v.getWidth() > 56 * density
+                    && v.getHeight() > 56 * density) {
+                return true;
             }
-            if (feedCount == 0) {
-                feedLog("feed ya retirado, items estables: "
-                        + data.size() + " tipos=" + census);
-                return;
+        }
+        return false;
+    }
+
+    /** Classify a visible holder by shape, image and text. */
+    private static int classifyHolder(View child, int listWidth,
+                                      float density) {
+        String text = visibleText(child);
+        int w = child.getWidth();
+        int h = child.getHeight();
+        if (isFunctionalAnchor(text)) return CLS_FUNCIONAL;
+        if (h > 0 && h <= 72 * density
+                && (listWidth <= 0 || w <= listWidth * 0.45f)) {
+            return CLS_CHIP;
+        }
+        if (h > 0 && h <= 56 * density) return CLS_CHIP;
+        boolean price = hasPriceSignal(text);
+        boolean promo = hasPromoSignal(text);
+        boolean image = hasBigImage(child, density);
+        boolean halfCard = listWidth > 0
+                && w >= listWidth * 0.30f && w <= listWidth * 0.70f
+                && h >= 100 * density;
+        if (isSponsoredText(text)) return CLS_PRODUCTO;
+        if (price && image) return CLS_PRODUCTO;
+        if (halfCard && image && (price || promo)) return CLS_PRODUCTO;
+        if (listWidth > 0 && w >= listWidth * 0.78f && promo
+                && h <= 220 * density) {
+            return CLS_BANNER;
+        }
+        if (halfCard && image && text.length() >= 8) {
+            // Repeated half-width image cards under the functional
+            // floors are the grid even when the price has not
+            // rendered yet.
+            return CLS_PRODUCTO;
+        }
+        return CLS_OTRO;
+    }
+
+    /** String/number field values of a data item, one level deep. */
+    private static String itemFieldText(Object item) {
+        StringBuilder sb = new StringBuilder();
+        Class<?> cls = item.getClass();
+        int scanned = 0;
+        while (cls != null && !cls.getName().startsWith("android")
+                && scanned < 60) {
+            for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers())) {
+                    continue;
+                }
+                scanned++;
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(item);
+                    if (value instanceof CharSequence
+                            || value instanceof Number) {
+                        sb.append(' ').append(value);
+                    }
+                } catch (Throwable ignored) {
+                }
             }
-            List<Object[]> removed = removedFeedItems.get(backing);
-            if (removed == null) {
-                removed = new ArrayList<>();
-                removedFeedItems.put(backing, removed);
-            }
-            int removedNow = 0;
-            for (int i = data.size() - 1; i >= 0; i--) {
-                Object item = data.get(i);
-                if (!isFeedItem(item)) continue;
-                removed.add(new Object[]{i, item});
-                data.remove(i);
-                removedNow++;
-            }
-            if (removedNow == 0) return;
-            callNoArg(adapter, "notifyDataSetChanged");
-            if (target[3] != adapter) {
-                callNoArg(target[3], "notifyDataSetChanged");
-            }
-            container.requestLayout();
-            feedLog("feed retirado del perfil, quitados: " + removedNow
-                    + ", quedan: " + data.size()
-                    + " tipos=" + census);
-            // assemMainMeData() can re-add the feed right after a
-            // data refresh; re-check shortly so a reposition is
-            // removed in the same visit, not next scan.
-            main.postDelayed(new Runnable() {
-                public void run() {
-                    if (hidePromotedOn() && decor.isAttachedToWindow()) {
-                        neutralizeProfileFeed(decor);
+            cls = cls.getSuperclass();
+        }
+        return SheinExtension.norm(sb.toString());
+    }
+
+    /**
+     * Classify a data item by its runtime signals: price, image
+     * URL, promo copy, functional anchors, chip shape. Known feed
+     * classes count as one strong signal, never the only one, so a
+     * renamed feed still classifies by what it carries.
+     */
+    private static int classifyItem(Object item) {
+        if (item == null) return CLS_OTRO;
+        String cls = item.getClass().getName();
+        String simple = item.getClass().getSimpleName();
+        if (simple.contains("Chip")) return CLS_CHIP;
+        String fields = itemFieldText(item);
+        if (isFunctionalAnchor(fields)) return CLS_FUNCIONAL;
+        int score = 0;
+        if (isFeedItem(item)) score += 3;
+        if (hasPriceSignal(fields)) score += 2;
+        if (fields.contains("http")
+                && (fields.contains(".jpg") || fields.contains(".png")
+                        || fields.contains(".webp")
+                        || fields.contains("image"))) {
+            score += 2;
+        }
+        if (hasPromoSignal(fields)) score += 1;
+        if (score >= 3) return CLS_PRODUCTO;
+        if (score >= 1 && hasPromoSignal(fields)) return CLS_BANNER;
+        return CLS_OTRO;
+    }
+
+    private static int holderPosition(ViewGroup list, View child,
+                                      int fallback) {
+        Object pos = callOneArg(list, "getChildAdapterPosition",
+                View.class, child);
+        if (pos instanceof Integer && (Integer) pos >= 0) {
+            return (Integer) pos;
+        }
+        pos = callOneArg(list, "getChildLayoutPosition",
+                View.class, child);
+        if (pos instanceof Integer && (Integer) pos >= 0) {
+            return (Integer) pos;
+        }
+        return fallback;
+    }
+
+    private static void clearPagination(ViewGroup list) {
+        if (feedScrollCleared.containsKey(list)) return;
+        feedScrollCleared.put(list, Boolean.TRUE);
+        try {
+            java.lang.reflect.Method m = list.getClass()
+                    .getMethod("clearOnScrollListeners");
+            m.invoke(list);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Dynamic promoted-feed removal: observe every list on the
+     * profile tab, classify holders and data items by behaviour,
+     * and remove product/banner items wherever they appear, each
+     * time SHEIN repositions its data. Functional floors and icon
+     * chips are never touched; pagination listeners are cleared on
+     * lists we cleaned so removing items cannot trigger endless
+     * page loads. Removed items are kept for exact restore.
+     */
+    private static void neutralizeProfileFeed(final View decor) {
+        if (dynamicApplying) return;
+        dynamicApplying = true;
+        try {
+            float density = decor.getResources()
+                    .getDisplayMetrics().density;
+            List<ViewGroup> lists = collectDynamicLists(decor);
+            StringBuilder summary = new StringBuilder();
+            int totalRemoved = 0;
+            int totalProduct = 0;
+            for (ViewGroup list : lists) {
+                watchDynamicList(list);
+                Object adapter = callNoArg(list, "getAdapter");
+                if (adapter == null) continue;
+                Object countObj = callNoArg(adapter, "getItemCount");
+                int itemCount = countObj instanceof Integer
+                        ? (Integer) countObj : -1;
+                List<Object[]> pairs = new ArrayList<>();
+                collectAdapterPairs(adapter, 0, pairs,
+                        Collections.newSetFromMap(
+                                new java.util.IdentityHashMap<>()));
+                // Backing list that matches the adapter count best.
+                Object[] chosen = null;
+                for (Object[] pair : pairs) {
+                    List<?> data = (List<?>) pair[1];
+                    if (chosen == null
+                            || Math.abs(data.size() - itemCount)
+                                    < Math.abs(((List<?>) chosen[1])
+                                            .size() - itemCount)) {
+                        chosen = pair;
                     }
                 }
-            }, 600L);
+                int[] census = new int[5];
+                java.util.Set<Integer> removePos =
+                        new java.util.TreeSet<>();
+                int listWidth = list.getWidth() > 0
+                        ? list.getWidth() : decor.getWidth();
+                for (int i = 0; i < list.getChildCount(); i++) {
+                    View child = list.getChildAt(i);
+                    if (child == null) continue;
+                    int cls = classifyHolder(child, listWidth, density);
+                    census[cls]++;
+                    if (cls == CLS_PRODUCTO || cls == CLS_BANNER) {
+                        int pos = holderPosition(list, child, -1);
+                        if (pos >= 0) removePos.add(pos);
+                    }
+                }
+                List<?> backing = chosen == null ? null
+                        : (List<?>) chosen[1];
+                int[] dataCensus = new int[5];
+                if (backing != null) {
+                    for (int i = 0; i < backing.size(); i++) {
+                        int cls = classifyItem(backing.get(i));
+                        dataCensus[cls]++;
+                        if (cls == CLS_PRODUCTO || cls == CLS_BANNER) {
+                            removePos.add(i);
+                        }
+                    }
+                }
+                int product = census[CLS_PRODUCTO]
+                        + dataCensus[CLS_PRODUCTO];
+                int banner = census[CLS_BANNER]
+                        + dataCensus[CLS_BANNER];
+                totalProduct += product + banner;
+                int removedNow = 0;
+                if (!removePos.isEmpty() && backing != null
+                        && backing.size() > removePos.size()) {
+                    @SuppressWarnings("unchecked")
+                    List<Object> data = (List<Object>) backing;
+                    List<Object[]> removed =
+                            removedFeedItems.get(backing);
+                    if (removed == null) {
+                        removed = new ArrayList<>();
+                        removedFeedItems.put(backing, removed);
+                    }
+                    List<Integer> positions =
+                            new ArrayList<>(removePos);
+                    Collections.sort(positions,
+                            Collections.reverseOrder());
+                    for (int pos : positions) {
+                        if (pos < 0 || pos >= data.size()) continue;
+                        Object item = data.get(pos);
+                        int cls = classifyItem(item);
+                        // A holder said product/banner but the data
+                        // item says functional/chip: trust the
+                        // safer classification and keep it.
+                        if (cls == CLS_FUNCIONAL || cls == CLS_CHIP) {
+                            continue;
+                        }
+                        removed.add(new Object[]{pos, item});
+                        data.remove(pos);
+                        removedNow++;
+                    }
+                    if (removedNow > 0) {
+                        callNoArg(chosen[0], "notifyDataSetChanged");
+                        if (adapter != chosen[0]) {
+                            callNoArg(adapter, "notifyDataSetChanged");
+                        }
+                        clearPagination(list);
+                        list.requestLayout();
+                    }
+                } else if (!removePos.isEmpty()) {
+                    // No backing list to edit: collapse the holders
+                    // and cut pagination so the list cannot refill
+                    // the viewport with more pages.
+                    for (int i = 0; i < list.getChildCount(); i++) {
+                        View child = list.getChildAt(i);
+                        if (child == null) continue;
+                        int cls = classifyHolder(child, listWidth,
+                                density);
+                        if (cls == CLS_PRODUCTO
+                                || cls == CLS_BANNER) {
+                            hideView(child, "extra:promoted:dyn");
+                            removedNow++;
+                        }
+                    }
+                    if (removedNow > 0) clearPagination(list);
+                }
+                totalRemoved += removedNow;
+                if (summary.length() > 0) summary.append("; ");
+                summary.append(list.getClass().getSimpleName())
+                        .append(" adaptador=")
+                        .append(adapter.getClass().getName())
+                        .append(" items=").append(itemCount)
+                        .append(" producto=").append(product)
+                        .append(" banner=").append(banner)
+                        .append(" funcional=")
+                        .append(census[CLS_FUNCIONAL]
+                                + dataCensus[CLS_FUNCIONAL])
+                        .append(" chip=")
+                        .append(census[CLS_CHIP]
+                                + dataCensus[CLS_CHIP])
+                        .append(" otro=")
+                        .append(census[CLS_OTRO]
+                                + dataCensus[CLS_OTRO])
+                        .append(" retirados=").append(removedNow);
+            }
+            feedLog("dinamico perfil: listas=" + lists.size()
+                    + " producto+banner=" + totalProduct
+                    + " retirados=" + totalRemoved
+                    + " [" + summary + "]");
         } catch (Throwable t) {
-            feedLog("error retirando feed: "
+            feedLog("error dinamico perfil: "
                     + t.getClass().getSimpleName());
+        } finally {
+            dynamicApplying = false;
         }
     }
 
-    /** Puts the removed feed items back when the switch goes off. */
+    /** Puts every dynamically removed item back, switch off. */
     private static void restoreProfileFeed(View decor) {
         try {
-            Object[] target = findProfileFeedTarget(decor);
-            if (target == null) return;
-            ViewGroup container = (ViewGroup) target[0];
-            Object adapter = target[1];
-            List<?> backing = (List<?>) target[2];
-            List<Object[]> removed = removedFeedItems.remove(backing);
-            if (removed == null || removed.isEmpty()) return;
-            @SuppressWarnings("unchecked")
-            List<Object> data = (List<Object>) backing;
-            Collections.sort(removed, new Comparator<Object[]>() {
-                public int compare(Object[] a, Object[] b) {
-                    return (Integer) a[0] - (Integer) b[0];
+            if (removedFeedItems.isEmpty()) return;
+            int restored = 0;
+            List<Object> backings =
+                    new ArrayList<>(removedFeedItems.keySet());
+            for (Object backingObj : backings) {
+                List<Object[]> removed =
+                        removedFeedItems.remove(backingObj);
+                if (removed == null || removed.isEmpty()) continue;
+                @SuppressWarnings("unchecked")
+                List<Object> data = (List<Object>) backingObj;
+                Collections.sort(removed, new Comparator<Object[]>() {
+                    public int compare(Object[] a, Object[] b) {
+                        return (Integer) a[0] - (Integer) b[0];
+                    }
+                });
+                for (Object[] entry : removed) {
+                    if (data.contains(entry[1])) continue;
+                    int index = Math.min((Integer) entry[0],
+                            data.size());
+                    data.add(index, entry[1]);
+                    restored++;
                 }
-            });
-            for (Object[] entry : removed) {
-                if (data.contains(entry[1])) continue;
-                int index = Math.min((Integer) entry[0], data.size());
-                data.add(index, entry[1]);
             }
-            callNoArg(adapter, "notifyDataSetChanged");
-            if (target[3] != adapter) {
-                callNoArg(target[3], "notifyDataSetChanged");
+            for (ViewGroup list : collectDynamicLists(decor)) {
+                Object adapter = callNoArg(list, "getAdapter");
+                if (adapter != null) {
+                    callNoArg(adapter, "notifyDataSetChanged");
+                }
+                list.requestLayout();
             }
-            container.requestLayout();
-            feedLog("feed restaurado en perfil, elementos: "
-                    + removed.size()
-                    + " (la paginacion vuelve al reentrar a la pestana)");
+            if (restored > 0) {
+                feedLog("feed restaurado en perfil, elementos: "
+                        + restored
+                        + " (la paginacion vuelve al reentrar)");
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -1095,6 +1418,7 @@ final class LayoutCustomizer {
             }
         }
         if (!reappeared) return;
+        }
         long now = System.currentTimeMillis();
         if (now - lastFastReapplyAt < 250L) return;
         fastReapplyPending = true;
