@@ -1,10 +1,39 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.5",
+  "version": "1.7.0-dev.6",
   "patches": [
     {
       "name": "Automatic coupons",
       "description": "Tries coupon codes from public pages at checkout and keeps the one that saves the most.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.zzkko",
+          "name": "SHEIN",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#000000",
+          "signatures": [
+            "be886afbc7a9a11de152974fbb028c8a7bb83a456253602a18c713c93fe7e520"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "15.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Automatic dog nursery care",
+      "description": "Helps look after your puppy while you have the dog nursery open: feeding, playing and collecting rewards with pauses. It never buys anything or watches ads for you.",
       "default": true,
       "category": null,
       "compatiblePackages": [

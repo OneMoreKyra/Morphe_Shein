@@ -1,3 +1,9 @@
+## [1.7.0-dev.6](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-26)
+
+### Features
+
+* cart and checkout offer sheets, dog nursery care, automation and errors tabs ([e5437af](https://github.com/OneMoreKyra/Morphe_Shein/commit/e5437afd81c4047022da6aaf6f9d362322818e54))
+
 ## [1.7.0-dev.5](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-26)
 
 ### Bug Fixes
