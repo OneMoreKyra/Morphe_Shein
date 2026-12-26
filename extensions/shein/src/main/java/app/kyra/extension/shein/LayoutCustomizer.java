@@ -109,6 +109,11 @@ final class LayoutCustomizer {
         int measuredWidth;
         int measuredHeight;
         float translationY;
+        float alpha = 1f;
+        int marginLeft;
+        int marginTop;
+        int marginRight;
+        int marginBottom;
         String key;
         boolean hiddenByUs;
     }
@@ -794,9 +799,10 @@ final class LayoutCustomizer {
             } else if (key.startsWith("extra:promoted:")) {
                 switchOn = hidePromotedOn();
                 String text = visibleText(view);
-                stillHiddenContent = isSponsoredText(text)
+                stillHiddenContent = !isFunctionalProfileText(text)
+                        && (isSponsoredText(text)
                         || (SCREEN_PROFILE.equals(screen)
-                                && isProductLike(text));
+                                && isProductLike(text)));
             } else if (key.startsWith("item:")) {
                 String rest = key.substring(5);
                 int slash = rest.indexOf('/');
@@ -817,13 +823,7 @@ final class LayoutCustomizer {
         }
         if (switchOn && stillHiddenContent) {
             // Re-hide immediately, before the next frame is drawn.
-            ViewGroup.LayoutParams lp = view.getLayoutParams();
-            if (lp != null && lp.height != 0) {
-                lp.height = 0;
-                view.setLayoutParams(lp);
-            }
-            view.setVisibility(View.GONE);
-            view.setTranslationY(0f);
+            collapseView(view);
         } else if (!stillHiddenContent || !switchOn) {
             // The holder now shows something else (or the switch went
             // off): give it back instead of hiding the wrong thing.
@@ -2533,21 +2533,46 @@ final class LayoutCustomizer {
         return Math.round(section.top - translation);
     }
 
+    /**
+     * Collapses a view so what follows fills its space: height and
+     * margins to zero plus GONE, no blank gap left behind. Fully
+     * idempotent: an already-collapsed view is not touched again,
+     * so re-applying never triggers another layout pass (that was
+     * part of the endless-refresh loop in recycled lists).
+     */
+    private static void collapseView(View view) {
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        boolean changed = false;
+        if (lp != null) {
+            if (lp.height != 0) {
+                lp.height = 0;
+                changed = true;
+            }
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp =
+                        (ViewGroup.MarginLayoutParams) lp;
+                if (mlp.leftMargin != 0 || mlp.topMargin != 0
+                        || mlp.rightMargin != 0
+                        || mlp.bottomMargin != 0) {
+                    mlp.setMargins(0, 0, 0, 0);
+                    changed = true;
+                }
+            }
+            if (changed) view.setLayoutParams(lp);
+        }
+        if (view.getVisibility() != View.GONE) {
+            view.setVisibility(View.GONE);
+        }
+        if (view.getTranslationY() != 0f) view.setTranslationY(0f);
+    }
+
     /** Collapses a view and remembers how to bring it back exactly. */
     private static void hideView(View view, String key) {
         rememberOriginal(view, key);
         Original original = modified.get(view);
         if (original != null) original.hiddenByUs = true;
         guardView(view);
-        ViewGroup.LayoutParams lp = view.getLayoutParams();
-        if (lp != null && lp.height != 0) {
-            lp.height = 0;
-            view.setLayoutParams(lp);
-        }
-        if (view.getVisibility() != View.GONE) {
-            view.setVisibility(View.GONE);
-        }
-        view.setTranslationY(0f);
+        collapseView(view);
     }
 
     private static void rememberOriginal(View view, String key) {
@@ -2561,6 +2586,15 @@ final class LayoutCustomizer {
                 original.measuredWidth = view.getWidth();
                 original.measuredHeight = view.getHeight();
                 original.translationY = view.getTranslationY();
+                original.alpha = view.getAlpha();
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams mlp =
+                            (ViewGroup.MarginLayoutParams) lp;
+                    original.marginLeft = mlp.leftMargin;
+                    original.marginTop = mlp.topMargin;
+                    original.marginRight = mlp.rightMargin;
+                    original.marginBottom = mlp.bottomMargin;
+                }
                 modified.put(view, original);
             } else if (view.getVisibility() != View.GONE
                     && view.getHeight() > 0) {
@@ -2579,12 +2613,28 @@ final class LayoutCustomizer {
         if (original == null) return;
         try {
             ViewGroup.LayoutParams lp = view.getLayoutParams();
+            boolean changed = false;
             if (lp != null && lp.height != original.layoutHeight) {
                 lp.height = original.layoutHeight;
-                view.setLayoutParams(lp);
+                changed = true;
             }
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp =
+                        (ViewGroup.MarginLayoutParams) lp;
+                if (mlp.leftMargin != original.marginLeft
+                        || mlp.topMargin != original.marginTop
+                        || mlp.rightMargin != original.marginRight
+                        || mlp.bottomMargin != original.marginBottom) {
+                    mlp.setMargins(original.marginLeft,
+                            original.marginTop, original.marginRight,
+                            original.marginBottom);
+                    changed = true;
+                }
+            }
+            if (changed) view.setLayoutParams(lp);
             view.setVisibility(original.visibility);
             view.setTranslationY(original.translationY);
+            view.setAlpha(original.alpha);
         } catch (Throwable ignored) {
         }
     }
