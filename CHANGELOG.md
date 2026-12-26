@@ -1,3 +1,12 @@
+## [1.7.0-dev.18](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.17...v1.7.0-dev.18) (2026-12-26)
+
+### Bug Fixes
+
+* error log never records your address ([77441a8](https://github.com/OneMoreKyra/Morphe_Shein/commit/77441a8cb2316c76334bce19f770b337b682e0fc))
+* price history button appears on each cart item ([d9136a6](https://github.com/OneMoreKyra/Morphe_Shein/commit/d9136a676ad076b76a95b0d62abb7eaf5e962303))
+* product pages you open are never auto-closed ([ccb0327](https://github.com/OneMoreKyra/Morphe_Shein/commit/ccb0327cf81ce4148beacd9c6fff2a84f36f5f28))
+* profile cleanup stays on your profile, never your cart ([8d71536](https://github.com/OneMoreKyra/Morphe_Shein/commit/8d71536f2edc578f0e84a842d7659211c72aa4d4))
+
 ## [1.7.0-dev.17](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.16...v1.7.0-dev.17) (2026-12-26)
 
 ### Features
