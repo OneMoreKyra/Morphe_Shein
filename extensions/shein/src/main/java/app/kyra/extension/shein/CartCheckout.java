@@ -2,7 +2,6 @@ package app.kyra.extension.shein;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -11,11 +10,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.Checkable;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -39,6 +38,8 @@ import java.util.regex.Pattern;
  */
 final class CartCheckout {
     private static final int PANEL_TAG = 7712410;
+    private static final int PAGE_TAG = 7712412;
+    private static final String BUTTON_PREFIX = "kyraHist:";
     private static final String HISTORY_KEY = "cartPriceHistoryData";
     private static final Pattern MONEY = Pattern.compile(
             "\\$\\s?(?:MXN\\s?)?([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?|[0-9]+(?:\\.[0-9]{1,2})?)",
@@ -48,8 +49,7 @@ final class CartCheckout {
     private static boolean insuranceSeenThisCheckout;
     private static int checkoutMissingScans;
     private static long lastRetentionClickAt;
-    private static boolean panelExpanded;
-    private static String panelSignature = "";
+    private static boolean pageOpen;
     private static boolean historyCleaned;
 
     private CartCheckout() {
@@ -75,12 +75,17 @@ final class CartCheckout {
             }
             boolean historyOn = SheinExtension.featureOn(
                     SheinExtension.FEATURE_CART_PRICE_HISTORY, "cartPriceHistory");
-            if (historyOn && isCart(decorText) && !checkout) {
-                recordCartPrices(decor);
-                showHistoryPanel(a, decor);
+            if (pageOpen) {
+                // The product page covers the cart; leave it alone
+                // until its back button or delete closes it.
+                if (decor.findViewWithTag(PAGE_TAG) == null) pageOpen = false;
+            } else if (historyOn && isCart(decorText) && !checkout) {
+                java.util.List<CartItem> items = scanCartItems(decor);
+                recordCartItems(items);
+                ensureHistoryButtons(a, decor, items);
             } else {
+                removeHistoryButtons(decor);
                 removeHistoryPanel(decor);
-                panelSignature = "";
             }
         } catch (Throwable t) {
             ErrorLog.log("carrito", "fallo: " + t.getClass().getSimpleName());
@@ -593,129 +598,245 @@ final class CartCheckout {
         }
     }
 
-    private static void showHistoryPanel(final Activity a, final View decor) {
-        if (!(decor instanceof FrameLayout)) return;
-        Map<String, Product> history = loadHistory();
-        StringBuilder sig = new StringBuilder();
-        sig.append(panelExpanded).append(':').append(history.size());
-        for (Product pr : history.values()) {
-            sig.append(':').append(pr.id).append('=').append(pr.points.size());
-            if (!pr.points.isEmpty()) {
-                sig.append('/').append(pr.points.get(pr.points.size() - 1).price);
-            }
-        }
-        if (sig.toString().equals(panelSignature)
-                && decor.findViewWithTag(PANEL_TAG) != null) return;
-        panelSignature = sig.toString();
-        removeHistoryPanel(decor);
-
-        boolean night = (a.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        int bg = night ? 0xFF1E1E1E : Color.WHITE;
-        int fg = night ? Color.WHITE : 0xFF222222;
-        int muted = night ? 0xFFBBBBBB : 0xFF666666;
-        float density = a.getResources().getDisplayMetrics().density;
-        int pad = (int) (14 * density);
-
-        LinearLayout panel = new LinearLayout(a);
-        panel.setTag(PANEL_TAG);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(pad, pad, pad, pad);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(bg);
-        shape.setCornerRadius(16 * density);
-        shape.setStroke((int) density, night ? 0xFF444444 : 0xFFE0E0E0);
-        panel.setBackground(shape);
-        panel.setElevation(8 * density);
-
-        TextView header = new TextView(a);
-        header.setText(SheinExtension.t("Historial de precios",
-                "Price history")
-                + (panelExpanded ? "  ▾" : "  ▸")
-                + "  (" + history.size() + ")");
-        header.setTextColor(fg);
-        header.setTextSize(16);
-        header.setTypeface(null, android.graphics.Typeface.BOLD);
-        panel.addView(header);
-        header.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                panelExpanded = !panelExpanded;
-                panelSignature = "";
-                showHistoryPanel(a, decor);
-            }
-        });
-
-        if (panelExpanded) {
-            TextView note = new TextView(a);
-            note.setText(SheinExtension.t(
-                    "Solo en tu teléfono. Empieza a registrar desde que "
-                            + "instalas esta versión, cada vez que ves tu carrito.",
-                    "Only on your phone. Recording starts when you install "
-                            + "this version, each time you view your cart."));
-            note.setTextColor(muted);
-            note.setTextSize(12);
-            panel.addView(note);
-
-            ScrollView scroll = new ScrollView(a);
-            LinearLayout list = new LinearLayout(a);
-            list.setOrientation(LinearLayout.VERTICAL);
-            scroll.addView(list);
-            panel.addView(scroll, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    (int) (decor.getHeight() * 0.38f)));
-
-            if (history.isEmpty()) {
-                TextView empty = new TextView(a);
-                empty.setText(SheinExtension.t(
-                        "Aún no hay precios registrados. Deja productos en "
-                                + "el carrito y vuelve a entrar.",
-                        "No prices recorded yet. Leave items in your cart "
-                                + "and come back."));
-                empty.setTextColor(muted);
-                list.addView(empty);
-            }
-            for (Product pr : history.values()) {
-                list.addView(productBlock(a, pr, fg, muted, density));
-            }
-
-            Button clear = new Button(a);
-            clear.setText(SheinExtension.t("Borrar historial",
-                    "Delete history"));
-            clear.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    SharedPreferences p = SheinExtension.prefs();
-                    if (p != null) p.edit().remove(HISTORY_KEY).apply();
-                    panelSignature = "";
-                    ErrorLog.log("carrito", "historial de precios borrado");
-                    showHistoryPanel(a, decor);
-                }
-            });
-            panel.addView(clear);
-        }
-
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.BOTTOM;
-        lp.leftMargin = pad;
-        lp.rightMargin = pad;
-        lp.bottomMargin = (int) (84 * density);
-        ((FrameLayout) decor).addView(panel, lp);
+    private static String productId(CartItem item) {
+        return Integer.toHexString(
+                SheinExtension.norm(item.key()).hashCode());
     }
 
-    private static View productBlock(Activity a, Product pr, int fg,
-                                     int muted, float density) {
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, (int) (10 * density), 0, (int) (6 * density));
+    /**
+     * One small "Historial >" link per product row, bottom right
+     * under the quantity selector, in SHEIN's own link style. No
+     * bottom bar covering the cart.
+     */
+    private static void ensureHistoryButtons(final Activity a,
+                                             final View decor,
+                                             List<CartItem> items) {
+        removeHistoryPanel(decor);
+        List<View> all = new ArrayList<>();
+        SheinExtension.collectViews(decor, all, 0);
+        List<View> existing = new ArrayList<>();
+        for (View x : all) {
+            Object tag = x.getTag();
+            if (tag instanceof String
+                    && ((String) tag).startsWith(BUTTON_PREFIX)) {
+                existing.add(x);
+            }
+        }
+        float density = a.getResources().getDisplayMetrics().density;
+        List<View> used = new ArrayList<>();
+        for (final CartItem item : items) {
+            String id = productId(item);
+            TextView button = null;
+            for (View x : existing) {
+                if (x.getParent() == item.row && !used.contains(x)) {
+                    button = (TextView) x;
+                    break;
+                }
+            }
+            if (button == null) {
+                for (View x : existing) {
+                    Object tag = x.getTag();
+                    if (!used.contains(x)
+                            && (BUTTON_PREFIX + id).equals(tag)) {
+                        button = (TextView) x;
+                        break;
+                    }
+                }
+            }
+            if (button == null) {
+                button = new TextView(a);
+                button.setText(SheinExtension.t("Historial \u203a",
+                        "History \u203a"));
+                button.setTextSize(12);
+                button.setTextColor(0xFFFA6338);
+                button.setGravity(Gravity.CENTER);
+                int px = (int) (8 * density);
+                int py = (int) (4 * density);
+                button.setPadding(px, py, px, py);
+                GradientDrawable pill = new GradientDrawable();
+                pill.setColor(Color.WHITE);
+                pill.setCornerRadius(12 * density);
+                pill.setStroke(Math.max(1, (int) density), 0xFFE8E8E8);
+                button.setBackground(pill);
+                button.setClickable(true);
+                if (!injectButton(button, item.row, decor, density)) {
+                    continue;
+                }
+            }
+            button.setTag(BUTTON_PREFIX + id);
+            button.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    openProductPage(a, decor, item);
+                }
+            });
+            if (button.getParent() == decor) {
+                positionOverlayButton(button, item.row, decor, density);
+            }
+            used.add(button);
+        }
+        for (View x : existing) {
+            if (!used.contains(x) && x.getParent() instanceof ViewGroup) {
+                ((ViewGroup) x.getParent()).removeView(x);
+            }
+        }
+    }
+
+    private static boolean injectButton(TextView button, View row,
+                                        View decor, float density) {
+        if (!(row instanceof ViewGroup)) return false;
+        int right = (int) (12 * density);
+        int bottom = (int) (10 * density);
+        try {
+            if (row instanceof FrameLayout) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.BOTTOM | Gravity.END;
+                lp.rightMargin = right;
+                lp.bottomMargin = bottom;
+                ((FrameLayout) row).addView(button, lp);
+                return true;
+            }
+            if (row instanceof RelativeLayout) {
+                RelativeLayout.LayoutParams lp =
+                        new RelativeLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.addRule(RelativeLayout.ALIGN_PARENT_END);
+                lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                lp.rightMargin = right;
+                lp.bottomMargin = bottom;
+                ((RelativeLayout) row).addView(button, lp);
+                return true;
+            }
+            if (row instanceof LinearLayout
+                    && ((LinearLayout) row).getOrientation()
+                    == LinearLayout.VERTICAL) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.END;
+                lp.rightMargin = right;
+                lp.bottomMargin = bottom;
+                ((LinearLayout) row).addView(button, lp);
+                return true;
+            }
+            if (decor instanceof FrameLayout) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.TOP | Gravity.END;
+                lp.rightMargin = right;
+                ((FrameLayout) decor).addView(button, lp);
+                positionOverlayButton(button, row, decor, density);
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void positionOverlayButton(View button, View row,
+                                              View decor, float density) {
+        if (!(button.getLayoutParams()
+                instanceof FrameLayout.LayoutParams)) return;
+        int[] rowLoc = new int[2];
+        int[] decorLoc = new int[2];
+        row.getLocationOnScreen(rowLoc);
+        decor.getLocationOnScreen(decorLoc);
+        FrameLayout.LayoutParams lp =
+                (FrameLayout.LayoutParams) button.getLayoutParams();
+        lp.topMargin = Math.max(0, rowLoc[1] - decorLoc[1]
+                + row.getHeight() - (int) (38 * density));
+        button.setLayoutParams(lp);
+    }
+
+    private static void removeHistoryButtons(View decor) {
+        List<View> all = new ArrayList<>();
+        SheinExtension.collectViews(decor, all, 0);
+        for (View x : all) {
+            Object tag = x.getTag();
+            if (tag instanceof String
+                    && ((String) tag).startsWith(BUTTON_PREFIX)
+                    && x.getParent() instanceof ViewGroup) {
+                ((ViewGroup) x.getParent()).removeView(x);
+            }
+        }
+    }
+
+    /** Each product gets its own page, styled like SHEIN itself. */
+    private static void openProductPage(final Activity a,
+                                        final View decor,
+                                        final CartItem item) {
+        if (!(decor instanceof FrameLayout)) return;
+        closeProductPage(decor);
+        final String id = productId(item);
+        Map<String, Product> history = loadHistory();
+        Product pr = history.get(id);
+        if (pr == null) {
+            pr = new Product();
+            pr.id = id;
+            pr.title = item.key();
+            Point pt = new Point();
+            pt.ts = System.currentTimeMillis();
+            pt.price = item.price;
+            pr.points.add(pt);
+            history.put(id, pr);
+            saveHistory(history);
+        }
+        float density = a.getResources().getDisplayMetrics().density;
+        int pad = (int) (16 * density);
+
+        LinearLayout page = new LinearLayout(a);
+        page.setTag(PAGE_TAG);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.WHITE);
+        page.setClickable(true);
+
+        LinearLayout header = new LinearLayout(a);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = new TextView(a);
+        back.setText("\u2039");
+        back.setTextSize(30);
+        back.setTextColor(0xFF222222);
+        back.setPadding(pad, (int) (6 * density), pad, (int) (6 * density));
+        back.setClickable(true);
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                closeProductPage(decor);
+            }
+        });
+        header.addView(back);
+        TextView headerTitle = new TextView(a);
+        headerTitle.setText(SheinExtension.t("Historial de precios",
+                "Price history"));
+        headerTitle.setTextSize(17);
+        headerTitle.setTextColor(0xFF222222);
+        headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(headerTitle);
+        page.addView(header);
+        page.addView(divider(a, density));
+
+        ScrollView scroll = new ScrollView(a);
+        LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(pad, pad, pad, pad);
+        scroll.addView(body);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         TextView title = new TextView(a);
-        title.setText(pr.title);
-        title.setTextColor(fg);
-        title.setTextSize(14);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        box.addView(title);
-        if (pr.points.isEmpty()) return box;
+        title.setText(item.title);
+        title.setTextSize(15);
+        title.setTextColor(0xFF222222);
+        body.addView(title);
+        TextView variant = new TextView(a);
+        variant.setText(item.variant);
+        variant.setTextSize(13);
+        variant.setTextColor(0xFF888888);
+        body.addView(variant);
+
         double first = pr.points.get(0).price;
         double last = pr.points.get(pr.points.size() - 1).price;
         double min = first;
@@ -728,35 +849,138 @@ final class CartCheckout {
         double pct = first > 0 ? change * 100.0 / first : 0;
         SimpleDateFormat fmt = new SimpleDateFormat("dd MMM yyyy",
                 Locale.getDefault());
-        String stats;
-        if (pr.points.size() == 1) {
-            stats = SheinExtension.t(
-                    "Un solo registro por ahora: ", "Only one record so far: ")
-                    + money(last) + " · "
-                    + fmt.format(new Date(pr.points.get(0).ts));
-        } else {
-            stats = SheinExtension.t("Inicio ", "Start ") + money(first)
-                    + " → " + SheinExtension.t("ahora ", "now ") + money(last)
-                    + " · " + SheinExtension.t("mín ", "min ") + money(min)
-                    + " · " + SheinExtension.t("máx ", "max ") + money(max)
-                    + "\n" + SheinExtension.t("Cambio ", "Change ")
-                    + (change >= 0 ? "+" : "") + money(change)
-                    + " (" + String.format(Locale.US, "%+.1f%%", pct) + ")"
-                    + " · " + pr.points.size() + " "
-                    + SheinExtension.t("registros", "records")
-                    + " · " + fmt.format(new Date(pr.points.get(0).ts))
-                    + " – " + fmt.format(new Date(
-                    pr.points.get(pr.points.size() - 1).ts));
-        }
-        TextView statsView = new TextView(a);
-        statsView.setText(stats);
-        statsView.setTextColor(muted);
-        statsView.setTextSize(12);
-        box.addView(statsView);
+
+        TextView price = new TextView(a);
+        price.setText(money(last));
+        price.setTextSize(26);
+        price.setTextColor(0xFFFA6338);
+        price.setTypeface(null, android.graphics.Typeface.BOLD);
+        price.setPadding(0, (int) (10 * density), 0, 0);
+        body.addView(price);
+
         ChartView chart = new ChartView(a, pr.points);
-        box.addView(chart, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, (int) (72 * density)));
-        return box;
+        body.addView(chart, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (190 * density)));
+
+        body.addView(statRow(a, density,
+                SheinExtension.t("Precio inicial", "Starting price"),
+                money(first)));
+        body.addView(statRow(a, density,
+                SheinExtension.t("Precio actual", "Current price"),
+                money(last)));
+        body.addView(statRow(a, density,
+                SheinExtension.t("M\u00ednimo", "Lowest"), money(min)));
+        body.addView(statRow(a, density,
+                SheinExtension.t("M\u00e1ximo", "Highest"), money(max)));
+        body.addView(statRow(a, density,
+                SheinExtension.t("Cambio", "Change"),
+                (change >= 0 ? "+" : "") + money(change) + " ("
+                        + String.format(Locale.US, "%+.1f%%", pct) + ")"));
+        body.addView(statRow(a, density,
+                SheinExtension.t("Registros", "Records"),
+                String.valueOf(pr.points.size())));
+        body.addView(statRow(a, density,
+                SheinExtension.t("Desde", "Since"),
+                fmt.format(new Date(pr.points.get(0).ts))));
+        body.addView(statRow(a, density,
+                SheinExtension.t("\u00daltimo registro", "Last record"),
+                fmt.format(new Date(pr.points.get(pr.points.size() - 1).ts))));
+        if (pr.points.size() == 1) {
+            TextView one = new TextView(a);
+            one.setText(SheinExtension.t(
+                    "Un solo registro por ahora. La gr\u00e1fica crecer\u00e1 "
+                            + "cuando el precio cambie o vuelvas otro d\u00eda.",
+                    "Only one record so far. The chart will grow when the "
+                            + "price changes or you come back another day."));
+            one.setTextSize(13);
+            one.setTextColor(0xFF888888);
+            one.setPadding(0, pad, 0, 0);
+            body.addView(one);
+        }
+        TextView note = new TextView(a);
+        note.setText(SheinExtension.t(
+                "Solo en tu tel\u00e9fono. Empieza a registrar desde que "
+                        + "instalas esta versi\u00f3n, cada vez que ves tu carrito.",
+                "Only on your phone. Recording starts when you install "
+                        + "this version, each time you view your cart."));
+        note.setTextSize(12);
+        note.setTextColor(0xFFAAAAAA);
+        note.setPadding(0, pad, 0, pad);
+        body.addView(note);
+
+        TextView delete = new TextView(a);
+        delete.setText(SheinExtension.t(
+                "Borrar historial de este producto",
+                "Delete this product's history"));
+        delete.setTextSize(15);
+        delete.setTextColor(Color.WHITE);
+        delete.setGravity(Gravity.CENTER);
+        delete.setPadding(0, (int) (14 * density), 0, (int) (14 * density));
+        delete.setBackgroundColor(0xFF222222);
+        delete.setClickable(true);
+        delete.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                Map<String, Product> h = loadHistory();
+                h.remove(id);
+                saveHistory(h);
+                ErrorLog.log("carrito",
+                        "historial de un producto borrado");
+                closeProductPage(decor);
+            }
+        });
+        body.addView(delete, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ((FrameLayout) decor).addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        pageOpen = true;
+    }
+
+    private static View divider(Activity a, float density) {
+        View d = new View(a);
+        d.setBackgroundColor(0xFFEEEEEE);
+        d.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.max(1, (int) density)));
+        return d;
+    }
+
+    private static View statRow(Activity a, float density,
+                                String label, String value) {
+        LinearLayout wrap = new LinearLayout(a);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, (int) (12 * density), 0, (int) (12 * density));
+        TextView l = new TextView(a);
+        l.setText(label);
+        l.setTextSize(14);
+        l.setTextColor(0xFF888888);
+        row.addView(l, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView v = new TextView(a);
+        v.setText(value);
+        v.setTextSize(14);
+        v.setTextColor(0xFF222222);
+        row.addView(v);
+        wrap.addView(row);
+        wrap.addView(divider(a, density));
+        return wrap;
+    }
+
+    private static void closeProductPage(View decor) {
+        pageOpen = false;
+        if (!(decor instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) decor;
+        for (int i = g.getChildCount() - 1; i >= 0; i--) {
+            View c = g.getChildAt(i);
+            Object tag = c.getTag();
+            if (tag instanceof Integer && (Integer) tag == PAGE_TAG) {
+                g.removeView(c);
+            }
+        }
     }
 
     private static String money(double v) {
