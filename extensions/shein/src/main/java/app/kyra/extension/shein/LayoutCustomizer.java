@@ -139,6 +139,14 @@ final class LayoutCustomizer {
     private static WeakReference<Activity> lastActivity =
             new WeakReference<>(null);
     private static WeakReference<View> lastDecor = new WeakReference<>(null);
+    // Profile promoted feed removed at adapter-data level (see
+    // neutralizeProfileFeed): removed items kept for exact restore.
+    private static final Map<Object, List<Object[]>> removedFeedItems =
+            Collections.synchronizedMap(
+                    new WeakHashMap<Object, List<Object[]>>());
+    private static final Map<View, Boolean> feedScrollCleared =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static String lastFeedLog = "";
     private static volatile boolean captureInFlight;
     private static volatile long captureStartedAt;
 
@@ -474,7 +482,21 @@ final class LayoutCustomizer {
             View banner = findEmailBanner(decor);
             if (banner != null) desired.put(banner, "extra:email_banner");
         }
-        if (hidePromotedOn() && sections != null) {
+        if (SCREEN_PROFILE.equals(screen)) {
+            // The profile grid is an endless feed inside the same
+            // RecyclerView as the sections: hiding its holders made
+            // the list bind more, paginate and refresh forever
+            // (Kyra's dev.8 log: elementos 2,4,6,8,10...). Remove
+            // the feed from the adapter data instead, and put it
+            // back when the switch goes off.
+            if (hidePromotedOn()) {
+                neutralizeProfileFeed(decor);
+            } else {
+                restoreProfileFeed(decor);
+            }
+        }
+        if (hidePromotedOn() && sections != null
+                && !SCREEN_PROFILE.equals(screen)) {
             for (Section section : promotedSections(screen, sections)) {
                 List<Item> sponsoredItems = new ArrayList<>();
                 for (Item item : section.items) {
@@ -550,7 +572,8 @@ final class LayoutCustomizer {
                 }
             }
         }
-        if (promotedHidden > 0) {
+        if (promotedHidden > 0
+                && !SCREEN_PROFILE.equals(screen)) {
             ErrorLog.log("promocionados", "parrilla oculta en "
                     + screen + ", elementos: " + promotedHidden);
         }
@@ -688,6 +711,231 @@ final class LayoutCustomizer {
             }
         }
         return out;
+    }
+
+
+    // ---------- profile promoted feed: data-level removal ----------
+
+    private static Object callNoArg(Object target, String name) {
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                Method m = cls.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m.invoke(target);
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    private static Object callOneArg(Object target, String name,
+                                     Class<?> type, Object arg) {
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                Method m = cls.getDeclaredMethod(name, type);
+                m.setAccessible(true);
+                return m.invoke(target, arg);
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    /** Backing item list of an adapter, matched by item count. */
+    private static List<?> adapterBackingList(Object adapter,
+                                               int itemCount) {
+        List<?> best = null;
+        Class<?> cls = adapter.getClass();
+        while (cls != null && !cls.getName().startsWith("androidx.")
+                && !cls.getName().startsWith("android.")) {
+            for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers())) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(adapter);
+                    if (value instanceof List) {
+                        List<?> list = (List<?>) value;
+                        if (list.size() == itemCount) return list;
+                        if (best == null && list.size() > 0
+                                && Math.abs(list.size() - itemCount) <= 2) {
+                            best = list;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+        return best;
+    }
+
+    /**
+     * Removes the promoted product feed from the profile list data.
+     * Root cause of dev.7/dev.8: the grid is an endless paginated
+     * feed in the same RecyclerView as Cupones/Mis pedidos; hiding
+     * holders (GONE/height 0) underfilled the viewport, so the list
+     * bound more holders and the load-more trigger appended page
+     * after page -- endless refresh, blank bands and products that
+     * kept coming. Taking the feed items (and its load-more footer)
+     * out of the adapter list, and clearing the list scroll
+     * listeners that drive pagination, leaves a short stable list
+     * ending at the functional sections. Removed items are kept
+     * and reinserted when the switch goes off; re-entering the tab
+     * also reloads SHEIN's own data. If the adapter shape is not
+     * recognised, nothing is hidden holder-by-holder (that is what
+     * caused the loop) and the log says why.
+     */
+    private static void neutralizeProfileFeed(View decor) {
+        try {
+            ViewGroup container = findScrollContainer(decor);
+            if (container == null
+                    || !container.getClass().getName()
+                            .contains("RecyclerView")) {
+                feedLog("sin lista principal en perfil");
+                return;
+            }
+            Object adapter = callNoArg(container, "getAdapter");
+            if (adapter == null) {
+                feedLog("sin adaptador en perfil");
+                return;
+            }
+            Object countObj = callNoArg(adapter, "getItemCount");
+            int itemCount = countObj instanceof Integer
+                    ? (Integer) countObj : -1;
+            if (itemCount <= 0) return;
+            // Visible holders: product cards vs functional sections,
+            // by adapter position.
+            int firstFeed = -1;
+            int feedHolders = 0;
+            Set<Integer> functionalPos = new HashSet<>();
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                if (child == null || !child.isShown()) continue;
+                Object posObj = callOneArg(container,
+                        "getChildAdapterPosition", View.class, child);
+                if (!(posObj instanceof Integer)) continue;
+                int pos = (Integer) posObj;
+                if (pos < 0 || pos >= itemCount) continue;
+                String text = visibleText(child);
+                if (isFunctionalProfileText(text)
+                        || text.contains("cupones")
+                        || text.contains("mis pedidos")
+                        || text.contains("servicio al cliente")
+                        || text.contains("lista de deseos")) {
+                    functionalPos.add(pos);
+                } else if (isProductLike(text)) {
+                    feedHolders++;
+                    if (firstFeed < 0 || pos < firstFeed) firstFeed = pos;
+                }
+            }
+            if (firstFeed < 0 || feedHolders < 2) {
+                // Feed not on screen yet (user at the top): nothing
+                // to remove until its holders bind; the scan loop
+                // catches it when she scrolls, before pagination
+                // can run away.
+                return;
+            }
+            List<?> backing = adapterBackingList(adapter, itemCount);
+            int offset = backing == null ? -1
+                    : itemCount - backing.size();
+            if (backing == null || offset < 0 || offset > 2) {
+                feedLog("adaptador no reconocido: "
+                        + adapter.getClass().getSimpleName()
+                        + " items=" + itemCount
+                        + " lista=" + (backing == null
+                                ? "?" : backing.size()));
+                return;
+            }
+            Set<Class<?>> keepClasses = new HashSet<>();
+            for (int pos : functionalPos) {
+                int index = pos - offset;
+                if (index < 0 || index >= backing.size()) continue;
+                Object item = backing.get(index);
+                if (item != null) keepClasses.add(item.getClass());
+            }
+            @SuppressWarnings("unchecked")
+            List<Object> data = (List<Object>) backing;
+            List<Object[]> removed = removedFeedItems.get(adapter);
+            if (removed == null) {
+                removed = new ArrayList<>();
+                removedFeedItems.put(adapter, removed);
+            }
+            int removedNow = 0;
+            int firstFeedIndex = Math.max(0, firstFeed - offset);
+            for (int i = data.size() - 1; i >= firstFeedIndex; i--) {
+                Object item = data.get(i);
+                if (item != null && keepClasses.contains(item.getClass())
+                        && functionalPos.contains(i + offset)) {
+                    continue;
+                }
+                // Feed cards, sponsored rows and the load-more
+                // footer after the functional sections all go.
+                removed.add(new Object[]{i, item});
+                data.remove(i);
+                removedNow++;
+            }
+            if (removedNow == 0) return;
+            // Stop pagination triggers: load-more is driven from the
+            // list scroll listener (and footer bind, now removed).
+            if (!feedScrollCleared.containsKey(container)) {
+                feedScrollCleared.put(container, Boolean.TRUE);
+                callNoArg(container, "clearOnScrollListeners");
+            }
+            callNoArg(adapter, "notifyDataSetChanged");
+            container.requestLayout();
+            feedLog("feed retirado del perfil, quitados: " + removedNow
+                    + ", quedan: " + data.size());
+        } catch (Throwable t) {
+            feedLog("error retirando feed: "
+                    + t.getClass().getSimpleName());
+        }
+    }
+
+    /** Puts the removed feed items back when the switch goes off. */
+    private static void restoreProfileFeed(View decor) {
+        try {
+            ViewGroup container = findScrollContainer(decor);
+            if (container == null) return;
+            Object adapter = callNoArg(container, "getAdapter");
+            if (adapter == null) return;
+            List<Object[]> removed = removedFeedItems.remove(adapter);
+            if (removed == null || removed.isEmpty()) return;
+            Object countObj = callNoArg(adapter, "getItemCount");
+            int itemCount = countObj instanceof Integer
+                    ? (Integer) countObj : -1;
+            List<?> backing = adapterBackingList(adapter, itemCount);
+            if (backing == null) return;
+            @SuppressWarnings("unchecked")
+            List<Object> data = (List<Object>) backing;
+            Collections.sort(removed, new Comparator<Object[]>() {
+                public int compare(Object[] a, Object[] b) {
+                    return (Integer) a[0] - (Integer) b[0];
+                }
+            });
+            for (Object[] entry : removed) {
+                int index = Math.min((Integer) entry[0], data.size());
+                data.add(index, entry[1]);
+            }
+            callNoArg(adapter, "notifyDataSetChanged");
+            container.requestLayout();
+            feedLog("feed restaurado en perfil, elementos: "
+                    + removed.size()
+                    + " (la paginacion vuelve al reentrar a la pestana)");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void feedLog(String message) {
+        if (message.equals(lastFeedLog)) return;
+        lastFeedLog = message;
+        ErrorLog.log("promocionados", message);
     }
 
     // ---------- anti-flicker guards ----------
