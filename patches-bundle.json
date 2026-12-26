@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T18:57:45",
-  "description": "## [1.7.0-dev.4](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2026-12-22)\n\n### Features\n\n* customize single buttons and hide the email banner and promoted products ([5e53ed4](https://github.com/OneMoreKyra/Morphe_Shein/commit/5e53ed4fcac59c4bce213e829c5f649111d9411b))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.4/patches-1.7.0-dev.4.mpp",
+  "created_at": "2026-12-26T19:34:34",
+  "description": "## [1.7.0-dev.5](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-26)\n\n### Bug Fixes\n\n* close promotional popups wherever they appear ([4cd1c1f](https://github.com/OneMoreKyra/Morphe_Shein/commit/4cd1c1fce8ce5c2baedafc63dfa31c2117d0db9a))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.5/patches-1.7.0-dev.5.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.4"
+  "version": "1.7.0-dev.5"
 }
