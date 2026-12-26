@@ -19,6 +19,7 @@ internal const val FEATURE_CUSTOMIZE = 64
 internal const val FEATURE_HIDE_EMAIL_BANNER = 128
 internal const val FEATURE_HIDE_PROMOTED = 256
 internal const val FEATURE_DOG_NURSERY = 512
+internal const val FEATURE_NO_TELEMETRY = 1024
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -130,6 +131,17 @@ val dogNurseryPatch =
                 "feeding, playing and collecting rewards with pauses. It never " +
                 "buys anything or watches ads for you.",
         feature = FEATURE_DOG_NURSERY,
+    )
+
+@Suppress("unused")
+val noTelemetryPatch =
+    featurePatch(
+        name = "No telemetry",
+        description =
+            "Stops third-party tracking inside the app (Google, Meta and " +
+                "AppsFlyer statistics and advertising). Your account, " +
+                "orders and payment are not touched.",
+        feature = FEATURE_NO_TELEMETRY,
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings

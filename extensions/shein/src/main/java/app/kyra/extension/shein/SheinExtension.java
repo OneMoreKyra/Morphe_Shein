@@ -74,6 +74,7 @@ public final class SheinExtension {
     public static final int FEATURE_HIDE_EMAIL_BANNER = 128;
     public static final int FEATURE_HIDE_PROMOTED = 256;
     public static final int FEATURE_DOG_NURSERY = 512;
+    public static final int FEATURE_NO_TELEMETRY = 1024;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -131,6 +132,7 @@ public final class SheinExtension {
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             ErrorLog.log("inicio", "mod iniciado, SHEIN "
                     + ErrorLog.appVersion() + ", funciones " + features);
+            applyNoTelemetrySoon();
             if (pref("dogBackground", false)) {
                 scheduleDogBackground();
             }
@@ -207,6 +209,128 @@ public final class SheinExtension {
             toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
         }
         return block;
+    }
+
+
+    // ---------- no telemetry ----------
+    private static volatile boolean telemetryLogged;
+
+    public static boolean telemetryBlocked() {
+        return featureOn(FEATURE_NO_TELEMETRY, "noTelemetry");
+    }
+
+    private static void applyNoTelemetrySoon() {
+        if (!telemetryBlocked()) return;
+        for (long delay : new long[]{0, 3000, 15000}) {
+            main.postDelayed(new Runnable() {
+                public void run() { applyNoTelemetry(); }
+            }, delay);
+        }
+    }
+
+    /**
+     * Stops third-party analytics/attribution found in SHEIN 15.0.1
+     * (Firebase Analytics, AppsFlyer, Facebook App Events and the
+     * Sensors-based ad analytics) at their own off switches, by
+     * reflection so a missing SDK never breaks the app. Login,
+     * payment, anti-fraud and SHEIN's own functional services are
+     * deliberately not touched. Only category counts are logged.
+     */
+    private static void applyNoTelemetry() {
+        if (!telemetryBlocked() || ctx == null) return;
+        int stopped = 0;
+        // Firebase Analytics (not Messaging/Remote Config).
+        try {
+            Class<?> fa = Class.forName(
+                    "com.google.firebase.analytics.FirebaseAnalytics");
+            Object inst = fa.getMethod("getInstance", Context.class)
+                    .invoke(null, ctx);
+            fa.getMethod("setAnalyticsCollectionEnabled", boolean.class)
+                    .invoke(inst, false);
+            try {
+                Class<?> type = Class.forName(
+                        "com.google.firebase.analytics.FirebaseAnalytics$ConsentType");
+                Class<?> status = Class.forName(
+                        "com.google.firebase.analytics.FirebaseAnalytics$ConsentStatus");
+                Object denied = Enum.valueOf((Class<Enum>) status, "DENIED");
+                java.util.Map<Object, Object> consent =
+                        new java.util.HashMap<>();
+                for (String name : new String[]{"ANALYTICS_STORAGE",
+                        "AD_STORAGE", "AD_USER_DATA",
+                        "AD_PERSONALIZATION"}) {
+                    try {
+                        consent.put(Enum.valueOf((Class<Enum>) type, name),
+                                denied);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                fa.getMethod("setConsent", java.util.Map.class)
+                        .invoke(inst, consent);
+            } catch (Throwable ignored) {
+            }
+            stopped++;
+        } catch (Throwable ignored) {
+        }
+        // AppsFlyer attribution.
+        try {
+            Class<?> af = Class.forName("com.appsflyer.AppsFlyerLib");
+            Object inst = af.getMethod("getInstance").invoke(null);
+            try {
+                af.getMethod("anonymizeUser", boolean.class)
+                        .invoke(inst, true);
+            } catch (Throwable ignored) {
+            }
+            af.getMethod("stop", boolean.class, Context.class)
+                    .invoke(inst, true, ctx);
+            stopped++;
+        } catch (Throwable ignored) {
+        }
+        // Facebook App Events auto-logging + advertiser ID; the SDK
+        // itself stays initialised so Facebook login still works.
+        try {
+            Class<?> fb = Class.forName("com.facebook.FacebookSdk");
+            boolean any = false;
+            for (String m : new String[]{"setAutoLogAppEventsEnabled",
+                    "setAdvertiserIDCollectionEnabled"}) {
+                try {
+                    fb.getMethod(m, boolean.class).invoke(null, false);
+                    any = true;
+                } catch (Throwable ignored) {
+                }
+            }
+            if (any) stopped++;
+        } catch (Throwable ignored) {
+        }
+        // Sensors-based ad analytics (repackaged by SHEIN): use any
+        // public opt-out/disable switch it exposes.
+        for (String cls : new String[]{
+                "com.shein.ad_analytics.AdAnalyticsSdk",
+                "com.zzkko.base.statistics.other.SINAdAnalytics"}) {
+            try {
+                Class<?> c = Class.forName(cls);
+                boolean any = false;
+                for (java.lang.reflect.Method m : c.getMethods()) {
+                    String n = m.getName().toLowerCase();
+                    if ((n.contains("optout") || n.contains("disable")
+                            || n.contains("setenable"))
+                            && m.getParameterTypes().length == 1
+                            && m.getParameterTypes()[0] == boolean.class
+                            && java.lang.reflect.Modifier.isStatic(
+                                    m.getModifiers())) {
+                        m.invoke(null, n.contains("setenable")
+                                ? false : true);
+                        any = true;
+                    }
+                }
+                if (any) stopped++;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!telemetryLogged) {
+            telemetryLogged = true;
+            ErrorLog.log("privacidad", "telemetria de terceros detenida, "
+                    + "categorias: " + stopped);
+        }
     }
 
     // ---------- preferences / helpers ----------
@@ -531,8 +655,12 @@ public final class SheinExtension {
                 couponPanelMissingScans = 0;
             }
         }
+        // Cleaner-home must never run on the profile tab: it hid
+        // profile sections without registering them, so the layout
+        // reconciler lost their identity and could not restore them.
         if (featureOn(FEATURE_CLEANER_HOME, "cleanerHome")
-                && a.getClass().getName().contains("MainTabsActivity")) {
+                && a.getClass().getName().contains("MainTabsActivity")
+                && !LayoutCustomizer.isProfileScreen(a, decor)) {
             hidePromoBanners(decor, 0);
         }
         if ((features & (FEATURE_CUSTOMIZE | FEATURE_CLEANER_HOME
