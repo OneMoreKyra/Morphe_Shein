@@ -1,3 +1,9 @@
+## [1.7.0-dev.5](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-26)
+
+### Bug Fixes
+
+* close promotional popups wherever they appear ([4cd1c1f](https://github.com/OneMoreKyra/Morphe_Shein/commit/4cd1c1fce8ce5c2baedafc63dfa31c2117d0db9a))
+
 ## [1.7.0-dev.4](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2026-12-22)
 
 ### Features
