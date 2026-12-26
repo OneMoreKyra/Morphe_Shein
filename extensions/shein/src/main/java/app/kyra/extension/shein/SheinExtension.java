@@ -2601,12 +2601,14 @@ public final class SheinExtension {
                         + "var genericPopup=popup||overlay;"
                         + "var scoreOf=function(t){"
                         + "var gramsM=t.match(/([0-9]+)\\s*g\\b/);var grams=gramsM?Math.min(30,parseInt(gramsM[1])/10):0;"
+                        + "if(goalDone&&t.indexOf('alimenta')>=0&&t.indexOf('alimenta ahora')<0&&t.indexOf('manana')<0&&t.indexOf('solamente')<0)return -1;"
                         + "if(body.indexOf('estas de suerte')>=0&&(t.indexOf('manana')>=0||t.indexOf('solamente')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0))return 100+grams;"
                         + "if(body.indexOf('compite para compartir')>=0&&(t.indexOf('alimenta ahora')>=0||t.indexOf('feed now')>=0))return 95;"
                         + "if(t.indexOf('recompensa de hoy')>=0&&(t.indexOf('reclama')>=0||t.indexOf('reclamar')>=0||t.indexOf('claim')>=0))return 90;"
                         + "if(genericPopup&&(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'||t==='entendido'||t==='got it'))return 85;"
                         + "if(!goalDone&&(/^alimenta(\\s|$|[0-9])/.test(t)||t.indexOf('dar de comer')>=0||t.indexOf('dale de comer')>=0||/^feed(\\s|$|[0-9])/.test(t)))return 80;"
-                        + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 70+grams;"
+                        + "if(t.indexOf('recompensa del conejo')>=0||t.indexOf('encontre')>=0)return 40;"
+                        + "if(t.indexOf('recoger')>=0||t==='collect'||t.indexOf('alcancia')>=0||/^obtener\\s*[0-9]+g/.test(t)||t==='obtener')return 70+grams;"
                         + "if(t.indexOf('reclamar')>=0||t.indexOf('reclama')>=0||t.indexOf('claim')>=0||t.indexOf('obtener recompensa')>=0||t.indexOf('recibir recompensa')>=0)return 65+grams;"
                         + "if((t.indexOf('recompensa')>=0||t.indexOf('premio')>=0||t.indexOf('gratis')>=0)&&(t.indexOf('reclama')>=0||t.indexOf('recoger')>=0||t.indexOf('obtener')>=0))return 60+grams;"
                         + "if(t.indexOf('acariciar')>=0||t.indexOf('banar')>=0||t.indexOf('pasear')>=0||t.indexOf('bathe')>=0||t.indexOf('walk')>=0)return 50;"
@@ -2838,6 +2840,9 @@ public final class SheinExtension {
                 int taps = 0;
                 int noneRetries = 0;
                 int feedNoEffect = 0;
+                int collectNoEffect = 0;
+                boolean goalCompleteSeen = false;
+                String lastBase = "";
                 Map<String, Integer> labelCounts = new HashMap<>();
                 Set<Object> clickedViews =
                         Collections.newSetFromMap(new WeakHashMap<>());
@@ -2883,7 +2888,15 @@ public final class SheinExtension {
                             }
                         });
                         l0.await(3, TimeUnit.SECONDS);
-                        if (!onDog[0]) break;
+                        if (!onDog[0]) {
+                            if (!lastBase.isEmpty()) {
+                                ErrorLog.log("guarderia",
+                                        "salio de la Guarderia tras "
+                                        + lastBase
+                                        + "; sesion terminada");
+                            }
+                            break;
+                        }
 
                         // Labels that used up their budget are skipped,
                         // not a reason to end the whole session: feeding
@@ -2895,7 +2908,7 @@ public final class SheinExtension {
                             String k = e.getKey();
                             // Feed repeats to the goal; each collect
                             // tile once; popups/claims a couple.
-                            int cap = "alimenta".equals(k) ? 3
+                            int cap = "alimenta".equals(k) ? 4
                                     : "alimenta ahora".equals(k) ? 2
                                     : "cerrar".equals(k) ? 3
                                     : "reclamar".equals(k) ? 2
@@ -2903,7 +2916,9 @@ public final class SheinExtension {
                                     : 1;
                             if (e.getValue() >= cap) capped.add(k);
                         }
-                        if (feedNoEffect >= 2) capped.add("alimenta");
+                        if (feedNoEffect >= 2 || goalCompleteSeen) {
+                            capped.add("alimenta");
+                        }
                         String label = "";
                         final View[] btn = {null};
                         final CountDownLatch l2 = new CountDownLatch(1);
@@ -3031,6 +3046,26 @@ public final class SheinExtension {
                                         + (afterState.equals(before)
                                                 ? " (sin cambio visible)"
                                                 : ""));
+                                if (before.contains("meta=completa")
+                                        || afterState.contains(
+                                                "meta=completa")) {
+                                    goalCompleteSeen = true;
+                                } else if (afterState.matches(
+                                        ".*meta=[0-9]+/[0-9]+.*")) {
+                                    // Goal restarted (e.g. 0/4 after
+                                    // collecting): feeding counts again.
+                                    goalCompleteSeen = false;
+                                }
+                                if (afterState.equals(before)
+                                        && (shown.contains("recoger")
+                                                || shown.contains(
+                                                        "obtener")
+                                                || shown.contains(
+                                                        "encontre")
+                                                || shown.contains(
+                                                        "conejo"))) {
+                                    collectNoEffect++;
+                                }
                                 if ("alimenta".equals(
                                         dogBaseLabel(shown))) {
                                     if (afterState.equals(before)) {
@@ -3050,10 +3085,27 @@ public final class SheinExtension {
                             }
                         }
                         taps++;
+                        if (collectNoEffect >= 3) {
+                            ErrorLog.log("guarderia",
+                                    "recoger sin efecto 3 veces; "
+                                    + "sesion terminada");
+                            String[] doneParts = label.split("\u0001");
+                            lastBase = doneParts.length > 1
+                                    ? doneParts[1]
+                                    : dogBaseLabel(doneParts[0]);
+                            Integer prevDone =
+                                    labelCounts.get(lastBase);
+                            labelCounts.put(lastBase, prevDone == null
+                                    ? 1 : prevDone + 1);
+                            ErrorLog.log("guarderia",
+                                    "accion: " + doneParts[0]);
+                            break;
+                        }
                         String[] labelParts = label.split("\u0001");
                         String base = labelParts.length > 1
                                 ? labelParts[1]
                                 : dogBaseLabel(labelParts[0]);
+                        lastBase = base;
                         Integer prev = labelCounts.get(base);
                         labelCounts.put(base, prev == null ? 1 : prev + 1);
                         ErrorLog.log("guarderia",
