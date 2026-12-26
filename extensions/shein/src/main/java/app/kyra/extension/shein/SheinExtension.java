@@ -2587,18 +2587,19 @@ public final class SheinExtension {
                         + "var cx=Math.round(100*px/window.innerWidth);"
                         + "var cy=Math.round(100*py/window.innerHeight);"
                         + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
-                        + "var sacoAll=body.match(/alimenta\\s*[0-9]+/g);"
+                        + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
                         + "var estado='meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?');"
-                        // Click only. scrollIntoView and synthetic
-                        // touch sequences dragged the H5 page up,
-                        // cut off its header and trapped Kyra in the
-                        // nursery with no way out but killing the app.
-                        + "var sx=window.scrollX||0,sy=window.scrollY||0;"
+                        // Locate only, never click from JS: dev.8
+                        // proved DOM click() does not feed (goal
+                        // stayed 0/3, dom=864 canvas=1) -- the game
+                        // listens for a real touch on the element at
+                        // that point. Java dispatches one native
+                        // DOWN/UP tap at these coordinates, no move,
+                        // so the page cannot be dragged or shifted.
                         + "var topEl=null;try{topEl=document.elementFromPoint(px,py);}catch(err){}"
-                        + "try{if(topEl&&(topEl===node||node.contains(topEl)||topEl.contains(node)))topEl.click();else node.click();}catch(err){}"
-                        + "try{if((window.scrollX||0)!==sx||(window.scrollY||0)!==sy)window.scrollTo(sx,sy);}catch(err){}"
-                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado;}"
+                        + "var topDesc=topEl?(topEl.tagName+'.'+String(topEl.className||'').split(' ')[0]):'?';"
+                        + "return 'ok:'+bestT+'@'+cx+','+cy+'|'+estado+'|top='+topDesc;}"
                         + "return 'none:dom='+els.length+' canvas='+document.querySelectorAll('canvas').length"
                         + "+' iframes='+frames+' shadow='+shadow+' textos='+sample.join('|');"
                         + "}catch(err){return 'none:dom=0 canvas=0 iframes=0 shadow=0';}})()";
@@ -2651,7 +2652,7 @@ public final class SheinExtension {
                         + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\s+/g,' ');};"
                         + "var body=norm(document.body?document.body.innerText:'');"
                         + "var goalM=body.match(/alimenta [0-9]+ veces mas[^0-9]*([0-9]+)\\s*\\/\\s*([0-9]+)/);"
-                        + "var sacoAll=body.match(/alimenta\\s*[0-9]+/g);"
+                        + "var sacoAll=body.match(/alimenta\\s*[0-9]{2,}(?!\\s*veces)/g);"
                         + "var sacoM=sacoAll?sacoAll[sacoAll.length-1].match(/([0-9]+)/):null;"
                         + "return 'meta='+(goalM?goalM[1]+'/'+goalM[2]:'?')+',saco='+(sacoM?sacoM[1]:'?')"
                         + "+' dom='+document.querySelectorAll('*').length"
@@ -2684,6 +2685,67 @@ public final class SheinExtension {
         }
         String r = result[0] == null ? "" : result[0];
         return "null".equals(r) ? "" : r;
+    }
+
+    /**
+     * One real native tap (DOWN/UP, same point, no move) on the dog
+     * WebView at the given percent coordinates. The H5 game ignores
+     * DOM click() (dev.8: goal stayed 0/3) but answers a real touch
+     * like Kyra's finger; with no MOVE the page cannot scroll, shift
+     * or trap her, and back/X keep working.
+     */
+    static boolean tapDogWebView(final int xPct, final int yPct) {
+        final boolean[] ok = {false};
+        final CountDownLatch latch = new CountDownLatch(1);
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    WebView target = null;
+                    for (WebView w : findWebViewsMain()) {
+                        if (w.isShown() && webViewIsDog(w)) {
+                            target = w;
+                            break;
+                        }
+                    }
+                    if (target == null || target.getWidth() <= 0
+                            || target.getHeight() <= 0) {
+                        latch.countDown();
+                        return;
+                    }
+                    float x = target.getWidth() * xPct / 100f;
+                    float y = target.getHeight() * yPct / 100f;
+                    long now = SystemClock.uptimeMillis();
+                    MotionEvent down = MotionEvent.obtain(now, now,
+                            MotionEvent.ACTION_DOWN, x, y, 0);
+                    target.dispatchTouchEvent(down);
+                    down.recycle();
+                    final WebView web = target;
+                    final float fx = x;
+                    final float fy = y;
+                    final long downAt = now;
+                    main.postDelayed(new Runnable() {
+                        public void run() {
+                            try {
+                                long upAt = SystemClock.uptimeMillis();
+                                MotionEvent up = MotionEvent.obtain(downAt,
+                                        upAt, MotionEvent.ACTION_UP, fx, fy, 0);
+                                web.dispatchTouchEvent(up);
+                                up.recycle();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, 90);
+                    ok[0] = true;
+                } catch (Throwable ignored) {
+                }
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(3, TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
+        return ok[0];
     }
 
     private static void maybeStartDogNursery(final Activity a) {
@@ -2810,8 +2872,37 @@ public final class SheinExtension {
                             String before = "";
                             int bar = label.indexOf('|');
                             if (bar >= 0) {
-                                before = label.substring(bar + 1);
+                                String rest = label.substring(bar + 1);
                                 label = label.substring(0, bar);
+                                int bar2 = rest.indexOf('|');
+                                before = bar2 >= 0
+                                        ? rest.substring(0, bar2) : rest;
+                                if (bar2 >= 0) {
+                                    ErrorLog.log("guarderia", "toque en "
+                                            + rest.substring(bar2 + 1)
+                                            + " (" + label + ")");
+                                }
+                            }
+                            // Real native tap at the located point;
+                            // DOM click() never fed the puppy.
+                            int at = label.lastIndexOf('@');
+                            int comma = at >= 0
+                                    ? label.indexOf(',', at) : -1;
+                            if (at < 0 || comma < 0) break;
+                            int xPct;
+                            int yPct;
+                            try {
+                                xPct = Integer.parseInt(
+                                        label.substring(at + 1, comma));
+                                yPct = Integer.parseInt(
+                                        label.substring(comma + 1));
+                            } catch (Throwable t) {
+                                break;
+                            }
+                            if (!tapDogWebView(xPct, yPct)) {
+                                ErrorLog.log("guarderia",
+                                        "sin WebView para tocar, se detiene");
+                                break;
                             }
                             if ("alimenta".equals(dogBaseLabel(label))
                                     && !before.isEmpty()) {
