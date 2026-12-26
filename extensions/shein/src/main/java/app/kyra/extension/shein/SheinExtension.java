@@ -65,6 +65,7 @@ public final class SheinExtension {
     public static final int FEATURE_CUSTOMIZE = 64;
     public static final int FEATURE_HIDE_EMAIL_BANNER = 128;
     public static final int FEATURE_HIDE_PROMOTED = 256;
+    public static final int FEATURE_DOG_NURSERY = 512;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -74,6 +75,7 @@ public final class SheinExtension {
     static final String TOAST_REWARD_CLAIMED = "toastRewardClaimed";
     static final String TOAST_GAMES_SEARCHING = "toastGamesSearching";
     static final String TOAST_REWARD_WIDGET_POPUP = "toastRewardWidgetPopup";
+    static final String TOAST_DOG_NURSERY = "toastDogNursery";
 
     private static final String TAG = "MorpheShein";
     private static final String PREFS = "morphe_shein";
@@ -97,6 +99,9 @@ public final class SheinExtension {
     private static final Set<Object> runningSheets =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile long lastGiftBoxClickAt;
+    private static volatile boolean dogRunning;
+    private static volatile long lastDogStart;
+    private static volatile boolean dogToastShown;
     private static volatile long lastRewardClaimToastAt;
 
     private SheinExtension() {
@@ -114,6 +119,8 @@ public final class SheinExtension {
         try {
             ctx = context.getApplicationContext();
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            ErrorLog.log("inicio", "mod iniciado, SHEIN "
+                    + ErrorLog.appVersion() + ", funciones " + features);
             if (context instanceof Application) {
                 ((Application) context).registerActivityLifecycleCallbacks(
                         new Application.ActivityLifecycleCallbacks() {
@@ -182,7 +189,10 @@ public final class SheinExtension {
     /** Called at the start of SHEIN's promo popup entry points. */
     public static boolean shouldBlockPromoPopup() {
         boolean block = featureOn(FEATURE_PROMO_POPUPS, "promoPopups");
-        if (block) toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+        if (block) {
+            ErrorLog.log("popup", "bloqueado en la entrada promocional");
+            toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+        }
         return block;
     }
 
@@ -313,6 +323,8 @@ public final class SheinExtension {
                     scan(a);
                 } catch (Throwable t) {
                     Log.w(TAG, "scan fail", t);
+                    ErrorLog.log("error", "scan: "
+                            + t.getClass().getSimpleName());
                 }
                 main.postDelayed(this, 900);
             }
@@ -370,7 +382,12 @@ public final class SheinExtension {
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
                 || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
-        if (featureOn(FEATURE_DAILY_REWARDS, "dailyRewards")) maybeStartGames(a);
+        boolean dogScreen = featureOn(FEATURE_DOG_NURSERY, "dogNursery")
+                && isDogScreen(decorText);
+        if (dogScreen) maybeStartDogNursery(a);
+        if (!dogScreen && featureOn(FEATURE_DAILY_REWARDS, "dailyRewards")) {
+            maybeStartGames(a);
+        }
     }
 
     // ---------- generic view helpers ----------
@@ -541,7 +558,16 @@ public final class SheinExtension {
                 "shop now", "buy now", "promocion", "promotion",
                 "recompensas grandes", "big rewards", "gira y gana",
                 "ruleta", "lucky draw", "sorteo", "producto gratis",
-                "free item", "credito de", "hasta $", "up to $"};
+                "free item", "credito de", "hasta $", "up to $",
+                "felicidades", "congratulations", "% de descuento",
+                "% discount", "ultimo dia", "last day",
+                "mejor oferta actual", "best current offer",
+                "no te pierdas", "dont miss", "don't miss",
+                "disfruta esta oferta", "enjoy this offer",
+                "omitir por ahora", "skip for now", "total ahorrado",
+                "total saved", "ofertas del carrito", "cart offers",
+                "aplica automaticamente los mejores descuentos",
+                "best discounts applied automatically"};
         int hits = 0;
         for (String s : k) if (t.contains(s)) hits++;
         // One unmistakable phrase, or two weaker ones together, so a
@@ -555,7 +581,17 @@ public final class SheinExtension {
                 || t.contains("devolucion de credito")
                 || t.contains("cupones de alto valor")
                 || t.contains("usuarios preferenciales")
-                || t.contains("tu regalo");
+                || t.contains("tu regalo")
+                || t.contains("mejor oferta actual")
+                || t.contains("disfruta esta oferta")
+                || t.contains("omitir por ahora")
+                || t.contains("best current offer")
+                || t.contains("enjoy this offer")
+                || t.contains("skip for now")
+                || (t.contains("felicidades")
+                        && t.contains("de descuento"))
+                || (t.contains("congratulations")
+                        && t.contains("discount"));
     }
 
     /**
@@ -582,9 +618,17 @@ public final class SheinExtension {
 
     /** View classes that are promotional dialogs/overlays by construction. */
     static boolean promoDialogClass(String cn) {
-        if (cn.contains("Checkout") || cn.contains("Cashier")
-                || cn.contains("SuiAlertDialog") || cn.contains("VerifyWebDialog")
+        if (cn.contains("Cashier") || cn.contains("SuiAlertDialog")
+                || cn.contains("VerifyWebDialog")
                 || cn.contains("AgeVerification")) return false;
+        // Plain checkout/payment dialogs are functional, but the
+        // retention/offer sheets shown over cart and checkout are
+        // promotional even when their class name says Checkout.
+        if (cn.contains("Checkout") && !cn.contains("Retention")
+                && !cn.contains("Promotion") && !cn.contains("Benefit")
+                && !cn.contains("Offer") && !cn.contains("Detainment")) {
+            return false;
+        }
         String[] k = {"StaticPopupComponent", "pop/render/component/WebViewComponent",
                 "MeFreeGiftDialog", "MeMemberPaybackDialog", "MeOrderRetentionDialog",
                 "MemberCardRenewDialog", "JoinClubBottomPopupDialog",
@@ -597,7 +641,10 @@ public final class SheinExtension {
                 "CartCheckoutGuideDialog", "CouponReceiveTipDialog",
                 "ShopCartGiftRententionDialog", "NewProductRecommendDialog",
                 "FloatingLure", "CartLure", "LureWidget", "HomeFloating",
-                "FloatingLayer"};
+                "FloatingLayer", "RetentionDialog", "ExitBenefitDialog",
+                "LiveRetainDialog", "StrategyPopupLayer",
+                "PopupLayerDialogTask", "CartPopupCoordinator",
+                "TradeFlowCouponNonBlockingDialog"};
         for (String s : k) if (cn.contains(s)) return true;
         return false;
     }
@@ -638,19 +685,25 @@ public final class SheinExtension {
         try {
             String text = visibleViewText(root);
             if (text.isEmpty() && root == decor) return;
-            if (functionalDialog(text) || isCouponSheet(root, text)) return;
-            // The streak gift box / points popup are claimed by the
-            // reward feature; never just close them here.
-            if (isGiftBoxPopup(text) || isRewardPopup(text)) return;
 
             if (root != decor) {
-                // Separate dialog window: promo wording or a known
-                // promotional dialog class anywhere inside is enough.
+                // Separate dialog window: the window itself is the
+                // overlay, so functional/reward checks apply to it.
+                if (functionalDialog(text) || isCouponSheet(root, text)) return;
+                // The streak gift box / points popup are claimed by the
+                // reward feature; never just close them here.
+                if (isGiftBoxPopup(text) || isRewardPopup(text)) return;
                 if (strongPromoText(text) || hasPromoDialogClass(root)) {
-                    closePromoOverlay(root, decor);
+                    closePromoOverlay(root, decor, text);
                 }
                 return;
             }
+            // Overlay inside the activity window. Do NOT judge it by the
+            // whole page text: the cart page behind a discount sheet
+            // says "200 Punto", which with the sheet's "Felicidades"
+            // faked the points popup and protected the sheet; a
+            // checkout page likewise fakes functional wording. The
+            // checks below run on the overlay candidate's own text.
             // Overlay inside the activity window: find promo text or a
             // promotional dialog view, then climb to the overlay
             // container (big, but clearly not the whole page).
@@ -665,11 +718,24 @@ public final class SheinExtension {
                 }
                 if (!seed) continue;
                 View candidate = overlayContainer(x, decor);
-                if (candidate == null) continue;
+                if (candidate == null) {
+                    ErrorLog.log("popup", "promocional detectado pero sin "
+                            + "contenedor cerrable: "
+                            + visibleViewText(x).substring(0,
+                                    Math.min(60, visibleViewText(x).length())));
+                    continue;
+                }
                 String ownText = visibleViewText(candidate);
-                if (functionalDialog(ownText) || isGiftBoxPopup(ownText)
-                        || isRewardPopup(ownText)) continue;
-                if (closePromoOverlay(candidate, decor)) return;
+                if (isCouponSheet(candidate, ownText)
+                        || functionalDialog(ownText)
+                        || isGiftBoxPopup(ownText)
+                        || isRewardPopup(ownText)) {
+                    ErrorLog.log("popup", "no cerrado, parece funcional: "
+                            + ownText.substring(0,
+                                    Math.min(60, ownText.length())));
+                    continue;
+                }
+                if (closePromoOverlay(candidate, decor, ownText)) return;
             }
         } catch (Throwable ignored) {
         }
@@ -716,29 +782,46 @@ public final class SheinExtension {
      * top-right corner, picture or text), or hide the overlay when it
      * has no usable X. Never taps buy/spin/join controls.
      */
-    private static boolean closePromoOverlay(View candidate, View decor) {
+    private static boolean closePromoOverlay(View candidate, View decor,
+                                             String ownText) {
         if (candidate == null || candidate == decor) return false;
+        String what = ownText == null ? "" : ownText.substring(0,
+                Math.min(60, ownText.length()));
         View close = findCloseX(candidate);
         if (close != null) {
             try {
                 if (close.performClick()) {
+                    ErrorLog.log("popup", "cerrado con la X: " + what);
                     toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
                     return true;
                 }
             } catch (Throwable ignored) {
             }
         }
+        // "Skip for now" is the sheet's own way out on checkout offers;
+        // the offer button itself ("Disfruta esta oferta") is never tapped.
+        if (clickExact(candidate, "omitir por ahora")
+                || clickExact(candidate, "skip for now")
+                || clickExact(candidate, "ahora no")
+                || clickExact(candidate, "not now")) {
+            ErrorLog.log("popup", "omitido con Omitir por ahora: " + what);
+            toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
+            return true;
+        }
         // Text close buttons anywhere in the overlay, as before.
         if (clickExact(candidate, "cerrar") || clickExact(candidate, "close")
                 || clickExact(candidate, "x") || clickExact(candidate, "×")) {
+            ErrorLog.log("popup", "cerrado con boton de texto: " + what);
             toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
             return true;
         }
         if (candidate.getVisibility() == View.VISIBLE) {
             candidate.setVisibility(View.GONE);
+            ErrorLog.log("popup", "ocultado sin X usable: " + what);
             toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
             return true;
         }
+        ErrorLog.log("popup", "no se pudo cerrar: " + what);
         return false;
     }
 
@@ -832,6 +915,7 @@ public final class SheinExtension {
         long now = System.currentTimeMillis();
         if (now - lastRewardClaimToastAt < 10000) return;
         lastRewardClaimToastAt = now;
+        ErrorLog.log("recompensa", "recompensa de racha/puntos reclamada");
         toast(t("Recompensa reclamada", "Reward claimed"), true, TOAST_REWARD_CLAIMED);
     }
 
@@ -1011,13 +1095,14 @@ public final class SheinExtension {
                         + "if(rewardOn&&reward){var b2=findBtn(['entendido','got it']);if(b2){var now2=Date.now();if(window.__morpheRewardAt&&now2-window.__morpheRewardAt<2000)return 'rewardwait';window.__morpheRewardAt=now2;hideOverlay(b2);b2.click();return 'reward';}}"
                         + "if(rewardOn&&(body.indexOf('agrega el widget')>=0||body.indexOf('widget a tu pantalla de inicio')>=0)){ for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);  if(t==='agregar ahora')continue;  if(t==='x'||t==='\\u00d7'||t==='cerrar'||t==='close'){var r=e.getBoundingClientRect();   if(r.width>=8&&r.height>=8){e.click();return 'widget';}}}"
                         + " for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent);  if(t.indexOf('agrega el widget')>=0&&t.length<220){var c=e;   for(var k=0;k<6&&c.parentElement;k++){var pt=norm(c.parentElement.innerText||'');    if(pt.length>=220)break;c=c.parentElement;}   c.style.display='none';return 'widget';}}}"
-                        + "if(promoOn){var phrases=['tu regalo especial','tu regalo','regalo especial','devolucion de credito','gira recomp','jackpot','usuarios preferenciales','cupones de alto valor','shein saver','shein club','unete ahora','join now','spin to win','lucky draw','ruleta','sorteo','oferta exclusiva','exclusive offer','vence en','expires in','comprar ahora','shop now','solo para ti','just for you','promocion','promotion'];"
+                        + "if(promoOn){var phrases=['tu regalo especial','tu regalo','regalo especial','devolucion de credito','gira recomp','jackpot','usuarios preferenciales','cupones de alto valor','shein saver','shein club','unete ahora','join now','spin to win','lucky draw','ruleta','sorteo','oferta exclusiva','exclusive offer','vence en','expires in','comprar ahora','shop now','solo para ti','just for you','promocion','promotion','felicidades','de descuento','ultimo dia','mejor oferta actual','no te pierdas','disfruta esta oferta','omitir por ahora','total ahorrado','congratulations','last day','best current offer','enjoy this offer','skip for now'];"
                         + "var func=['iniciar sesion','login','contrasena','password','privacidad','privacy','finalizar compra','checkout','captcha','codigo de verificacion','permiso','permission','mis cupones','aplicar cupon','direccion de envio','cerrar sesion'];"
                         + "var hits=function(t){var n=0;for(var i=0;i<phrases.length;i++)if(t.indexOf(phrases[i])>=0)n++;return n;};"
                         + "var isFunc=function(t){for(var i=0;i<func.length;i++)if(t.indexOf(func[i])>=0)return true;return false;};"
                         + "for(var i=0;i<els.length;i++){var e=els[i];var t=txt(e);if(t.length<4||t.length>700)continue;if(hits(t)<1)continue;"
                         + "var ov=null,c=e;while(c&&c!==document.body){var ct=txt(c);if(ct.length>800||isFunc(ct))break;var cs=window.getComputedStyle(c);var r=c.getBoundingClientRect();if((cs.position==='fixed'||cs.position==='absolute')&&r.height>=window.innerHeight*0.3&&r.width>=window.innerWidth*0.5)ov=c;c=c.parentElement;}"
                         + "if(!ov)continue;var ot=txt(ov);if(isFunc(ot)||hits(ot)<1)continue;"
+                        + "var skip=findBtn(['omitir por ahora','skip for now','ahora no','not now']);if(skip&&ov.contains(skip)){skip.click();return 'promo';}"
                         + "var orc=ov.getBoundingClientRect();var inner=ov.querySelectorAll('button,a,[role=button],div,span,img,svg,i');var closed=false;"
                         + "for(var j=0;j<inner.length;j++){var x=inner[j];var xt=txt(x);if(!(xt===''||xt==='x'||xt==='\u00d7'||xt==='cerrar'||xt==='close'))continue;var xr=x.getBoundingClientRect();if(xr.width<14||xr.height<14||xr.width>96||xr.height>96)continue;var cx=xr.left+xr.width/2,cy=xr.top+xr.height/2;if(cx<orc.left+orc.width*0.7||cy>orc.top+orc.height*0.25)continue;x.click();closed=true;break;}"
                         + "if(!closed)ov.style.display='none';return 'promo';}}"
@@ -1033,6 +1118,7 @@ public final class SheinExtension {
                             } else if (r.equals("widget")) {
                                 toast(t("Popup omitido: widget", "Popup skipped: widget"), true, TOAST_REWARD_WIDGET_POPUP);
                             } else if (r.equals("promo")) {
+                                ErrorLog.log("popup", "cerrado en pagina web/H5");
                                 toast(t("Popup omitido", "Popup skipped"), true, TOAST_PROMO_POPUP);
                             }
                         } catch (Throwable ignored) {
@@ -1902,6 +1988,7 @@ public final class SheinExtension {
                             "★ Best applied · extra saving $"
                                     + String.format(Locale.US, "%.2f", saving)),
                     0xFF2E7D32);
+            ErrorLog.log("cupones", "un cupon mejoro el ahorro y quedo aplicado");
             panelTitle(t("Mejor cupón aplicado: " + best,
                     "Best coupon applied: " + best));
             if (!best.equals(lastApplied) && sheetAlive(root)) {
@@ -1926,6 +2013,9 @@ public final class SheinExtension {
                 });
                 Thread.sleep(1500);
             }
+            ErrorLog.log("cupones", baseline > 0
+                    ? "ningun cupon supero al recomendado"
+                    : "ningun cupon funciono en esta corrida");
             panelTitle(baseline > 0
                     ? t("Ningún cupón superó al recomendado",
                             "No coupon beat the recommended one")
@@ -2129,6 +2219,7 @@ public final class SheinExtension {
                         }
                         String text = screenText();
                         if (gamesStopText(text)) {
+                            ErrorLog.log("juegos", "detenido por captcha/bloqueo/pago");
                             toast(t("Juegos: detenido por captcha/bloqueo/pago",
                                     "Games: stopped by captcha/block/payment"), false, TOAST_REWARD_CLAIMED);
                             break;
@@ -2181,8 +2272,11 @@ public final class SheinExtension {
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "games fail", t);
+                    ErrorLog.log("error", "juegos: "
+                            + t.getClass().getSimpleName());
                 } finally {
                     gamesRunning = false;
+                    ErrorLog.log("juegos", "sesion terminada, reclamos: " + taps);
                     if (taps > 0) {
                         toast(t("Juegos: " + taps + " reclamo(s) en esta sesión",
                                 "Games: " + taps + " claim(s) this session"), false, TOAST_REWARD_CLAIMED);
@@ -2190,6 +2284,281 @@ public final class SheinExtension {
                         gamesNoButtonsToastShown = true;
                         toast(t("Juegos: sin botones de reclamo visibles",
                                 "Games: no claim buttons visible"), true, TOAST_REWARD_CLAIMED);
+                    }
+                }
+            }
+        }).start();
+    }
+
+    // ---------- dog nursery (Guarderia Canina) ----------
+    // Verified in SHEIN 15.0.1: the nursery is an H5 game under
+    // /ugrowth/game/dog/<campaign> (mx-puppykeep0220 for Mexico), so
+    // its care buttons live in the WebView DOM when it exposes them.
+    // Foreground only, while the user has the nursery open: no
+    // background farming, pauses and a per-session cap, and it stops
+    // on captcha, payment or watch-an-ad prompts. Buy/pay/ad/invite
+    // controls are never tapped.
+
+    static boolean isDogText(String t) {
+        return t.contains("guarderia canina") || t.contains("puppykeep")
+                || t.contains("alimenta a tu perrito")
+                || t.contains("alimenta a tu mascota")
+                || t.contains("dog nursery") || t.contains("puppy nursery")
+                || t.contains("feed your puppy") || t.contains("feed your pet");
+    }
+
+    static boolean webViewIsDog(WebView w) {
+        try {
+            String u = norm(String.valueOf(w.getUrl()));
+            return u.contains("ugrowth/game/dog") || u.contains("puppykeep");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isDogScreen(String decorText) {
+        if (isDogText(decorText)) return true;
+        for (WebView w : findWebViewsMain()) {
+            if (w.isShown() && webViewIsDog(w)) return true;
+        }
+        return false;
+    }
+
+    static boolean dogDenyLabel(String t) {
+        String[] k = {"comprar", "pagar", "pay", "buy", "checkout",
+                "ver anuncio", "ver un anuncio", "watch ad", "watch an ad",
+                "anuncio", "video", "invitar", "invite", "compartir",
+                "share", "canjear", "intercambiar", "exchange",
+                "anadir al carrito", "add to cart", "confirmar pedido",
+                "recargar", "top up", "suscribir", "subscribe"};
+        for (String s : k) if (t.contains(s)) return true;
+        return false;
+    }
+
+    /** Safe care actions the nursery exposes, ES/EN. */
+    static boolean isDogCareLabel(String t) {
+        if (t.isEmpty() || t.length() > 40 || dogDenyLabel(t)) return false;
+        String[] k = {"alimentar", "dar de comer", "dale de comer",
+                "comida", "jugar", "acariciar", "banar", "pasear",
+                "recoger", "reclamar", "obtener recompensa",
+                "recibir recompensa", "entendido", "feed", "play",
+                "pet the", "bathe", "bath", "walk", "collect", "claim",
+                "got it"};
+        for (String s : k) if (t.contains(s)) return true;
+        return t.equals("cerrar") || t.equals("close");
+    }
+
+    static View findDogButtonMain() {
+        for (View r : allWindowRoots()) {
+            List<View> all = new ArrayList<>();
+            collectViews(r, all, 0);
+            for (View x : all) {
+                if (x.getVisibility() != View.VISIBLE || !x.isShown()) continue;
+                String t = "";
+                if (x instanceof TextView) t = norm(String.valueOf(((TextView) x).getText()));
+                if (t.isEmpty()) t = norm(String.valueOf(x.getContentDescription()));
+                if (!isDogCareLabel(t)) continue;
+                View cur = x;
+                for (int i = 0; i < 5 && cur != null; i++) {
+                    if (cur.isClickable() && cur.isEnabled()) {
+                        cur.setTag(7712403, t);
+                        return cur;
+                    }
+                    cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Click one care button inside the nursery H5 page. Returns its
+     * label, "stop:<reason>" on captcha/payment/ad, or
+     * "none:<canvas count>" when no care button is exposed, so the
+     * Errors log can tell a canvas game from a missed button.
+     */
+    static String clickWebDogButton() {
+        final String[] result = {""};
+        final CountDownLatch latch = new CountDownLatch(1);
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    WebView target = null;
+                    for (WebView w : findWebViewsMain()) {
+                        if (w.isShown() && webViewIsDog(w)) {
+                            target = w;
+                            break;
+                        }
+                    }
+                    if (target == null) {
+                        latch.countDown();
+                        return;
+                    }
+                    String js = "(function(){try{"
+                            + "var norm=function(s){return (s||'').toString().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().trim();};"
+                            + "var body=norm(document.body?document.body.innerText:'');"
+                            + "if(body.indexOf('captcha')>=0||body.indexOf('verificacion de seguridad')>=0)return 'stop:captcha';"
+                            + "if(body.indexOf('datos de pago')>=0||body.indexOf('confirmar pago')>=0||body.indexOf('introduce tu tarjeta')>=0)return 'stop:pago';"
+                            + "var deny=['comprar','pagar','pay','buy','checkout','ver anuncio','watch ad','anuncio','video','invitar','invite','compartir','share','canjear','intercambiar','exchange','recargar','suscribir','subscribe'];"
+                            + "var keys=['alimentar','dar de comer','dale de comer','comida','jugar','acariciar','banar','pasear','recoger','reclamar','obtener recompensa','recibir recompensa','entendido','feed','play','pet the','bathe','bath','walk','collect','claim','got it'];"
+                            + "var els=document.querySelectorAll('button,a,[role=button],div,span');"
+                            + "var best=null,bestT='',bestArea=1e18;"
+                            + "for(var i=0;i<els.length;i++){var e=els[i];var t=norm(e.innerText||e.textContent);"
+                            + "if(!t||t.length>40)continue;var bad=false;"
+                            + "for(var d=0;d<deny.length;d++)if(t.indexOf(deny[d])>=0)bad=true;if(bad)continue;"
+                            + "var hit=false;for(var k=0;k<keys.length;k++)if(t.indexOf(keys[k])>=0)hit=true;"
+                            + "if(!hit)continue;var r=e.getBoundingClientRect();"
+                            + "if(r.width<8||r.height<8)continue;"
+                            + "var st=window.getComputedStyle(e);if(st.visibility==='hidden'||st.display==='none')continue;"
+                            + "var area=r.width*r.height;if(area<bestArea){bestArea=area;best=e;bestT=t;}}"
+                            + "if(best){best.click();return bestT;}"
+                            + "if(body.indexOf('ver anuncio')>=0||body.indexOf('watch ad')>=0)return 'stop:anuncio';"
+                            + "return 'none:'+document.querySelectorAll('canvas').length;"
+                            + "}catch(err){return 'none:0';}})()";
+                    target.evaluateJavascript(js, new android.webkit.ValueCallback<String>() {
+                        public void onReceiveValue(String v) {
+                            try {
+                                result[0] = v == null ? "" : v.replaceAll("^\"|\"$", "").trim();
+                            } catch (Throwable ignored) {
+                            }
+                            latch.countDown();
+                        }
+                    });
+                    main.postDelayed(new Runnable() {
+                        public void run() {
+                            latch.countDown();
+                        }
+                    }, 2500);
+                } catch (Throwable t) {
+                    latch.countDown();
+                }
+            }
+        });
+        try {
+            latch.await(4, TimeUnit.SECONDS);
+        } catch (Throwable ignored) {
+        }
+        String r = result[0] == null ? "" : result[0];
+        return "null".equals(r) ? "" : r;
+    }
+
+    private static void maybeStartDogNursery(final Activity a) {
+        if (dogRunning || a == null || a.isFinishing()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastDogStart < 8000) return;
+        lastDogStart = now;
+        dogRunning = true;
+        new Thread(new Runnable() {
+            public void run() {
+                int taps = 0;
+                Map<String, Integer> labelCounts = new HashMap<>();
+                Set<Object> clickedViews =
+                        Collections.newSetFromMap(new WeakHashMap<>());
+                Random rnd = new Random();
+                try {
+                    ErrorLog.log("guarderia", "pantalla de la Guarderia detectada");
+                    if (!dogToastShown) {
+                        dogToastShown = true;
+                        toast(t("Guardería: cuidando a tu perrito…",
+                                "Dog nursery: looking after your puppy…"),
+                                false, TOAST_DOG_NURSERY);
+                    }
+                    while (taps < 12) {
+                        Activity cur = current.get();
+                        if (cur == null || cur.isFinishing() || cur.isDestroyed()) break;
+                        if (!featureOn(FEATURE_DOG_NURSERY, "dogNursery")) break;
+                        String text = screenText();
+                        if (gamesStopText(text)) {
+                            ErrorLog.log("guarderia", "detenida por captcha/bloqueo/pago");
+                            break;
+                        }
+                        final boolean[] onDog = {isDogText(text)};
+                        final CountDownLatch l0 = new CountDownLatch(1);
+                        main.post(new Runnable() {
+                            public void run() {
+                                try {
+                                    if (!onDog[0]) {
+                                        for (WebView w : findWebViewsMain()) {
+                                            if (w.isShown() && webViewIsDog(w)) {
+                                                onDog[0] = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                                l0.countDown();
+                            }
+                        });
+                        l0.await(3, TimeUnit.SECONDS);
+                        if (!onDog[0]) break;
+
+                        String label = "";
+                        final View[] btn = {null};
+                        final CountDownLatch l2 = new CountDownLatch(1);
+                        main.post(new Runnable() {
+                            public void run() {
+                                try {
+                                    btn[0] = findDogButtonMain();
+                                } catch (Throwable ignored) {
+                                }
+                                l2.countDown();
+                            }
+                        });
+                        l2.await(3, TimeUnit.SECONDS);
+                        if (btn[0] != null && !clickedViews.contains(btn[0])) {
+                            label = String.valueOf(btn[0].getTag(7712403));
+                            Integer count = labelCounts.get(label);
+                            if (count != null && count >= 3) break;
+                            final View b = btn[0];
+                            final boolean[] ok = {false};
+                            final CountDownLatch l3 = new CountDownLatch(1);
+                            main.post(new Runnable() {
+                                public void run() {
+                                    try {
+                                        ok[0] = b.performClick();
+                                    } catch (Throwable ignored) {
+                                    }
+                                    l3.countDown();
+                                }
+                            });
+                            l3.await(3, TimeUnit.SECONDS);
+                            if (!ok[0]) break;
+                            clickedViews.add(b);
+                        } else {
+                            label = norm(clickWebDogButton());
+                            if (label.startsWith("stop:")) {
+                                ErrorLog.log("guarderia", "detenida: "
+                                        + label.substring(5));
+                                break;
+                            }
+                            if (label.startsWith("none:") || label.isEmpty()
+                                    || dogDenyLabel(label)) {
+                                ErrorLog.log("guarderia", "sin botones de "
+                                        + "cuidado visibles (" + label
+                                        + "); puede ser canvas/H5 sin botones");
+                                break;
+                            }
+                            Integer count = labelCounts.get(label);
+                            if (count != null && count >= 3) break;
+                        }
+                        taps++;
+                        Integer prev = labelCounts.get(label);
+                        labelCounts.put(label, prev == null ? 1 : prev + 1);
+                        ErrorLog.log("guarderia", "accion: " + label);
+                        Thread.sleep(1500 + rnd.nextInt(1500));
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "dog nursery fail", t);
+                    ErrorLog.log("error", "guarderia: "
+                            + t.getClass().getSimpleName());
+                } finally {
+                    dogRunning = false;
+                    ErrorLog.log("guarderia", "sesion terminada, acciones: " + taps);
+                    if (taps > 0) {
+                        toast(t("Guardería: " + taps + " cuidado(s) en esta sesión",
+                                "Dog nursery: " + taps + " care action(s) this session"),
+                                false, TOAST_DOG_NURSERY);
                     }
                 }
             }

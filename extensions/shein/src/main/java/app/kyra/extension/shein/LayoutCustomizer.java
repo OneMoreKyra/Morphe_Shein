@@ -227,6 +227,9 @@ final class LayoutCustomizer {
                         joinKeys(new ArrayList<>(hiddenItems)))
                 .apply();
         lastAppliedSignature = "";
+        ErrorLog.log("editor", "diseno guardado (" + screen + "): "
+                + hidden.size() + " secciones ocultas, "
+                + hiddenItems.size() + " elementos ocultos");
     }
 
     static void resetLayout(String screen) {

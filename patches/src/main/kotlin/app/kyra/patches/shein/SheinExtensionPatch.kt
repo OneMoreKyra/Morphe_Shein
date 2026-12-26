@@ -18,6 +18,7 @@ internal const val FEATURE_SETTINGS = 32
 internal const val FEATURE_CUSTOMIZE = 64
 internal const val FEATURE_HIDE_EMAIL_BANNER = 128
 internal const val FEATURE_HIDE_PROMOTED = 256
+internal const val FEATURE_DOG_NURSERY = 512
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -118,6 +119,17 @@ val hidePromotedProductsPatch =
             "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
                 "home screen. Your searches are not touched.",
         feature = FEATURE_HIDE_PROMOTED,
+    )
+
+@Suppress("unused")
+val dogNurseryPatch =
+    featurePatch(
+        name = "Automatic dog nursery care",
+        description =
+            "Helps look after your puppy while you have the dog nursery open: " +
+                "feeding, playing and collecting rewards with pauses. It never " +
+                "buys anything or watches ads for you.",
+        feature = FEATURE_DOG_NURSERY,
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings

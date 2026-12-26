@@ -1,7 +1,11 @@
 package app.kyra.extension.shein;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -20,6 +24,7 @@ import android.view.ViewParent;
 import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -31,7 +36,8 @@ import android.widget.TextView;
  * Full-screen mod settings, styled like SHEIN's own settings: white header
  * with a back arrow, light grey background, white rounded cards and the
  * SHEIN pink accent on the switches and the save button. Organized in
- * sections (Features / Toasts / Coupons) with a tab bar instead of one
+ * sections (Features / Automation / Toasts / Coupons / Errors) with a
+ * tab bar instead of one
  * long scroll; the Toasts section has a switch per kind of status
  * message, under the master "show toast as status" switch (toasts are
  * off by default). Each feature row carries a small sub-line with a
@@ -56,6 +62,7 @@ public final class SettingsActivity extends Activity {
     private final java.util.List<TextView> tabLabels = new java.util.ArrayList<>();
     private final java.util.List<View> tabUnderlines = new java.util.ArrayList<>();
     private final java.util.List<LinearLayout> sections = new java.util.ArrayList<>();
+    private TextView errorLogText;
 
     private int dp(float value) {
         return (int) (value * density + 0.5f);
@@ -89,15 +96,24 @@ public final class SettingsActivity extends Activity {
         int features = SheinExtension.featuresMask();
         boolean hasCoupons = (features & SheinExtension.FEATURE_COUPONS) != 0;
 
-        // Section tab bar: Features / Toasts / Coupons.
+        // Section tab bar: Features / Automation / Toasts / Coupons /
+        // Errors, horizontally scrollable so five tabs fit narrow screens.
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setBackgroundColor(Color.WHITE);
+        tabScroll.setElevation(dp(1));
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         tabBar.setBackgroundColor(Color.WHITE);
-        tabBar.setElevation(dp(1));
-        root.addView(tabBar);
+        tabScroll.addView(tabBar, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(tabScroll);
         addTab(tabBar, SheinExtension.t("Funciones", "Features"));
+        addTab(tabBar, SheinExtension.t("Automatización", "Automation"));
         addTab(tabBar, SheinExtension.t("Toasts", "Toasts"));
         if (hasCoupons) addTab(tabBar, SheinExtension.t("Cupones", "Coupons"));
+        addTab(tabBar, SheinExtension.t("Errores", "Errors"));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -122,38 +138,6 @@ public final class SettingsActivity extends Activity {
                             "Affects the ads and offers that pop up when you open the app or while shopping."),
                     "sui_icon_activity", "sui_icon_flashsale",
                     "sui_img_exclusiveoffer_16px");
-        }
-        if (hasCoupons) {
-            first = featureToggleRow(featuresCard, first,
-                    SheinExtension.t("Cupones automáticos", "Automatic coupons"),
-                    "coupons",
-                    SheinExtension.t(
-                            "Afecta a la hoja «Mis cupones» al pagar: prueba códigos y deja aplicado el mejor.",
-                            "Affects the \u201cMy coupons\u201d sheet at checkout: it tries codes and keeps the best one applied."),
-                    "sui_icon_coupon_discount", "sui_icon_coupon_orange",
-                    "sui_icon_me_coupon");
-        }
-        if ((features & SheinExtension.FEATURE_DAILY_REWARDS) != 0) {
-            first = featureToggleRow(featuresCard, first,
-                    SheinExtension.t("Recompensas diarias y juegos",
-                            "Daily rewards and games"),
-                    "dailyRewards",
-                    SheinExtension.t(
-                            "Afecta a la pantalla de puntos: la racha diaria, el registro diario y los juegos.",
-                            "Affects the points screen: the daily streak, the daily check-in and the games."),
-                    "sui_icon_home_check_in_gold", "ic_two_gold_coin",
-                    "sui_icon_points_orange");
-        }
-        if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
-            first = featureToggleRow(featuresCard, first,
-                    SheinExtension.t("Sin popups de recompensas ni widget",
-                            "No reward or widget popups"),
-                    "rewardWidgetPopups",
-                    SheinExtension.t(
-                            "La caja de regalo de la racha se reclama sola y el aviso para agregar el widget se cierra sin interrumpirte.",
-                            "The streak gift box is claimed for you and the add-the-widget prompt is dismissed without interrupting you."),
-                    "ic_gift_box", "sui_icon_me_free_gift",
-                    "checkout_img_club_gift");
         }
         boolean hasCustomize =
                 (features & SheinExtension.FEATURE_CUSTOMIZE) != 0;
@@ -194,7 +178,7 @@ public final class SettingsActivity extends Activity {
         }
         if (hasCustomize
                 || (features & SheinExtension.FEATURE_HIDE_PROMOTED) != 0) {
-            featureToggleRow(featuresCard, first,
+            first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Ocultar productos promocionados",
                             "Hide promoted products"),
                     "hidePromotedProducts",
@@ -205,6 +189,66 @@ public final class SettingsActivity extends Activity {
                     "sui_icon_flashsale", "ic_widget_flash_super_deal",
                     "sui_icon_activity");
         }
+
+
+        // --- Section: Automation ---
+        // Everything that acts for the user lives here: automatic
+        // coupons, daily rewards/streak box and the dog nursery, with
+        // room for the next automation features. Same saved keys and
+        // defaults as when these switches lived under Features.
+        LinearLayout automationSection = section(content);
+        LinearLayout automationCard = card(automationSection,
+                SheinExtension.t("Automatización", "Automation"));
+        boolean autoFirst = true;
+        if (hasCoupons) {
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t("Cupones automáticos", "Automatic coupons"),
+                    "coupons",
+                    SheinExtension.t(
+                            "Afecta a la hoja «Mis cupones» al pagar: prueba códigos y deja aplicado el mejor.",
+                            "Affects the \u201cMy coupons\u201d sheet at checkout: it tries codes and keeps the best one applied."),
+                    "sui_icon_coupon_discount", "sui_icon_coupon_orange",
+                    "sui_icon_me_coupon");
+        }
+        if ((features & SheinExtension.FEATURE_DAILY_REWARDS) != 0) {
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t("Recompensas diarias y juegos",
+                            "Daily rewards and games"),
+                    "dailyRewards",
+                    SheinExtension.t(
+                            "Afecta a la pantalla de puntos: la racha diaria, el registro diario y los juegos.",
+                            "Affects the points screen: the daily streak, the daily check-in and the games."),
+                    "sui_icon_home_check_in_gold", "ic_two_gold_coin",
+                    "sui_icon_points_orange");
+        }
+        if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t("Sin popups de recompensas ni widget",
+                            "No reward or widget popups"),
+                    "rewardWidgetPopups",
+                    SheinExtension.t(
+                            "La caja de regalo de la racha se reclama sola y el aviso para agregar el widget se cierra sin interrumpirte.",
+                            "The streak gift box is claimed for you and the add-the-widget prompt is dismissed without interrupting you."),
+                    "ic_gift_box", "sui_icon_me_free_gift",
+                    "checkout_img_club_gift");
+        }
+        if ((features & SheinExtension.FEATURE_DOG_NURSERY) != 0) {
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t("Guardería Canina automática",
+                            "Automatic dog nursery care"),
+                    "dogNursery",
+                    SheinExtension.t(
+                            "Cuando abres la Guardería, te ayuda a cuidar a tu perrito: alimentar, jugar y recoger recompensas con pausas. Solo mientras la tienes abierta; nunca compra ni ve anuncios por ti.",
+                            "When you open the dog nursery, it helps look after your puppy: feeding, playing and collecting rewards with pauses. Only while you have it open; it never buys anything or watches ads for you."),
+                    "dog_heart_bubble", "feed_dog_cat_doudi",
+                    "sui_icon_home_check_in_gold");
+        }
+        LinearLayout soonCard = card(automationSection,
+                SheinExtension.t("Próximas automatizaciones",
+                        "More automation coming"));
+        soonCard.addView(note(SheinExtension.t(
+                "Aquí irán apareciendo las próximas funciones que actúan por ti, cada una con su interruptor.",
+                "Upcoming features that act for you will appear here, each with its own switch.")));
 
         // --- Section: Toasts ---
         LinearLayout toastsSection = section(content);
@@ -247,10 +291,15 @@ public final class SettingsActivity extends Activity {
                     SheinExtension.TOAST_GAMES_SEARCHING, false);
         }
         if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
-            toggleRow(toastCard, toastFirst,
+            toastFirst = toggleRow(toastCard, toastFirst,
                     SheinExtension.t("Popup de recompensa o widget oculto",
                             "Reward or widget popup hidden"),
                     SheinExtension.TOAST_REWARD_WIDGET_POPUP, false);
+        }
+        if ((features & SheinExtension.FEATURE_DOG_NURSERY) != 0) {
+            toggleRow(toastCard, toastFirst,
+                    SheinExtension.t("Guardería Canina", "Dog nursery"),
+                    SheinExtension.TOAST_DOG_NURSERY, false);
         }
         toastCard.addView(note(SheinExtension.t(
                 "Cada aviso se puede activar o desactivar por separado. Vienen desactivados por defecto.",
@@ -403,6 +452,9 @@ public final class SettingsActivity extends Activity {
                     "Default is 10 minutes. The change applies right away.")));
         }
 
+        // --- Section: Errors ---
+        buildErrorsSection(content);
+
         TextView footer = note(SheinExtension.t(
                 "Los cambios se aplican al momento, sin reparchear.",
                 "Changes apply right away, no re-patching needed."));
@@ -412,6 +464,140 @@ public final class SettingsActivity extends Activity {
 
         selectTab(0);
         setContentView(root);
+    }
+
+
+    /**
+     * Errors tab: the local diagnostic log (last events, newest
+     * first), a button to report on GitHub Issues, and copy/clear.
+     * The log stays on the phone until the user pastes it somewhere.
+     */
+    private void buildErrorsSection(LinearLayout content) {
+        LinearLayout errorsSection = section(content);
+        LinearLayout card = card(errorsSection,
+                SheinExtension.t("Errores", "Errors"));
+        card.addView(note(SheinExtension.t(
+                "Aquí se guarda un registro corto de lo que hace el mod (popups cerrados, cupones, recompensas, Guardería) para poder diagnosticar fallos. Se guarda solo en tu teléfono, sin datos de tu cuenta ni de tus pedidos, y tú decides si lo pegas en un reporte.",
+                "A short log of what the mod does (popups closed, coupons, rewards, dog nursery) is kept here to help diagnose problems. It stays only on your phone, with no account or order data, and you decide whether to paste it into a report.")));
+
+        TextView report = new TextView(this);
+        report.setText(SheinExtension.t("Reportar un error",
+                "Report an error"));
+        report.setTextColor(Color.WHITE);
+        report.setTextSize(15);
+        report.setTypeface(Typeface.DEFAULT_BOLD);
+        report.setGravity(Gravity.CENTER);
+        report.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable reportBg = new GradientDrawable();
+        reportBg.setColor(PINK);
+        reportBg.setCornerRadius(dp(24));
+        report.setBackground(reportBg);
+        LinearLayout.LayoutParams reportLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        reportLp.setMargins(dp(16), dp(8), dp(16), dp(12));
+        report.setLayoutParams(reportLp);
+        report.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/OneMoreKyra/"
+                                    + "Morphe_Shein/issues")));
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        card.addView(report);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(dp(16), 0, dp(16), dp(12));
+        TextView copy = outlineButton(SheinExtension.t(
+                "Copiar registro", "Copy log"));
+        copy.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    ClipboardManager clipboard = (ClipboardManager)
+                            getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText(
+                                "Morphe SHEIN", ErrorLog.reportText()));
+                    }
+                    SheinExtension.toast(SheinExtension.t(
+                            "Registro copiado", "Log copied"), false);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        buttons.addView(copy, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView clear = outlineButton(SheinExtension.t(
+                "Borrar registro", "Clear log"));
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        clearLp.setMargins(dp(12), 0, 0, 0);
+        clear.setLayoutParams(clearLp);
+        clear.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                ErrorLog.clear();
+                refreshErrorLog();
+            }
+        });
+        buttons.addView(clear);
+        card.addView(buttons);
+
+        errorLogText = new TextView(this);
+        errorLogText.setTextSize(12);
+        errorLogText.setTextColor(TEXT);
+        errorLogText.setTypeface(Typeface.MONOSPACE);
+        errorLogText.setTextIsSelectable(true);
+        errorLogText.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable logBg = new GradientDrawable();
+        logBg.setColor(BACKGROUND);
+        logBg.setCornerRadius(dp(12));
+        errorLogText.setBackground(logBg);
+        LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        logLp.setMargins(dp(16), 0, dp(16), dp(16));
+        errorLogText.setLayoutParams(logLp);
+        card.addView(errorLogText);
+        refreshErrorLog();
+    }
+
+    private TextView outlineButton(String label) {
+        TextView button = new TextView(this);
+        button.setText(label);
+        button.setTextColor(PINK);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFFFF0F5);
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), PINK);
+        button.setBackground(bg);
+        return button;
+    }
+
+    /** Newest events first, capped so the tab stays readable. */
+    private void refreshErrorLog() {
+        if (errorLogText == null) return;
+        java.util.List<String> entries = ErrorLog.entries();
+        if (entries.isEmpty()) {
+            errorLogText.setText(SheinExtension.t(
+                    "Todavía no hay eventos. Usa la app un rato y vuelve aquí.",
+                    "No events yet. Use the app for a while and come back."));
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        int shown = 0;
+        for (int i = entries.size() - 1; i >= 0 && shown < 60; i--, shown++) {
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append(entries.get(i));
+        }
+        errorLogText.setText(sb.toString());
     }
 
     /** One section container inside the scroll content. */
@@ -443,13 +629,16 @@ public final class SettingsActivity extends Activity {
                 selectTab(index);
             }
         });
+        tab.setMinimumWidth(dp(92));
         tabBar.addView(tab, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         tabLabels.add(text);
         tabUnderlines.add(underline);
     }
 
     private void selectTab(int index) {
+        if (errorLogText != null) refreshErrorLog();
         for (int i = 0; i < sections.size(); i++) {
             sections.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
         }

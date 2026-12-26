@@ -28,7 +28,7 @@ Shop without popups interrupting you, with automatic coupons and daily rewards.
 
 🚫 **Disable promo popups**
 
-Promotional popups no longer interrupt your shopping: gift and credit offers, prize wheels, club and saver invitations and timed campaigns are closed for you, wherever they appear. Login, payment and other dialogs you actually need are left alone.
+Promotional popups no longer interrupt your shopping: gift and credit offers, prize wheels, club and saver invitations, timed campaigns and the offer sheets that pop up over your cart and checkout are closed for you, wherever they appear. Login, payment and other dialogs you actually need are left alone.
 
 </td>
 <td width="50%" valign="top">
@@ -67,7 +67,7 @@ Hide promotional banners and floating offers so you see products first.
 
 ⚙️ **In-app settings**
 
-A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where you can turn each feature on or off and choose exactly which status messages you want to see, right inside the app without re-patching.
+A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where you can turn each feature on or off, find everything that acts for you under Automation, and check a short error log you can copy into a report, right inside the app without re-patching.
 
 </td>
 </tr>
@@ -97,6 +97,10 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 </td>
 <td width="50%" valign="top">
 
+🐶 **Automatic dog nursery care**
+
+When you open the dog nursery, it helps look after your puppy: feeding, playing and collecting rewards with pauses, only while you have it open. It never buys anything or watches ads for you.
+
 </td>
 </tr>
 </table>
@@ -124,7 +128,6 @@ These features are **not included yet**. They are planned for upcoming releases:
 - ⭐ **Automatic points** — apply your SHEIN points automatically at checkout so they never go to waste.
 - 📉 **Price-drop alerts** — get notified when something in your favorites drops in price.
 - 🔕 **No forced-update nags** — skip the "update the app" prompts that block your shopping.
-- 🐶 **Automatic dog nursery care** — feed the puppy, collect its rewards and keep the nursery going for you.
 - ⏭️ **Skip full-screen promos** — automatically skip countdown offers and sales screens like SHEIN Saver that block the app.
 - 🔄 **Newer SHEIN versions** — support for newer app versions as they come out.
 
@@ -146,7 +149,7 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 🚫 **Disable promo popups** (sin popups promocionales)
 
-Las promociones ya no interrumpen tus compras: ofertas de regalo y crédito, ruletas de premios, invitaciones a clubes y campañas con cuenta atrás se cierran solas, salgan donde salgan. Los diálogos que sí necesitas, como iniciar sesión o pagar, no se tocan.
+Las promociones ya no interrumpen tus compras: ofertas de regalo y crédito, ruletas de premios, invitaciones a clubes, campañas con cuenta atrás y las hojas de oferta que saltan sobre tu carrito y al pagar se cierran solas, salgan donde salgan. Los diálogos que sí necesitas, como iniciar sesión o pagar, no se tocan.
 
 </td>
 <td width="50%" valign="top">
@@ -185,7 +188,7 @@ Oculta los banners promocionales y las ofertas flotantes para ver primero los pr
 
 ⚙️ **In-app settings** (ajustes dentro de la app)
 
-Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función y elegir exactamente qué mensajes de estado quieres ver, desde la misma app sin reparchear.
+Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes del mod, donde puedes activar o desactivar cada función, encontrar todo lo que actúa por ti en Automatización y revisar un registro corto de errores para copiarlo en un reporte, desde la misma app sin reparchear.
 
 </td>
 </tr>
@@ -215,6 +218,10 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 </td>
 <td width="50%" valign="top">
 
+🐶 **Automatic dog nursery care** (guardería canina automática)
+
+Cuando abres la Guardería, te ayuda a cuidar a tu perrito: alimentar, jugar y recoger recompensas con pausas, solo mientras la tienes abierta. Nunca compra nada ni ve anuncios por ti.
+
 </td>
 </tr>
 </table>
@@ -242,7 +249,6 @@ Estas funciones **todavía no están incluidas**. Están planeadas para próxima
 - ⭐ **Puntos automáticos** — aplicar tus puntos de SHEIN automáticamente al pagar para que nunca se desperdicien.
 - 📉 **Avisos de bajada de precio** — enterarte cuando algo de tus favoritos baje de precio.
 - 🔕 **Sin avisos de actualización forzada** — saltar los mensajes de "actualiza la app" que bloquean tus compras.
-- 🐶 **Guardería Canina automática** — alimentar al perrito, recoger sus recompensas y mantener la guardería por ti.
 - ⏭️ **Saltar promociones de pantalla completa** — omitir automáticamente las ofertas con cuenta atrás y las pantallas de ventas como SHEIN Saver que bloquean la app.
 - 🔄 **Versiones nuevas de SHEIN** — compatibilidad con las versiones nuevas de la app conforme salgan.
 
