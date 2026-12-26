@@ -495,15 +495,27 @@ final class LayoutCustomizer {
                 }
             }
         }
-        // Restore extra-hidden views that no longer match.
+        // Restore extra-hidden views that no longer match. Promoted
+        // feed holders are sticky while the switch is on: a holder
+        // that scrolled off or was not re-detected this scan keeps
+        // its record, otherwise restore/hide fought the adapter on
+        // every scan and the profile refreshed endlessly. It is
+        // given back only when the switch goes off or the holder
+        // now shows functional content (per-view guard).
         List<View> stale = new ArrayList<>();
         synchronized (modified) {
             for (Map.Entry<View, Original> entry : modified.entrySet()) {
                 String key = entry.getValue().key;
-                if (key != null && key.startsWith("extra:")
-                        && !desired.containsKey(entry.getKey())) {
-                    stale.add(entry.getKey());
+                if (key == null || !key.startsWith("extra:")
+                        || desired.containsKey(entry.getKey())) {
+                    continue;
                 }
+                if (key.startsWith("extra:promoted:")
+                        && hidePromotedOn()
+                        && SCREEN_PROFILE.equals(screen)) {
+                    continue;
+                }
+                stale.add(entry.getKey());
             }
         }
         for (View view : stale) restoreView(view);
@@ -522,6 +534,20 @@ final class LayoutCustomizer {
                 continue;
             }
             hideView(view, entry.getValue());
+        }
+        int promotedHidden = 0;
+        synchronized (modified) {
+            for (Original original : modified.values()) {
+                if (original.key != null
+                        && original.key.startsWith("extra:promoted:")
+                        && original.hiddenByUs) {
+                    promotedHidden++;
+                }
+            }
+        }
+        if (promotedHidden > 0) {
+            ErrorLog.log("promocionados", "parrilla oculta en "
+                    + screen + ", elementos: " + promotedHidden);
         }
     }
 
@@ -603,6 +629,18 @@ final class LayoutCustomizer {
                 || text.contains("marca ") || isSponsoredText(text);
     }
 
+    /** Text of a functional profile section, never promoted feed. */
+    private static boolean isFunctionalProfileText(String text) {
+        return text.contains("mis pedidos") || text.contains("my orders")
+                || text.contains("servicio al cliente")
+                || text.contains("customer service")
+                || text.contains("lista de deseos")
+                || text.contains("wishlist")
+                || text.contains("tarjeta de regalo")
+                || text.contains("gift card")
+                || text.contains("check in diario");
+    }
+
     /**
      * Promoted rows to hide: sponsored-labelled sections anywhere on
      * home/profile, plus on profile the product grid below the
@@ -629,8 +667,17 @@ final class LayoutCustomizer {
             if (known) continue;
             if (isSponsoredText(text)) {
                 out.add(section);
+            } else if (SCREEN_PROFILE.equals(screen)
+                    && isProductLike(text)
+                    && !isFunctionalProfileText(text)) {
+                // The whole product grid under the profile shortcuts,
+                // not only while the wishlist row happens to be on
+                // screen: requiring afterWishlist meant scrolling the
+                // wishlist off restored the grid and scrolling back
+                // hid it again, refreshing the list in a loop.
+                out.add(section);
             } else if (SCREEN_PROFILE.equals(screen) && afterWishlist
-                    && (isProductLike(text) || section.label == null
+                    && (section.label == null
                             || section.label.isEmpty())) {
                 out.add(section);
             }
@@ -666,8 +713,26 @@ final class LayoutCustomizer {
     private static void scheduleFastReapply() {
         if (applying || fastReapplyPending || pendingScreen != null) return;
         if (modified.isEmpty() || lastScreen == null) return;
+        // Only when a holder we hid actually reappeared (recycled
+        // bind). Reacting to every global layout made our own
+        // hide/restore trigger the next layout and the next reapply,
+        // an endless refresh loop on the profile feed.
+        boolean reappeared = false;
+        synchronized (modified) {
+            for (Map.Entry<View, Original> entry : modified.entrySet()) {
+                View view = entry.getKey();
+                if (entry.getValue().hiddenByUs
+                        && view.isAttachedToWindow()
+                        && view.getVisibility() == View.VISIBLE
+                        && view.isShown()) {
+                    reappeared = true;
+                    break;
+                }
+            }
+        }
+        if (!reappeared) return;
         long now = System.currentTimeMillis();
-        if (now - lastFastReapplyAt < 60L) return;
+        if (now - lastFastReapplyAt < 250L) return;
         fastReapplyPending = true;
         main.postDelayed(new Runnable() {
             public void run() {
@@ -1134,6 +1199,17 @@ final class LayoutCustomizer {
             View child = parent.getChildAt(i);
             if (child == null || isOwnView(child)) continue;
             boolean ours = modified.containsKey(child);
+            if (ours && child.getVisibility() == View.GONE) {
+                Original original = modified.get(child);
+                if (original != null && original.key != null
+                        && original.key.startsWith("extra:promoted:")) {
+                    // Already-collapsed feed holder: its approximated
+                    // position only polluted section identity/order.
+                    // The per-view guard keeps it hidden or gives it
+                    // back if recycled into functional content.
+                    continue;
+                }
+            }
             if (!ours && (!child.isShown()
                     || child.getVisibility() != View.VISIBLE
                     || child.getAlpha() <= 0.01f)) {
@@ -2191,6 +2267,10 @@ final class LayoutCustomizer {
 
         StringBuilder signature = new StringBuilder(screen);
         for (Section s : desired) {
+            // Volatile feed cards change key every scan; including
+            // them made the signature never match and re-applied the
+            // whole layout (with translations) endlessly.
+            if (isVolatileFeedSection(screen, s)) continue;
             signature.append('|').append(s.key)
                     .append(hidden.contains(s.key) ? ":h" : ":v");
             for (Item item : s.items) {
@@ -2205,9 +2285,10 @@ final class LayoutCustomizer {
         synchronized (modified) {
             for (Map.Entry<View, Original> entry : modified.entrySet()) {
                 View view = entry.getKey();
+                String key = entry.getValue().key;
+                if (key != null && key.startsWith("extra:")) continue;
                 if (view.isAttachedToWindow()
-                        && !sectionContains(desired, view,
-                                entry.getValue().key)) {
+                        && !sectionContains(desired, view, key)) {
                     recycled = true;
                     break;
                 }
@@ -2293,13 +2374,44 @@ final class LayoutCustomizer {
             }
         }
 
-        // Reorder.
-        ViewGroup parent = commonParent(desired);
-        if (parent != null && parent instanceof android.widget.LinearLayout) {
-            reorderLinearChildren(parent, desired);
-        } else {
-            reorderByTranslation(desired, hidden);
+        // Reorder only what the user actually ordered. Translating
+        // every detected section (including volatile feed cards)
+        // on every scan left ghost duplicates over the products.
+        if (!order.isEmpty()) {
+            List<Section> ordered = new ArrayList<>();
+            for (Section s : desired) {
+                if (order.contains(s.key)
+                        && !isVolatileFeedSection(screen, s)) {
+                    ordered.add(s);
+                }
+            }
+            ViewGroup parent = commonParent(ordered);
+            if (parent != null
+                    && parent instanceof android.widget.LinearLayout) {
+                reorderLinearChildren(parent, ordered);
+            } else {
+                reorderByTranslation(ordered, hidden);
+            }
         }
+    }
+
+    /** Unknown product-feed card: identity changes as it recycles. */
+    private static boolean isVolatileFeedSection(String screen,
+                                                 Section section) {
+        if ("wallet_row".equals(section.key)
+                || "orders".equals(section.key)
+                || "services".equals(section.key)
+                || "game_card".equals(section.key)
+                || "saver_club".equals(section.key)
+                || "email_points".equals(section.key)
+                || "wishlist".equals(section.key)) {
+            return false;
+        }
+        String text = "";
+        for (View v : section.views) text += visibleText(v) + " ";
+        return isSponsoredText(text)
+                || (SCREEN_PROFILE.equals(screen) && isProductLike(text)
+                        && !isFunctionalProfileText(text));
     }
 
     private static List<Section> desiredOrder(List<Section> sections,
