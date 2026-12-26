@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.Checkable;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -49,6 +50,7 @@ final class CartCheckout {
     private static long lastRetentionClickAt;
     private static boolean panelExpanded;
     private static String panelSignature = "";
+    private static boolean historyCleaned;
 
     private CartCheckout() {
     }
@@ -321,6 +323,10 @@ final class CartCheckout {
         for (String line : data.split("\n")) {
             String[] f = line.split("\\|", -1);
             if (f.length < 4) continue;
+            if (!isStoredProductTitle(f[1])) {
+                historyCleaned = true;
+                continue;
+            }
             try {
                 Product pr = out.get(f[0]);
                 if (pr == null) {
@@ -336,7 +342,23 @@ final class CartCheckout {
             } catch (Throwable ignored) {
             }
         }
+        if (historyCleaned) {
+            historyCleaned = false;
+            saveHistory(out);
+            ErrorLog.log("carrito",
+                    "historial antiguo limpiado, productos: " + out.size());
+        }
         return out;
+    }
+
+    /** Old dev.16 entries mixed promo labels in as products. */
+    private static boolean isStoredProductTitle(String stored) {
+        if (stored == null) return false;
+        int sep = stored.lastIndexOf(" \u00b7 ");
+        if (sep < 0) return false;
+        String title = stored.substring(0, sep).trim();
+        String variant = stored.substring(sep + 3).trim();
+        return isRealTitle(title) && isVariantText(variant);
     }
 
     private static void saveHistory(Map<String, Product> map) {
@@ -360,31 +382,32 @@ final class CartCheckout {
     }
 
     private static void recordCartPrices(View decor) {
-        Map<String, Double> seen = scanCartProducts(decor);
-        if (seen.isEmpty()) return;
+        recordCartItems(scanCartItems(decor));
+    }
+
+    private static void recordCartItems(List<CartItem> items) {
+        if (items.isEmpty()) return;
         Map<String, Product> history = loadHistory();
         long now = System.currentTimeMillis();
         boolean changed = false;
-        for (Map.Entry<String, Double> e : seen.entrySet()) {
-            String title = e.getKey();
-            double price = e.getValue();
-            if (price <= 0) continue;
+        for (CartItem item : items) {
+            if (item.price <= 0) continue;
             String id = Integer.toHexString(
-                    SheinExtension.norm(title).hashCode());
+                    SheinExtension.norm(item.key()).hashCode());
             Product pr = history.get(id);
             if (pr == null) {
                 pr = new Product();
                 pr.id = id;
-                pr.title = title;
+                pr.title = item.key();
                 history.put(id, pr);
             }
             Point last = pr.points.isEmpty() ? null
                     : pr.points.get(pr.points.size() - 1);
-            if (last == null || Math.abs(last.price - price) > 0.005
+            if (last == null || Math.abs(last.price - item.price) > 0.005
                     || now - last.ts > 6L * 60 * 60 * 1000) {
                 Point pt = new Point();
                 pt.ts = now;
-                pt.price = price;
+                pt.price = item.price;
                 pr.points.add(pt);
                 changed = true;
             }
@@ -396,79 +419,166 @@ final class CartCheckout {
         }
     }
 
+    private static final class CartItem {
+        View row;
+        String title;
+        String variant;
+        double price;
+
+        String key() {
+            return title + " \u00b7 " + variant;
+        }
+    }
+
+    private static boolean isPromoText(String n) {
+        String[] promo = {
+                "venta flash", "flash sale", "de dto", "% dto", "dto ",
+                "ultimo dia", "last day", "envio gratis", "free shipping",
+                "lista de deseos", "wish list", "wishlist", "entrega en",
+                "delivery in", "menos del", "obten ", "agrega ",
+                "descuento", "discount", "cupon", "coupon", "puntos",
+                "points", "total", "subtotal", "pagar", "checkout",
+                "carrito", "cesta", "shopping bag", "envio nacional",
+                "internacional", "international", "local", "anadir",
+                "add ", "gratis", "free", "recompensa", "reward",
+                "mas bajo", "lowest", "pagado", "paid", "oferta",
+                "sale", "promocion", "promo", "ahorra", "save ",
+                "devolucion", "return", "garantia", "warranty"};
+        for (String x : promo) if (n.contains(x)) return true;
+        return n.matches(".*\\d+\\s*%.*")
+                || n.matches(".*-\\d+%.*");
+    }
+
+    private static boolean isRealTitle(String raw) {
+        if (raw == null) return false;
+        String t = raw.trim();
+        if (t.length() < 12 || t.length() > 140) return false;
+        String n = SheinExtension.norm(t);
+        if (isPromoText(n)) return false;
+        if (MONEY.matcher(t).find()) return false;
+        int letters = 0;
+        for (int i = 0; i < t.length(); i++) {
+            if (Character.isLetter(t.charAt(i))) letters++;
+        }
+        return letters >= 10;
+    }
+
+    private static boolean isVariantText(String raw) {
+        if (raw == null) return false;
+        String t = raw.trim();
+        if (t.length() < 3 || t.length() > 70) return false;
+        String n = SheinExtension.norm(t);
+        if (isPromoText(n) || MONEY.matcher(t).find()) return false;
+        return t.contains("/")
+                || n.startsWith("talla") || n.startsWith("size")
+                || n.startsWith("color") || n.contains(" talla ")
+                || n.contains(" size ");
+    }
+
     /**
-     * Product rows by shape: a wide row holding a title-like text and
-     * a money amount. Identity is title + variant text, so the same
-     * product keeps its history across visits.
+     * Strict product rows only: one row holding a product image, a
+     * real title, a variant and the main price together. Promo
+     * labels, banners and totals never become products.
      */
-    private static Map<String, Double> scanCartProducts(View decor) {
-        Map<String, Double> out = new LinkedHashMap<>();
+    private static List<CartItem> scanCartItems(View decor) {
+        List<CartItem> candidates = new ArrayList<>();
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(decor, all, 0);
         float density = decor.getResources().getDisplayMetrics().density;
         for (View row : all) {
             if (!row.isShown() || !(row instanceof ViewGroup)) continue;
-            if (row.getWidth() < decor.getWidth() * 0.72f) continue;
+            if (row.getWidth() < decor.getWidth() * 0.8f) continue;
             int h = row.getHeight();
-            if (h < 64 * density || h > 300 * density) continue;
+            if (h < 90 * density || h > 300 * density) continue;
             Object tag = row.getTag();
             if (tag instanceof Integer && (Integer) tag == PANEL_TAG) continue;
             List<View> inner = new ArrayList<>();
             SheinExtension.collectViews(row, inner, 0);
+            boolean image = false;
             String title = null;
-            String variant = "";
+            String variant = null;
             double price = 0;
+            float priceSize = -1;
             for (View x : inner) {
-                if (!x.isShown() || !(x instanceof TextView)) continue;
-                String raw = String.valueOf(((TextView) x).getText()).trim();
+                if (!x.isShown()) continue;
+                if (x instanceof ImageView
+                        && x.getWidth() >= 48 * density
+                        && x.getHeight() >= 48 * density) {
+                    image = true;
+                    continue;
+                }
+                if (!(x instanceof TextView)) continue;
+                TextView tv = (TextView) x;
+                String raw = String.valueOf(tv.getText()).trim();
                 if (raw.isEmpty()) continue;
-                String n = SheinExtension.norm(raw);
                 Matcher m = MONEY.matcher(raw);
                 if (m.find()) {
+                    boolean struck = (tv.getPaintFlags()
+                            & android.graphics.Paint.STRIKE_THRU_TEXT_FLAG) != 0;
+                    if (struck) continue;
                     double v = parseMoney(m.group(1));
-                    if (v > 0 && (price == 0 || v < price)) price = v;
+                    float size = tv.getTextSize();
+                    // Main price is the big orange one; the crossed
+                    // out comparison price is smaller and struck.
+                    if (v > 0 && size > priceSize) {
+                        price = v;
+                        priceSize = size;
+                    }
                     continue;
                 }
-                if (n.contains("envio") || n.contains("total")
-                        || n.contains("descuento") || n.contains("cupon")
-                        || n.contains("puntos") || n.contains("gratis")) {
+                if (isVariantText(raw)) {
+                    if (variant == null) variant = raw;
                     continue;
                 }
-                if (title == null && raw.length() >= 10
-                        && raw.length() <= 120
-                        && !n.equals("cesta") && !n.contains("carrito")) {
+                if (isRealTitle(raw)
+                        && (title == null || raw.length() > title.length())) {
                     title = raw;
-                } else if (variant.isEmpty() && raw.length() >= 2
-                        && raw.length() <= 40
-                        && (n.contains("talla") || n.contains("size")
-                        || n.contains("color") || n.contains("/"))) {
-                    variant = raw;
                 }
             }
-            if (title != null && price > 0) {
-                String key = variant.isEmpty() ? title
-                        : title + " · " + variant;
-                if (!out.containsKey(key)) out.put(key, price);
+            if (!image || title == null || variant == null || price <= 0) {
+                continue;
             }
+            CartItem item = new CartItem();
+            item.row = row;
+            item.title = title;
+            item.variant = variant;
+            item.price = price;
+            candidates.add(item);
         }
-        // Nested rows repeat the same product; keep the first title
-        // per price+prefix so one item is not recorded many times.
-        Map<String, Double> dedup = new LinkedHashMap<>();
-        for (Map.Entry<String, Double> e : out.entrySet()) {
-            String prefix = SheinExtension.norm(e.getKey());
-            prefix = prefix.substring(0, Math.min(28, prefix.length()));
+        // Smallest qualifying row wins; ancestors of an accepted row
+        // are the same product seen from a bigger container.
+        java.util.Collections.sort(candidates,
+                new java.util.Comparator<CartItem>() {
+                    public int compare(CartItem a, CartItem b) {
+                        long aa = (long) a.row.getWidth() * a.row.getHeight();
+                        long bb = (long) b.row.getWidth() * b.row.getHeight();
+                        return Long.compare(aa, bb);
+                    }
+                });
+        List<CartItem> out = new ArrayList<>();
+        for (CartItem c : candidates) {
             boolean dup = false;
-            for (String k : dedup.keySet()) {
-                String kp = SheinExtension.norm(k);
-                kp = kp.substring(0, Math.min(28, kp.length()));
-                if (kp.equals(prefix)) {
+            for (CartItem kept : out) {
+                if (SheinExtension.norm(kept.key())
+                        .equals(SheinExtension.norm(c.key()))
+                        || isAncestor(c.row, kept.row)
+                        || isAncestor(kept.row, c.row)) {
                     dup = true;
                     break;
                 }
             }
-            if (!dup) dedup.put(e.getKey(), e.getValue());
+            if (!dup) out.add(c);
         }
-        return dedup;
+        return out;
+    }
+
+    private static boolean isAncestor(View maybeParent, View v) {
+        android.view.ViewParent p = v.getParent();
+        while (p instanceof View) {
+            if (p == maybeParent) return true;
+            p = ((View) p).getParent();
+        }
+        return false;
     }
 
     private static void removeHistoryPanel(View decor) {
