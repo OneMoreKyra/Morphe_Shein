@@ -1,3 +1,14 @@
+## [1.7.0-dev.14](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.13...v1.7.0-dev.14) (2026-12-26)
+
+### Features
+
+* dog nursery can run on a schedule in the background ([65a803b](https://github.com/OneMoreKyra/Morphe_Shein/commit/65a803bf0a30ac1856eef02d30ec009414816e0e))
+
+### Bug Fixes
+
+* dog nursery stops feeding once the goal is complete ([553cf84](https://github.com/OneMoreKyra/Morphe_Shein/commit/553cf8461a642ea7b48964929aa7b8ed279f6c73))
+* promoted floor is recognised and actually removed from your profile ([508e2e3](https://github.com/OneMoreKyra/Morphe_Shein/commit/508e2e3ae209a6549568defa268b6998f86b9d8b))
+
 ## [1.7.0-dev.13](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.12...v1.7.0-dev.13) (2026-12-26)
 
 ### Bug Fixes
