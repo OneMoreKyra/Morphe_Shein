@@ -1,3 +1,9 @@
+## [1.7.0-dev.28](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.27...v1.7.0-dev.28) (2026-12-29)
+
+### Features
+
+* improvements to your cart price history check ([52ee8d9](https://github.com/OneMoreKyra/Morphe_Shein/commit/52ee8d93b20d6dbd3db3a5dc7d29741b6acb0328))
+
 ## [1.7.0-dev.27](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.26...v1.7.0-dev.27) (2026-12-29)
 
 ### Bug Fixes
