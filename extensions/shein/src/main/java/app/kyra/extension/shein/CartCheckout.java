@@ -310,7 +310,7 @@ final class CartCheckout {
             // again; a second tap could turn it back on.
             return;
         }
-        if (insuranceAttempts >= 4) {
+        if (insuranceAttempts >= 6) {
             insuranceMotivo("responsabilidad de envio no se pudo "
                     + "desactivar tras varios intentos");
             insuranceDoneThisCheckout = true;
@@ -322,11 +322,20 @@ final class CartCheckout {
                 Math.min(insuranceAttempts, toggles.size() - 1));
         final double totalBefore = totalAmount(decor);
         if (insuranceAttempts == 0) insuranceTotalBefore = totalBefore;
-        // Real touch at the circle centre, not performClick on a
-        // container: the container's own click handler is what
-        // opened the explanation popup. Hit-testing reaches the
-        // actual check control underneath.
-        boolean clicked = tapViewCentre(decor, toggle);
+        // Tap the check control itself: its own click handler if
+        // it has one, otherwise a real touch at its centre so
+        // hit-testing reaches it. Tapping a container or the
+        // title/info area is what opened the explanation.
+        boolean clicked = false;
+        try {
+            if (toggle.hasOnClickListeners()
+                    || toggle instanceof Checkable) {
+                clicked = toggle.performClick();
+            }
+        } catch (Throwable ignored) {
+            clicked = false;
+        }
+        if (!clicked) clicked = tapViewCentre(decor, toggle);
         if (!clicked) {
             try {
                 clicked = toggle.performClick();
@@ -341,8 +350,12 @@ final class CartCheckout {
                     + "fue aceptado, se reintenta con otro objetivo");
             return;
         }
+        // Not "desactivada" yet: only the verification below may
+        // say that. Logging it here hid the explanation-popup
+        // failures behind a success line.
         ErrorLog.log("checkout",
-                "responsabilidad de envio desactivada por defecto");
+                "responsabilidad de envio: toque al circulo, "
+                        + "verificando");
         decor.postDelayed(new Runnable() {
             public void run() {
                 try {
@@ -350,6 +363,9 @@ final class CartCheckout {
                         insuranceMotivo("responsabilidad de envio: "
                                 + "se abrio la explicacion, "
                                 + "se reintenta con el circulo");
+                        // Retry on the next scan right away with
+                        // the next candidate, not after a wait.
+                        insuranceLastClickAt = 0;
                         return;
                     }
                     View rowNow = findInsuranceRow(decor);
@@ -430,10 +446,14 @@ final class CartCheckout {
                     || text.contains("danado") || text.contains("damaged");
             if (!explains) continue;
             if (SheinExtension.clickExact(root, "entendido")
+                    || SheinExtension.clickExact(root, "lo entiendo")
                     || SheinExtension.clickExact(root, "got it")
                     || SheinExtension.clickExact(root, "cerrar")
                     || SheinExtension.clickExact(root, "close")
-                    || SheinExtension.clickExact(root, "ok")) {
+                    || SheinExtension.clickExact(root, "ok")
+                    || SheinExtension.clickExact(root, "\u00d7")
+                    || SheinExtension.clickExact(root, "\u2715")
+                    || clickSheetCloseX(root)) {
                 ErrorLog.log("checkout", "explicacion de la "
                         + "responsabilidad cerrada, se reintenta");
                 return true;
@@ -442,45 +462,94 @@ final class CartCheckout {
         return false;
     }
 
+    /** The explanation sheet often closes only with a small X at
+     *  its top-right corner, with no text button at all. */
+    private static boolean clickSheetCloseX(View root) {
+        List<View> all = new ArrayList<>();
+        SheinExtension.collectViews(root, all, 0);
+        int[] rootLoc = new int[2];
+        root.getLocationOnScreen(rootLoc);
+        float density = root.getResources().getDisplayMetrics().density;
+        View best = null;
+        for (View x : all) {
+            if (x == root || !x.isShown() || !x.isClickable()) continue;
+            if (x.getWidth() == 0 || x.getWidth() > 56 * density
+                    || x.getHeight() > 56 * density) continue;
+            if (x instanceof TextView
+                    && ((TextView) x).getText() != null
+                    && ((TextView) x).getText().length() > 2) continue;
+            int[] loc = new int[2];
+            x.getLocationOnScreen(loc);
+            int cx = loc[0] + x.getWidth() / 2 - rootLoc[0];
+            int cy = loc[1] + x.getHeight() / 2 - rootLoc[1];
+            if (cx < root.getWidth() * 0.82f) continue;
+            if (cy > root.getHeight() * 0.30f) continue;
+            if (best == null || cy < best.getTop()) best = x;
+        }
+        if (best == null) return false;
+        try {
+            return best.performClick() || tapViewCentre(root, best);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static View findInsuranceRow(View decor) {
         List<View> all = new ArrayList<>();
         collectVisible(decor, decor, all, 0);
         View best = null;
+        int bestScore = Integer.MIN_VALUE;
         for (View x : all) {
             if (!x.isShown() || !(x instanceof TextView)) continue;
             String own = SheinExtension.norm(
                     String.valueOf(((TextView) x).getText()));
             if (!hasInsuranceLabel(own)) continue;
             View cur = x;
-            for (int i = 0; i < 8 && cur != null; i++) {
+            for (int i = 0; i < 12 && cur != null; i++) {
                 if (cur.getWidth() >= decor.getWidth() * 0.6f
                         && cur.getHeight() > 0
-                        && cur.getHeight() <= decor.getHeight() * 0.45f
-                        && !findRowToggles(cur).isEmpty()) {
-                    // Smallest container that already holds a
-                    // toggle wins; taller cards with a description
-                    // used to be rejected and nothing was tapped.
-                    best = cur;
-                    break;
+                        && cur.getHeight() <= decor.getHeight() * 0.45f) {
+                    List<View> toggles = findRowToggles(cur);
+                    if (!toggles.isEmpty()) {
+                        // The option holder (checked circle + its
+                        // price) must beat the title holder (info
+                        // icon only): score by the best toggle in
+                        // the container, price present, then
+                        // smaller height.
+                        int score = toggleScore(cur, toggles.get(0));
+                        String text = SheinExtension.visibleViewText(cur);
+                        if (MONEY.matcher(text).find()) score += 15;
+                        score -= cur.getHeight() / 40;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            best = cur;
+                        }
+                    }
                 }
                 cur = cur.getParent() instanceof View
                         ? (View) cur.getParent() : null;
             }
-            if (best != null) return best;
         }
-        return null;
+        return best;
     }
 
-    /** Toggle candidates: checkable first, then small clickables at
-     *  either row edge (circle side varies by route), row last. The
-     *  label in the middle opens the explanation and is never used. */
+    /** Toggle candidates in likelihood order. The checkout
+     *  insurance block has a title holder with an info icon (that
+     *  opens the "what is it" explanation) plus one holder per
+     *  insurance option with its check circle. Smallest-first
+     *  picked the info icon, so the explanation kept opening.
+     *  Now: a checked checkable/state_checked control first, then
+     *  any checkable, then the rightmost small clickable (the
+     *  circle sits at the row's right edge, next to the price),
+     *  then other edge clickables; the row itself last. Tiny
+     *  info icons are excluded unless they carry checked state. */
     private static List<View> findRowToggles(View row) {
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(row, all, 0);
         int[] rowLoc = new int[2];
         row.getLocationOnScreen(rowLoc);
-        List<View> checkable = new ArrayList<>();
-        List<View> edges = new ArrayList<>();
+        float density = row.getResources().getDisplayMetrics().density;
+        final List<View> candidates = new ArrayList<>();
         for (View x : all) {
             if (x == row || !x.isShown() || !x.isEnabled()) continue;
             if (!x.isClickable() && !(x instanceof Checkable)) continue;
@@ -490,30 +559,70 @@ final class CartCheckout {
                     && ((TextView) x).getText() != null
                     && ((TextView) x).getText().length() > 0) continue;
             if (x.getHeight() > row.getHeight()) continue;
+            boolean checkedControl = (x instanceof Checkable
+                    && ((Checkable) x).isChecked())
+                    || hasCheckedState(x);
+            boolean tiny = x.getWidth() < 14 * density
+                    && x.getHeight() < 14 * density;
+            if (tiny && !checkedControl
+                    && !(x instanceof Checkable)) continue;
             int[] loc = new int[2];
             x.getLocationOnScreen(loc);
             int cx = loc[0] + x.getWidth() / 2;
             boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.65f;
             boolean leftEdge = cx <= rowLoc[0] + row.getWidth() * 0.18f;
-            if (!rightEdge && !leftEdge) continue;
-            if (x instanceof Checkable) checkable.add(x);
-            else edges.add(x);
+            if (!rightEdge && !leftEdge && !checkedControl) continue;
+            candidates.add(x);
         }
-        // Smallest first: the check circle is the smallest control
-        // on the row. Wider edge containers were the ones opening
-        // the explanation popup instead of toggling.
-        java.util.Collections.sort(edges,
+        java.util.Collections.sort(candidates,
                 new java.util.Comparator<View>() {
                     public int compare(View p, View q) {
+                        int sp = toggleScore(row, p);
+                        int sq = toggleScore(row, q);
+                        if (sp != sq) return Integer.compare(sq, sp);
+                        int[] lp = new int[2];
+                        int[] lq = new int[2];
+                        p.getLocationOnScreen(lp);
+                        q.getLocationOnScreen(lq);
+                        int cxp = lp[0] + p.getWidth() / 2;
+                        int cxq = lq[0] + q.getWidth() / 2;
+                        if (cxp != cxq) return Integer.compare(cxq, cxp);
                         return Integer.compare(
                                 p.getWidth() * p.getHeight(),
                                 q.getWidth() * q.getHeight());
                     }
                 });
-        List<View> out = new ArrayList<>(checkable);
-        out.addAll(edges);
-        if (row.isClickable()) out.add(row);
-        return out;
+        if (row.isClickable()) candidates.add(row);
+        return candidates;
+    }
+
+    private static boolean hasCheckedState(View x) {
+        for (int st : x.getDrawableState()) {
+            if (st == android.R.attr.state_checked) return true;
+        }
+        String cd = SheinExtension.norm(
+                String.valueOf(x.getContentDescription()));
+        return cd.contains("seleccionado") && !cd.contains("no seleccionado")
+                || cd.contains("selected") && !cd.contains("not selected")
+                || cd.contains("checked") && !cd.contains("unchecked");
+    }
+
+    private static int toggleScore(View row, View x) {
+        int score = 0;
+        if (x instanceof Checkable) {
+            score += 40;
+            if (((Checkable) x).isChecked()) score += 40;
+        }
+        if (hasCheckedState(x)) score += 50;
+        if (x.hasOnClickListeners()) score += 10;
+        int[] rowLoc = new int[2];
+        int[] loc = new int[2];
+        row.getLocationOnScreen(rowLoc);
+        x.getLocationOnScreen(loc);
+        int cx = loc[0] + x.getWidth() / 2;
+        if (cx >= rowLoc[0] + row.getWidth() * 0.85f) score += 20;
+        else if (cx >= rowLoc[0] + row.getWidth() * 0.65f) score += 10;
+        return score;
     }
 
     private static Boolean checkedState(View toggle, View row) {
