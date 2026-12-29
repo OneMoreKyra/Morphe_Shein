@@ -320,11 +320,17 @@ final class CartCheckout {
                 Math.min(insuranceAttempts, toggles.size() - 1));
         final double totalBefore = totalAmount(decor);
         if (insuranceAttempts == 0) insuranceTotalBefore = totalBefore;
-        boolean clicked;
-        try {
-            clicked = toggle.performClick();
-        } catch (Throwable ignored) {
-            clicked = false;
+        // Real touch at the circle centre, not performClick on a
+        // container: the container's own click handler is what
+        // opened the explanation popup. Hit-testing reaches the
+        // actual check control underneath.
+        boolean clicked = tapViewCentre(decor, toggle);
+        if (!clicked) {
+            try {
+                clicked = toggle.performClick();
+            } catch (Throwable ignored) {
+                clicked = false;
+            }
         }
         insuranceAttempts++;
         insuranceLastClickAt = System.currentTimeMillis();
@@ -338,6 +344,12 @@ final class CartCheckout {
         decor.postDelayed(new Runnable() {
             public void run() {
                 try {
+                    if (closeInsuranceExplanation(decor)) {
+                        insuranceMotivo("responsabilidad de envio: "
+                                + "se abrio la explicacion, "
+                                + "se reintenta con el circulo");
+                        return;
+                    }
                     View rowNow = findInsuranceRow(decor);
                     Boolean state = rowNow == null ? null
                             : checkedState(
@@ -377,6 +389,55 @@ final class CartCheckout {
                 }
             }
         }, 900);
+    }
+
+    private static boolean tapViewCentre(View decor, View target) {
+        try {
+            int[] loc = new int[2];
+            int[] dloc = new int[2];
+            target.getLocationOnScreen(loc);
+            decor.getLocationOnScreen(dloc);
+            float x = loc[0] - dloc[0] + target.getWidth() / 2f;
+            float y = loc[1] - dloc[1] + target.getHeight() / 2f;
+            long now = android.os.SystemClock.uptimeMillis();
+            android.view.MotionEvent down = android.view.MotionEvent
+                    .obtain(now, now, android.view.MotionEvent.ACTION_DOWN,
+                            x, y, 0);
+            android.view.MotionEvent up = android.view.MotionEvent
+                    .obtain(now, now + 60,
+                            android.view.MotionEvent.ACTION_UP, x, y, 0);
+            boolean handled = decor.dispatchTouchEvent(down);
+            decor.dispatchTouchEvent(up);
+            down.recycle();
+            up.recycle();
+            return handled;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** If a tap still opened the explanation sheet, close it so the
+     *  next attempt can reach the check circle. */
+    private static boolean closeInsuranceExplanation(View decor) {
+        for (View root : SheinExtension.allWindowRoots()) {
+            String text = SheinExtension.visibleViewText(root);
+            if (!hasInsuranceLabel(text)) continue;
+            boolean explains = text.contains("reembolso")
+                    || text.contains("refund")
+                    || text.contains("perdida") || text.contains("lost")
+                    || text.contains("danado") || text.contains("damaged");
+            if (!explains) continue;
+            if (SheinExtension.clickExact(root, "entendido")
+                    || SheinExtension.clickExact(root, "got it")
+                    || SheinExtension.clickExact(root, "cerrar")
+                    || SheinExtension.clickExact(root, "close")
+                    || SheinExtension.clickExact(root, "ok")) {
+                ErrorLog.log("checkout", "explicacion de la "
+                        + "responsabilidad cerrada, se reintenta");
+                return true;
+            }
+        }
+        return false;
     }
 
     private static View findInsuranceRow(View decor) {
@@ -423,6 +484,9 @@ final class CartCheckout {
             if (!x.isClickable() && !(x instanceof Checkable)) continue;
             if (x.getWidth() == 0 || x.getHeight() == 0) continue;
             if (x.getWidth() > row.getWidth() * 0.45f) continue;
+            if (x instanceof TextView
+                    && ((TextView) x).getText() != null
+                    && ((TextView) x).getText().length() > 0) continue;
             if (x.getHeight() > row.getHeight()) continue;
             int[] loc = new int[2];
             x.getLocationOnScreen(loc);
@@ -433,16 +497,15 @@ final class CartCheckout {
             if (x instanceof Checkable) checkable.add(x);
             else edges.add(x);
         }
+        // Smallest first: the check circle is the smallest control
+        // on the row. Wider edge containers were the ones opening
+        // the explanation popup instead of toggling.
         java.util.Collections.sort(edges,
                 new java.util.Comparator<View>() {
                     public int compare(View p, View q) {
-                        int[] lp = new int[2];
-                        int[] lq = new int[2];
-                        p.getLocationOnScreen(lp);
-                        q.getLocationOnScreen(lq);
                         return Integer.compare(
-                                lq[0] + q.getWidth() / 2,
-                                lp[0] + p.getWidth() / 2);
+                                p.getWidth() * p.getHeight(),
+                                q.getWidth() * q.getHeight());
                     }
                 });
         List<View> out = new ArrayList<>(checkable);
