@@ -36,7 +36,7 @@ import android.widget.TextView;
  * Full-screen mod settings, styled like SHEIN's own settings: white header
  * with a back arrow, light grey background, white rounded cards and the
  * SHEIN pink accent on the switches and the save button. Organized in
- * sections (Features / Automation / Toasts / Coupons / Errors) with a
+ * sections (the same six sections as the patcher) with a
  * tab bar instead of one
  * long scroll; the Toasts section has a switch per kind of status
  * message, under the master "show toast as status" switch (toasts are
@@ -101,8 +101,10 @@ public final class SettingsActivity extends Activity {
         int features = SheinExtension.featuresMask();
         boolean hasCoupons = (features & SheinExtension.FEATURE_COUPONS) != 0;
 
-        // Section tab bar: Features / Automation / Toasts / Coupons /
-        // Errors, horizontally scrollable so five tabs fit narrow screens.
+        // Section tab bar, same sections and order as the patcher:
+        // 00 Settings, 01 Popups and cleanup, 02 Coupons and rewards,
+        // 03 Customization, 04 Cart and checkout, 05 Privacy. Labels
+        // follow the phone language; horizontally scrollable.
         HorizontalScrollView tabScroll = new HorizontalScrollView(this);
         tabScroll.setHorizontalScrollBarEnabled(false);
         tabScroll.setBackgroundColor(Color.WHITE);
@@ -114,11 +116,17 @@ public final class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(tabScroll);
-        addTab(tabBar, SheinExtension.t("Funciones", "Features"));
-        addTab(tabBar, SheinExtension.t("Automatización", "Automation"));
-        addTab(tabBar, SheinExtension.t("Toasts", "Toasts"));
-        if (hasCoupons) addTab(tabBar, SheinExtension.t("Cupones", "Coupons"));
-        addTab(tabBar, SheinExtension.t("Errores", "Errors"));
+        addTab(tabBar, SheinExtension.t("00 \u00b7 Ajustes", "00 \u00b7 Settings"));
+        addTab(tabBar, SheinExtension.t("01 \u00b7 Popups y limpieza",
+                "01 \u00b7 Popups and cleanup"));
+        addTab(tabBar, SheinExtension.t("02 \u00b7 Cupones y recompensas",
+                "02 \u00b7 Coupons and rewards"));
+        addTab(tabBar, SheinExtension.t("03 \u00b7 Personalizaci\u00f3n",
+                "03 \u00b7 Customization"));
+        addTab(tabBar, SheinExtension.t("04 \u00b7 Carrito y pago",
+                "04 \u00b7 Cart and checkout"));
+        addTab(tabBar, SheinExtension.t("05 \u00b7 Privacidad",
+                "05 \u00b7 Privacy"));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -129,10 +137,28 @@ public final class SettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // --- Section: Features ---
-        LinearLayout featuresSection = section(content);
-        LinearLayout featuresCard = card(featuresSection,
-                SheinExtension.t("Funciones", "Features"));
+        LinearLayout settingsSection = section(content);
+        LinearLayout popupsSection = section(content);
+        LinearLayout couponsRewardsSection = section(content);
+        LinearLayout customizationSection = section(content);
+        LinearLayout cartSection = section(content);
+        LinearLayout privacySection = section(content);
+
+        // One card per patcher section; every switch lives in the
+        // section its patch belongs to. Saved keys are unchanged.
+        LinearLayout popupsCard = card(popupsSection,
+                SheinExtension.t("01 \u00b7 Popups y limpieza",
+                        "01 \u00b7 Popups and cleanup"));
+        LinearLayout customizationCard = card(customizationSection,
+                SheinExtension.t("03 \u00b7 Personalizaci\u00f3n",
+                        "03 \u00b7 Customization"));
+        LinearLayout cartCard = card(cartSection,
+                SheinExtension.t("04 \u00b7 Carrito y pago",
+                        "04 \u00b7 Cart and checkout"));
+        LinearLayout privacyCard = card(privacySection,
+                SheinExtension.t("05 \u00b7 Privacidad",
+                        "05 \u00b7 Privacy"));
+        LinearLayout featuresCard = popupsCard;
         boolean first = true;
         if ((features & SheinExtension.FEATURE_PROMO_POPUPS) != 0) {
             first = featureToggleRow(featuresCard, first,
@@ -146,6 +172,8 @@ public final class SettingsActivity extends Activity {
         }
         boolean hasCustomize =
                 (features & SheinExtension.FEATURE_CUSTOMIZE) != 0;
+        featuresCard = customizationCard;
+        first = true;
         if ((features & SheinExtension.FEATURE_CLEANER_HOME) != 0
                 || hasCustomize) {
             first = featureToggleRowWithCustomize(featuresCard, first,
@@ -177,6 +205,8 @@ public final class SettingsActivity extends Activity {
                     "Unstable: \u201cProfile your way\u201d, the email banner and promoted products are still being tested. Your profile may look odd, with gaps or sections coming back, depending on your account. If that happens, turn these options off and reopen Me.")));
             featuresCard.addView(warnRow);
         }
+        featuresCard = privacyCard;
+        first = true;
         if ((features & SheinExtension.FEATURE_NO_TELEMETRY) != 0) {
             first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Sin telemetr\u00eda", "No telemetry"),
@@ -187,6 +217,8 @@ public final class SettingsActivity extends Activity {
                     true,
                     "sui_icon_activity", "sui_icon_flashsale");
         }
+        featuresCard = cartCard;
+        first = true;
         if ((features & SheinExtension.FEATURE_CHECKOUT_EXIT) != 0) {
             first = featureToggleRow(featuresCard, first,
                     SheinExtension.t("Salir del pago sin popup",
@@ -220,6 +252,8 @@ public final class SettingsActivity extends Activity {
                     true,
                     "sui_icon_flashsale", "sui_icon_activity");
         }
+        featuresCard = customizationCard;
+        first = false;
         if (hasCustomize
                 || (features & SheinExtension.FEATURE_HIDE_EMAIL_BANNER) != 0) {
             first = featureToggleRow(featuresCard, first,
@@ -248,14 +282,13 @@ public final class SettingsActivity extends Activity {
         }
 
 
-        // --- Section: Automation ---
-        // Everything that acts for the user lives here: automatic
-        // coupons, daily rewards/streak box and the dog nursery, with
-        // room for the next automation features. Same saved keys and
-        // defaults as when these switches lived under Features.
-        LinearLayout automationSection = section(content);
-        LinearLayout automationCard = card(automationSection,
-                SheinExtension.t("Automatización", "Automation"));
+        // --- 02 Coupons and rewards ---
+        // Automatic coupons, daily rewards and the (locked) dog
+        // nursery, plus coupon codes and cooldown below. Same saved
+        // keys and defaults as before.
+        LinearLayout automationCard = card(couponsRewardsSection,
+                SheinExtension.t("02 \u00b7 Cupones y recompensas",
+                        "02 \u00b7 Coupons and rewards"));
         boolean autoFirst = true;
         if (hasCoupons) {
             autoFirst = featureToggleRow(automationCard, autoFirst,
@@ -279,6 +312,11 @@ public final class SettingsActivity extends Activity {
                     "sui_icon_points_orange");
         }
         if ((features & SheinExtension.FEATURE_REWARD_WIDGET_POPUPS) != 0) {
+            // This patch sits in 01 Popups and cleanup in the patcher.
+            LinearLayout rewardsCard = automationCard;
+            boolean rewardsFirst = autoFirst;
+            automationCard = popupsCard;
+            autoFirst = false;
             autoFirst = featureToggleRow(automationCard, autoFirst,
                     SheinExtension.t("Sin popups de recompensas ni widget",
                             "No reward or widget popups"),
@@ -288,6 +326,8 @@ public final class SettingsActivity extends Activity {
                             "The streak gift box is claimed for you and the add-the-widget prompt is dismissed without interrupting you."),
                     "ic_gift_box", "sui_icon_me_free_gift",
                     "checkout_img_club_gift");
+            automationCard = rewardsCard;
+            autoFirst = rewardsFirst;
         }
         if ((features & SheinExtension.FEATURE_DOG_NURSERY) != 0) {
             // Dog nursery is fully disabled: switches stay off and
@@ -324,6 +364,11 @@ public final class SettingsActivity extends Activity {
             automationCard.addView(dogWarn);
         }
         if ((features & SheinExtension.FEATURE_CART_PRICE_HISTORY) != 0) {
+            // Price tracking sits in 04 Cart and checkout.
+            LinearLayout rewardsCard2 = automationCard;
+            boolean rewardsFirst2 = autoFirst;
+            automationCard = cartCard;
+            autoFirst = false;
             autoFirst = featureToggleRow(automationCard, autoFirst,
                     SheinExtension.t(
                             "Rastreo de precios en segundo plano",
@@ -361,17 +406,18 @@ public final class SettingsActivity extends Activity {
             });
             priceBtnRow.addView(priceBtn);
             automationCard.addView(priceBtnRow);
+            automationCard = rewardsCard2;
+            autoFirst = rewardsFirst2;
         }
-        LinearLayout soonCard = card(automationSection,
+        LinearLayout soonCard = card(couponsRewardsSection,
                 SheinExtension.t("Próximas automatizaciones",
                         "More automation coming"));
         soonCard.addView(note(SheinExtension.t(
                 "Aquí irán apareciendo las próximas funciones que actúan por ti, cada una con su interruptor.",
                 "Upcoming features that act for you will appear here, each with its own switch.")));
 
-        // --- Section: Toasts ---
-        LinearLayout toastsSection = section(content);
-        LinearLayout masterCard = card(toastsSection,
+        // --- 00 Settings: status toasts and the error log ---
+        LinearLayout masterCard = card(settingsSection,
                 SheinExtension.t("Estado", "Status"));
         toggleRow(masterCard, true,
                 SheinExtension.t("Mostrar toast como status", "Show toast as status"),
@@ -380,7 +426,7 @@ public final class SettingsActivity extends Activity {
                 "Interruptor general: desactivado, el mod trabaja en silencio y no se muestra ningún aviso. Viene desactivado por defecto.",
                 "Master switch: off, the mod works silently and no message is shown. It is off by default.")));
 
-        LinearLayout toastCard = card(toastsSection,
+        LinearLayout toastCard = card(settingsSection,
                 SheinExtension.t("Avisos individuales", "Individual messages"));
         boolean toastFirst = true;
         if ((features & SheinExtension.FEATURE_PROMO_POPUPS) != 0) {
@@ -426,10 +472,8 @@ public final class SettingsActivity extends Activity {
                 "Cada aviso se puede activar o desactivar por separado. Vienen desactivados por defecto.",
                 "Each message can be turned on or off on its own. They are off by default.")));
 
-        // --- Section: Coupons ---
         if (hasCoupons) {
-            LinearLayout couponsSection = section(content);
-            LinearLayout codesCard = card(couponsSection,
+            LinearLayout codesCard = card(couponsRewardsSection,
                     SheinExtension.t("Tus códigos de cupón", "Your coupon codes"));
             final EditText codes = new EditText(this);
             codes.setInputType(InputType.TYPE_CLASS_TEXT
@@ -484,7 +528,7 @@ public final class SettingsActivity extends Activity {
 
             // Cooldown between automatic coupon runs, with its warning
             // shown before the controls, not hidden behind them.
-            LinearLayout cooldownCard = card(couponsSection,
+            LinearLayout cooldownCard = card(couponsRewardsSection,
                     SheinExtension.t("Enfriamiento entre pruebas",
                             "Cooldown between tries"));
             cooldownCard.addView(warning(SheinExtension.t(
@@ -573,8 +617,7 @@ public final class SettingsActivity extends Activity {
                     "Default is 10 minutes. The change applies right away.")));
         }
 
-        // --- Section: Errors ---
-        buildErrorsSection(content);
+        buildErrorsSection(settingsSection);
 
         TextView footer = note(SheinExtension.t(
                 "Los cambios se aplican al momento, sin reparchear.",
@@ -593,9 +636,8 @@ public final class SettingsActivity extends Activity {
      * first), a button to report on GitHub Issues, and copy/clear.
      * The log stays on the phone until the user pastes it somewhere.
      */
-    private void buildErrorsSection(LinearLayout content) {
-        LinearLayout errorsSection = section(content);
-        LinearLayout card = card(errorsSection,
+    private void buildErrorsSection(LinearLayout settingsSection) {
+        LinearLayout card = card(settingsSection,
                 SheinExtension.t("Errores", "Errors"));
         card.addView(note(SheinExtension.t(
                 "Aquí se guarda un registro corto de lo que hace el mod (popups cerrados, cupones, recompensas, Guardería) para poder diagnosticar fallos. Se guarda solo en tu teléfono, sin datos de tu cuenta ni de tus pedidos, y tú decides si lo pegas en un reporte.",

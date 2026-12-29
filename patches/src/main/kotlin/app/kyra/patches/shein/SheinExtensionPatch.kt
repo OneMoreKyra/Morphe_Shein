@@ -43,14 +43,14 @@ internal val sheinExtensionPatch =
 
 // Patcher sections. Every patch belongs to exactly one section,
 // and new features go in the section that matches what they do:
-// settings, popups, coupons/rewards, Personalización (how the
-// screens look), cart/checkout, or Privacidad (tracking).
+// settings, popups, coupons/rewards, Customization (how the
+// screens look), cart/checkout, or Privacy (tracking).
 internal const val SECTION_SETTINGS = "00 \u00b7 Settings"
 internal const val SECTION_POPUPS = "01 \u00b7 Popups and cleanup"
 internal const val SECTION_COUPONS = "02 \u00b7 Coupons and rewards"
-internal const val SECTION_PERSONALIZACION = "03 \u00b7 Personalizaci\u00f3n"
+internal const val SECTION_CUSTOMIZATION = "03 \u00b7 Customization"
 internal const val SECTION_CART = "04 \u00b7 Cart and checkout"
-internal const val SECTION_PRIVACIDAD = "05 \u00b7 Privacidad"
+internal const val SECTION_PRIVACY = "05 \u00b7 Privacy"
 
 /** A user-visible feature patch that only switches its feature on. */
 internal fun featurePatch(
@@ -114,7 +114,7 @@ val cleanerHomePatch =
         name = "Cleaner home screen",
         description = "Hides promotional banners and floating offers on the home screen.",
         feature = FEATURE_CLEANER_HOME,
-        category = SECTION_PERSONALIZACION,
+        category = SECTION_CUSTOMIZATION,
     )
 
 @Suppress("unused")
@@ -125,7 +125,7 @@ val customizeHomeProfilePatch =
             "Hide and reorder the sections of your home and profile screens, or single buttons " +
                 "inside them, editing on a real capture of your own app.",
         feature = FEATURE_CUSTOMIZE,
-        category = SECTION_PERSONALIZACION,
+        category = SECTION_CUSTOMIZATION,
     )
 
 @Suppress("unused")
@@ -134,7 +134,7 @@ val hideEmailBannerPatch =
         name = "Hide link-your-email banner",
         description = "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
         feature = FEATURE_HIDE_EMAIL_BANNER,
-        category = SECTION_PERSONALIZACION,
+        category = SECTION_CUSTOMIZATION,
     )
 
 @Suppress("unused")
@@ -145,7 +145,7 @@ val hidePromotedProductsPatch =
             "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
                 "home screen. Your searches are not touched.",
         feature = FEATURE_HIDE_PROMOTED,
-        category = SECTION_PERSONALIZACION,
+        category = SECTION_CUSTOMIZATION,
     )
 
 @Suppress("unused")
@@ -157,7 +157,7 @@ val noTelemetryPatch =
                 "AppsFlyer statistics and advertising). Your account, " +
                 "orders and payment are not touched.",
         feature = FEATURE_NO_TELEMETRY,
-        category = SECTION_PRIVACIDAD,
+        category = SECTION_PRIVACY,
     )
 
 @Suppress("unused")
