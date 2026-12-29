@@ -61,6 +61,8 @@ final class CartCheckout {
     private static int lastCheckoutActivity;
     private static long lastRetentionClickAt;
     private static boolean pageOpen;
+    private static Object backCallback;
+    private static Object backDispatcher;
     private static boolean historyCleaned;
     private static String lastCartDiag = "";
     private static int lastVisibleTitles;
@@ -1430,6 +1432,26 @@ final class CartCheckout {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         pageOpen = true;
+        // Back must close this page and return to the cart. The page
+        // is an overlay on SHEIN's activity, so without this the
+        // system back gesture reached SHEIN itself, which read it
+        // as "press again to exit" and then left the app.
+        page.setFocusable(true);
+        page.setFocusableInTouchMode(true);
+        page.requestFocus();
+        page.setOnKeyListener(new View.OnKeyListener() {
+            public boolean onKey(View v, int keyCode,
+                                 android.view.KeyEvent event) {
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK
+                        && event.getAction()
+                        == android.view.KeyEvent.ACTION_UP) {
+                    closeProductPage(decor);
+                    return true;
+                }
+                return false;
+            }
+        });
+        registerBackCallback(a, decor);
     }
 
     private static View divider(Activity a, float density) {
@@ -1464,8 +1486,63 @@ final class CartCheckout {
         return wrap;
     }
 
+    /** Predictive-back gesture (API 33+) bypasses key events, so
+     *  register an overlay-priority callback by reflection; it is
+     *  unregistered as soon as the page closes. */
+    private static void registerBackCallback(final Activity a,
+                                             final View decor) {
+        unregisterBackCallback();
+        if (Build.VERSION.SDK_INT < 33) return;
+        try {
+            Class<?> callbackClass =
+                    Class.forName("android.window.OnBackInvokedCallback");
+            Object callback = java.lang.reflect.Proxy.newProxyInstance(
+                    CartCheckout.class.getClassLoader(),
+                    new Class<?>[]{callbackClass},
+                    new java.lang.reflect.InvocationHandler() {
+                        public Object invoke(Object proxy,
+                                             java.lang.reflect.Method method,
+                                             Object[] args) {
+                            if ("onBackInvoked".equals(method.getName())) {
+                                decor.post(new Runnable() {
+                                    public void run() {
+                                        closeProductPage(decor);
+                                    }
+                                });
+                            }
+                            return null;
+                        }
+                    });
+            Object dispatcher = a.getClass()
+                    .getMethod("getOnBackInvokedDispatcher").invoke(a);
+            dispatcher.getClass().getMethod(
+                    "registerOnBackInvokedCallback", int.class,
+                    callbackClass).invoke(dispatcher, 1000000, callback);
+            backCallback = callback;
+            backDispatcher = dispatcher;
+        } catch (Throwable ignored) {
+            backCallback = null;
+            backDispatcher = null;
+        }
+    }
+
+    private static void unregisterBackCallback() {
+        if (backCallback == null || backDispatcher == null) return;
+        try {
+            Class<?> callbackClass =
+                    Class.forName("android.window.OnBackInvokedCallback");
+            backDispatcher.getClass().getMethod(
+                    "unregisterOnBackInvokedCallback", callbackClass)
+                    .invoke(backDispatcher, backCallback);
+        } catch (Throwable ignored) {
+        }
+        backCallback = null;
+        backDispatcher = null;
+    }
+
     private static void closeProductPage(View decor) {
         pageOpen = false;
+        unregisterBackCallback();
         if (!(decor instanceof ViewGroup)) return;
         ViewGroup g = (ViewGroup) decor;
         for (int i = g.getChildCount() - 1; i >= 0; i--) {
