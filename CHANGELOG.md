@@ -1,3 +1,9 @@
+## [1.7.0-dev.20](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.19...v1.7.0-dev.20) (2026-12-29)
+
+### Bug Fixes
+
+* dog nursery patch is no longer offered in the patcher ([33efe4f](https://github.com/OneMoreKyra/Morphe_Shein/commit/33efe4fcf174cbffd03a4ef030199d468509030f))
+
 ## [1.7.0-dev.19](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.18...v1.7.0-dev.19) (2026-12-29)
 
 ### Features
