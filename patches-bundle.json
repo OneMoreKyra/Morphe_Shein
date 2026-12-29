@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T06:04:33",
-  "description": "## [1.7.0-dev.26](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.25...v1.7.0-dev.26) (2026-12-29)\n\n### Features\n\n* new history button at the top of the cart: opens the list of items in your cart ([4d84232](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d842328c333596d6ee7baa9e24f418daf3e9df1))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.26/patches-1.7.0-dev.26.mpp",
+  "created_at": "2026-12-29T06:17:20",
+  "description": "## [1.7.0-dev.27](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.26...v1.7.0-dev.27) (2026-12-29)\n\n### Bug Fixes\n\n* fixed the location of the history button inside the cart ([8b75c52](https://github.com/OneMoreKyra/Morphe_Shein/commit/8b75c52a3c1d4c27ef1e65de852d40c5c73c056c))\n* tried to fix the history list not showing every cart item for the who-knows-how-many-th time, this is getting less funny ([b232571](https://github.com/OneMoreKyra/Morphe_Shein/commit/b232571546a1998cc9526e104a308683495a729a))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.27/patches-1.7.0-dev.27.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.26"
+  "version": "1.7.0-dev.27"
 }
