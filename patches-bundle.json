@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T05:43:56",
-  "description": "## [1.7.0-dev.25](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.24...v1.7.0-dev.25) (2026-12-29)\n\n### Bug Fixes\n\n* shipping protection opened its explanation instead of turning off, again ([2b41e58](https://github.com/OneMoreKyra/Morphe_Shein/commit/2b41e58321befee8827e17cf406520db61036dda))\n* tried to fix the history button not showing on every cart item again, lol ([b7e454b](https://github.com/OneMoreKyra/Morphe_Shein/commit/b7e454bf58fcec7f23bd017c2929732f8f4fb09e))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.25/patches-1.7.0-dev.25.mpp",
+  "created_at": "2026-12-29T06:04:33",
+  "description": "## [1.7.0-dev.26](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.25...v1.7.0-dev.26) (2026-12-29)\n\n### Features\n\n* new history button at the top of the cart: opens the list of items in your cart ([4d84232](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d842328c333596d6ee7baa9e24f418daf3e9df1))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.26/patches-1.7.0-dev.26.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.25"
+  "version": "1.7.0-dev.26"
 }
