@@ -248,8 +248,8 @@ public final class SettingsActivity extends Activity {
                             "Cart price history"),
                     "cartPriceHistory",
                     SheinExtension.t(
-                            "Cada producto de tu carrito lleva un enlace \u00abHistorial\u00bb que abre su propia p\u00e1gina con la gr\u00e1fica y las estad\u00edsticas de su precio: inicio, ahora, m\u00ednimo, m\u00e1ximo y porcentaje. Se guarda solo en tu tel\u00e9fono y empieza a registrar desde que instalas esta versi\u00f3n. Viene activado.",
-                            "Each item in your cart gets a \"History\" link that opens its own page with a chart and statistics for its price: start, now, lowest, highest and percentage. It is stored only on your phone and starts recording when you install this version. It is on by default."),
+                            "Arriba en tu carrito aparece un bot\u00f3n \u00abHistorial\u00bb que abre la lista de tus productos, con los seleccionados arriba. Cada uno abre su propia p\u00e1gina con la gr\u00e1fica y las estad\u00edsticas de su precio: inicio, ahora, m\u00ednimo, m\u00e1ximo y porcentaje. Se guarda solo en tu tel\u00e9fono y empieza a registrar desde que instalas esta versi\u00f3n. Viene activado.",
+                            "A \"History\" button at the top of your cart opens the list of your items, with the selected ones first. Each one opens its own page with a chart and statistics for its price: start, now, lowest, highest and percentage. It is stored only on your phone and starts recording when you install this version. It is on by default."),
                     true,
                     "sui_icon_flashsale", "sui_icon_activity");
         }

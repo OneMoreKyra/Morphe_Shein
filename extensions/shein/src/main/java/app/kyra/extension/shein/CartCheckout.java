@@ -25,6 +25,7 @@ import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +45,7 @@ import java.util.regex.Pattern;
 final class CartCheckout {
     private static final int PANEL_TAG = 7712410;
     private static final int PAGE_TAG = 7712412;
+    private static final int GLOBAL_TAG = 7712413;
     private static final String BUTTON_PREFIX = "kyraHist:";
     private static final String HISTORY_KEY = "cartPriceHistoryData";
     private static final Pattern MONEY = Pattern.compile(
@@ -68,6 +70,11 @@ final class CartCheckout {
     private static int lastVisibleTitles;
     private static String lastScanCounts = "";
     private static long lastCartDiagAt;
+    private static java.util.List<CartItem> lastCartItems =
+            new ArrayList<>();
+    private static boolean listReturnPending;
+    private static java.lang.ref.WeakReference<Activity> listActivity;
+    private static java.lang.ref.WeakReference<View> listDecor;
     private static volatile boolean priceRunActive;
     private static volatile boolean priceRunDone;
     private static long priceRunStartedAt;
@@ -127,27 +134,28 @@ final class CartCheckout {
             boolean historyOn = SheinExtension.featureOn(
                     SheinExtension.FEATURE_CART_PRICE_HISTORY, "cartPriceHistory");
             if (pageOpen) {
-                // The product page covers the cart; the row links
-                // belong to the cart only, so they come off while
-                // the page is open (they used to float over it).
+                // The history page covers the cart; the global
+                // button belongs to the cart only.
                 removeHistoryButtons(decor);
+                removeGlobalButton(decor);
                 if (decor.findViewWithTag(PAGE_TAG) == null) pageOpen = false;
             } else if (historyOn && isCart(decorText) && !checkout) {
-                java.util.List<CartItem> items = scanCartItems(decor);
+                java.util.List<CartItem> items = readCartItems(decor);
                 recordCartItems(items, false, false);
-                int buttons = ensureHistoryButtons(a, decor, items);
-                String diag = "filas producto: " + items.size()
-                        + ", botones historial: " + buttons
-                        + ", titulos visibles: " + lastVisibleTitles
-                        + " [" + lastScanCounts + "]"
+                removeHistoryButtons(decor);
+                int buttons = ensureGlobalButton(a, decor);
+                int selected = 0;
+                for (CartItem item : items) {
+                    if (item.selected) selected++;
+                }
+                String diag = "productos carrito: " + items.size()
+                        + ", seleccionados: " + selected
+                        + ", fuente: " + lastCartSource
+                        + ", boton historial: " + buttons
                         + (items.isEmpty()
-                        ? ", motivo: ninguna fila con titulo y precio"
-                        : buttons < items.size()
-                        ? ", motivo: faltan " + (items.size() - buttons)
-                        + " botones visibles en su fila"
-                        : lastVisibleTitles > items.size() + 1
-                        ? ", motivo: hay mas titulos visibles que "
-                        + "filas detectadas" : "");
+                        ? ", motivo: sin productos en datos ni pantalla"
+                        : buttons == 0
+                        ? ", motivo: sin barra de filtros visible" : "");
                 long now = System.currentTimeMillis();
                 if (!diag.equals(lastCartDiag)
                         || now - lastCartDiagAt > 60000) {
@@ -157,6 +165,7 @@ final class CartCheckout {
                 }
             } else {
                 removeHistoryButtons(decor);
+                removeGlobalButton(decor);
                 removeHistoryPanel(decor);
             }
         } catch (Throwable t) {
@@ -706,7 +715,7 @@ final class CartCheckout {
         if (a instanceof PriceTrackActivity
                 || a instanceof SettingsActivity) return;
         if (isCart(decorText) && !isCheckout(decorText)) {
-            java.util.List<CartItem> items = scanCartItems(decor);
+            java.util.List<CartItem> items = readCartItems(decor);
             if (!items.isEmpty()) {
                 recordCartItems(items, true, true);
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
@@ -949,6 +958,8 @@ final class CartCheckout {
         String variant;
         double price;
         int titleCount;
+        boolean selected;
+        String imageUrl;
 
         String key() {
             return title + " \u00b7 " + variant;
@@ -1464,13 +1475,660 @@ final class CartCheckout {
         }
     }
 
+
+    // ---------- cart data model (already parsed by SHEIN) ----------
+
+    private static String lastCartSource = "ninguna";
+
+    /**
+     * Products from the cart data SHEIN already loaded in process
+     * (CartItemBean / CartItemBean2 behind the cart adapter), read
+     * by reflection. No network is touched and only product fields
+     * are read: title, variant, price, selected and image. If the
+     * model is not found (future SHEIN version), fall back to the
+     * old on-screen scan so the feature degrades instead of dying.
+     */
+    private static List<CartItem> readCartItems(View decor) {
+        List<CartItem> items = readModelCartItems(decor);
+        if (!items.isEmpty()) {
+            lastCartSource = "datos";
+            lastCartItems = items;
+            return items;
+        }
+        items = scanCartItems(decor);
+        lastCartSource = items.isEmpty() ? "ninguna" : "pantalla";
+        if (!items.isEmpty()) lastCartItems = items;
+        return items;
+    }
+
+    private static List<CartItem> readModelCartItems(View decor) {
+        List<CartItem> out = new ArrayList<>();
+        try {
+            List<View> all = new ArrayList<>();
+            SheinExtension.collectViews(decor, all, 0);
+            java.util.Set<Object> seen = Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<Object, Boolean>());
+            List<Object> beans = new ArrayList<>();
+            for (View v : all) {
+                if (!v.isShown()) continue;
+                Object adapter = callNoArg(v, "getAdapter");
+                if (adapter != null) {
+                    collectCartBeans(adapter, 0, seen, beans);
+                }
+                Object tag = v.getTag();
+                if (tag != null && !(tag instanceof String)
+                        && !(tag instanceof Integer)) {
+                    collectCartBeans(tag, 0, seen, beans);
+                }
+                if (beans.size() >= 200) break;
+            }
+            java.util.Set<String> keys = new java.util.HashSet<>();
+            for (Object bean : beans) {
+                CartItem item = cartItemFromBean(bean);
+                if (item == null) continue;
+                String dedupe = SheinExtension.norm(item.key())
+                        + "|" + item.price + "|" + item.selected;
+                if (!keys.add(dedupe)) continue;
+                out.add(item);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static boolean isCartBean(Object o) {
+        if (o == null) return false;
+        String name = o.getClass().getSimpleName();
+        return name.equals("CartItemBean") || name.equals("CartItemBean2");
+    }
+
+    /** Bounded walk of the adapter object graph looking for beans. */
+    private static void collectCartBeans(Object o, int depth,
+            java.util.Set<Object> seen, List<Object> beans) {
+        if (o == null || depth > 5 || beans.size() >= 200
+                || seen.size() > 6000 || !seen.add(o)) {
+            return;
+        }
+        if (isCartBean(o)) {
+            beans.add(o);
+            return;
+        }
+        if (o instanceof List) {
+            List<?> list = (List<?>) o;
+            int n = Math.min(list.size(), 500);
+            for (int i = 0; i < n; i++) {
+                collectCartBeans(list.get(i), depth + 1, seen, beans);
+            }
+            return;
+        }
+        if (o instanceof Map) {
+            int n = 0;
+            for (Object value : ((Map<?, ?>) o).values()) {
+                if (++n > 200) break;
+                collectCartBeans(value, depth + 1, seen, beans);
+            }
+            return;
+        }
+        Class<?> cls = o.getClass();
+        String clsName = cls.getName();
+        if (cls.isArray()) {
+            int n = Math.min(java.lang.reflect.Array.getLength(o), 200);
+            for (int i = 0; i < n; i++) {
+                collectCartBeans(java.lang.reflect.Array.get(o, i),
+                        depth + 1, seen, beans);
+            }
+            return;
+        }
+        if (clsName.startsWith("java.") || clsName.startsWith("android.")
+                || clsName.startsWith("androidx.")
+                || clsName.startsWith("kotlin.")
+                || o instanceof View || o instanceof Context) {
+            return;
+        }
+        while (cls != null && !cls.getName().startsWith("java.")
+                && !cls.getName().startsWith("android.")) {
+            for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers())) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(o);
+                    if (value == null || value instanceof String
+                            || value instanceof Number
+                            || value instanceof Boolean
+                            || value instanceof View
+                            || value instanceof Context) {
+                        continue;
+                    }
+                    collectCartBeans(value, depth + 1, seen, beans);
+                } catch (Throwable ignored) {
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    private static Object callNoArg(Object target, String name) {
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                java.lang.reflect.Method m =
+                        cls.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m.invoke(target);
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    private static Object fieldValue(Object target, String name) {
+        if (target == null) return null;
+        Class<?> cls = target.getClass();
+        while (cls != null) {
+            try {
+                java.lang.reflect.Field f = cls.getDeclaredField(name);
+                f.setAccessible(true);
+                return f.get(target);
+            } catch (Throwable ignored) {
+                cls = cls.getSuperclass();
+            }
+        }
+        return null;
+    }
+
+    private static String stringField(Object target, String... names) {
+        for (String name : names) {
+            Object value = fieldValue(target, name);
+            if (value instanceof String) {
+                String text = ((String) value).trim();
+                if (!text.isEmpty()) return text;
+            }
+        }
+        return "";
+    }
+
+    private static boolean boolField(Object target, String... names) {
+        for (String name : names) {
+            Object value = fieldValue(target, name);
+            if (value instanceof Boolean) return (Boolean) value;
+            if (value instanceof String) {
+                String text = ((String) value).trim();
+                if (text.equals("1") || text.equalsIgnoreCase("true")) {
+                    return true;
+                }
+                if (text.equals("0") || text.equalsIgnoreCase("false")) {
+                    return false;
+                }
+            }
+            if (value instanceof Number) {
+                return ((Number) value).intValue() != 0;
+            }
+        }
+        return false;
+    }
+
+    private static double priceValue(Object priceBean) {
+        if (priceBean == null) return 0;
+        if (priceBean instanceof Number) {
+            return ((Number) priceBean).doubleValue();
+        }
+        String amount = stringField(priceBean, "amount",
+                "amountWithSymbol");
+        if (amount.isEmpty() && priceBean instanceof String) {
+            amount = (String) priceBean;
+        }
+        Matcher m = MONEY.matcher(amount.replace(",", ""));
+        if (m.find()) {
+            try {
+                return Double.parseDouble(m.group(1));
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            return Double.parseDouble(
+                    amount.replaceAll("[^0-9.]", ""));
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static CartItem cartItemFromBean(Object bean) {
+        try {
+            if (boolField(bean, "isGift", "isCouponGift", "giveaway")) {
+                return null;
+            }
+            Object product = fieldValue(bean, "product");
+            String title = stringField(bean, "proTitle");
+            if (title.isEmpty()) {
+                title = stringField(product, "goodsName");
+            }
+            if (title.isEmpty()) {
+                title = stringField(bean, "goodsName");
+            }
+            if (!isRealTitle(title)) return null;
+            String variant = stringField(bean, "goodsAttr");
+            if (variant.isEmpty()) {
+                String attr = stringField(product, "attrValueStdName");
+                String size = stringField(product, "sizeAttr");
+                variant = attr.isEmpty() ? size
+                        : size.isEmpty() || attr.contains(size)
+                        ? attr : attr + " / " + size;
+            }
+            double price = priceValue(fieldValue(bean, "salePrice"));
+            if (price <= 0) {
+                price = priceValue(fieldValue(bean, "unitPrice"));
+            }
+            if (price <= 0) {
+                price = priceValue(fieldValue(product, "salePrice"));
+            }
+            if (price <= 0) return null;
+            CartItem item = new CartItem();
+            item.title = title;
+            item.variant = variant;
+            item.price = price;
+            item.selected = boolField(bean, "isChecked", "is_checked");
+            item.imageUrl = stringField(product, "goodsImage",
+                    "originalImage");
+            return item;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    // ---------- one global history button in the filter bar ----------
+
+    private static TextView globalChip(Activity a, float density) {
+        TextView chip = new TextView(a);
+        chip.setTag(GLOBAL_TAG);
+        chip.setText(SheinExtension.t("Historial \u203a",
+                "History \u203a"));
+        chip.setTextSize(14);
+        chip.setTextColor(0xFF222222);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        int px = (int) (14 * density);
+        int py = (int) (8 * density);
+        chip.setPadding(px, py, px, py);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFFF5F5F5);
+        bg.setCornerRadius(8 * density);
+        chip.setBackground(bg);
+        chip.setClickable(true);
+        return chip;
+    }
+
+    /**
+     * One chip inside the cart filter bar (Todo / Articulos
+     * seleccionados / Local), right after Todo, so it scrolls with
+     * the filters and covers nothing. If that bar is not a plain
+     * horizontal layout, a pill is overlaid just under it instead.
+     */
+    private static int ensureGlobalButton(final Activity a,
+                                          final View decor) {
+        try {
+            float density = a.getResources().getDisplayMetrics().density;
+            List<View> all = new ArrayList<>();
+            SheinExtension.collectViews(decor, all, 0);
+            View todo = null;
+            View selected = null;
+            for (View v : all) {
+                if (!v.isShown() || !(v instanceof TextView)
+                        || Integer.valueOf(GLOBAL_TAG).equals(v.getTag())) {
+                    continue;
+                }
+                String own = SheinExtension.norm(
+                        String.valueOf(((TextView) v).getText()));
+                if (own.equals("todo") || own.equals("all")) todo = v;
+                if (own.equals("articulos seleccionados")
+                        || own.equals("selected items")) {
+                    selected = v;
+                }
+            }
+            if (todo == null || selected == null) {
+                removeGlobalButton(decor);
+                return 0;
+            }
+            View existing = decor.findViewWithTag(GLOBAL_TAG);
+            TextView chip = existing instanceof TextView
+                    ? (TextView) existing : globalChip(a, density);
+            chip.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    openHistoryList(a, decor);
+                }
+            });
+            // Common horizontal container of Todo + selected items.
+            View bar = null;
+            View todoChild = todo;
+            android.view.ViewParent parent = todo.getParent();
+            while (parent instanceof View) {
+                View candidate = (View) parent;
+                if (isAncestor(candidate, selected)) {
+                    bar = candidate;
+                    break;
+                }
+                todoChild = candidate;
+                parent = candidate.getParent();
+            }
+            if (bar instanceof LinearLayout
+                    && ((LinearLayout) bar).getOrientation()
+                    == LinearLayout.HORIZONTAL) {
+                LinearLayout row = (LinearLayout) bar;
+                if (chip.getParent() != row) {
+                    if (chip.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) chip.getParent()).removeView(chip);
+                    }
+                    LinearLayout.LayoutParams lp =
+                            new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.setMargins((int) (6 * density), 0,
+                            (int) (6 * density), 0);
+                    lp.gravity = Gravity.CENTER_VERTICAL;
+                    int at = row.indexOfChild(todoChild) + 1;
+                    row.addView(chip, Math.max(0, at), lp);
+                }
+                chip.setVisibility(View.VISIBLE);
+                return 1;
+            }
+            // Fallback: pill overlaid at the right of the bar zone.
+            if (!(decor instanceof FrameLayout)) return 0;
+            if (chip.getParent() != decor) {
+                if (chip.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) chip.getParent()).removeView(chip);
+                }
+                ((FrameLayout) decor).addView(chip,
+                        new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            chip.measure(View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED));
+            int[] loc = new int[2];
+            int[] decorLoc = new int[2];
+            selected.getLocationOnScreen(loc);
+            decor.getLocationOnScreen(decorLoc);
+            chip.setX(decor.getWidth() - chip.getMeasuredWidth()
+                    - 12 * density);
+            chip.setY(loc[1] - decorLoc[1] + selected.getHeight()
+                    + 6 * density);
+            chip.setVisibility(View.VISIBLE);
+            chip.bringToFront();
+            return 1;
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "boton historial fallo: "
+                    + t.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private static void removeGlobalButton(View decor) {
+        try {
+            View chip = decor.findViewWithTag(GLOBAL_TAG);
+            if (chip != null && chip.getParent() instanceof ViewGroup) {
+                ((ViewGroup) chip.getParent()).removeView(chip);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Product list: selected first, then the rest. */
+    private static void openHistoryList(final Activity a,
+                                        final View decor) {
+        if (!(decor instanceof FrameLayout)) return;
+        List<CartItem> items = readCartItems(decor);
+        if (items.isEmpty()) items = lastCartItems;
+        recordCartItems(items, false, false);
+        removeGlobalButton(decor);
+        removeHistoryButtons(decor);
+        listReturnPending = false;
+        closeProductPage(decor);
+        listActivity = new java.lang.ref.WeakReference<>(a);
+        listDecor = new java.lang.ref.WeakReference<>(decor);
+        float density = a.getResources().getDisplayMetrics().density;
+        int pad = (int) (16 * density);
+
+        LinearLayout page = new LinearLayout(a);
+        page.setTag(PAGE_TAG);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.WHITE);
+        page.setClickable(true);
+
+        LinearLayout header = new LinearLayout(a);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = new TextView(a);
+        back.setText("\u2039");
+        back.setTextSize(30);
+        back.setTextColor(0xFF222222);
+        back.setPadding(pad, (int) (6 * density), pad,
+                (int) (6 * density));
+        back.setClickable(true);
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                listReturnPending = false;
+                closeProductPage(decor);
+            }
+        });
+        header.addView(back);
+        TextView headerTitle = new TextView(a);
+        headerTitle.setText(SheinExtension.t("Historial de precios",
+                "Price history"));
+        headerTitle.setTextSize(17);
+        headerTitle.setTextColor(0xFF222222);
+        headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(headerTitle);
+        page.addView(header);
+        page.addView(divider(a, density));
+
+        ScrollView scroll = new ScrollView(a);
+        LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        page.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        List<CartItem> sorted = new ArrayList<>();
+        for (CartItem item : items) {
+            if (item.selected) sorted.add(item);
+        }
+        int selectedCount = sorted.size();
+        for (CartItem item : items) {
+            if (!item.selected) sorted.add(item);
+        }
+        if (sorted.isEmpty()) {
+            TextView empty = new TextView(a);
+            empty.setText(SheinExtension.t(
+                    "No se encontraron productos en tu carrito.",
+                    "No products were found in your cart."));
+            empty.setTextSize(14);
+            empty.setTextColor(0xFF888888);
+            empty.setPadding(pad, pad, pad, pad);
+            body.addView(empty);
+        }
+        boolean selectedHeader = false;
+        boolean restHeader = false;
+        for (final CartItem item : sorted) {
+            if (item.selected && !selectedHeader) {
+                selectedHeader = true;
+                body.addView(listSection(a, density, SheinExtension.t(
+                        "Seleccionados", "Selected")));
+            }
+            if (!item.selected && !restHeader) {
+                restHeader = true;
+                body.addView(listSection(a, density, SheinExtension.t(
+                        selectedCount > 0 ? "No seleccionados"
+                                : "Productos de tu carrito",
+                        selectedCount > 0 ? "Not selected"
+                                : "Items in your cart")));
+            }
+            body.addView(historyListRow(a, decor, density, item));
+            body.addView(divider(a, density));
+        }
+
+        ((FrameLayout) decor).addView(page, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        pageOpen = true;
+        page.setFocusable(true);
+        page.setFocusableInTouchMode(true);
+        page.requestFocus();
+        page.setOnKeyListener(new View.OnKeyListener() {
+            public boolean onKey(View v, int keyCode,
+                                 android.view.KeyEvent event) {
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK
+                        && event.getAction()
+                        == android.view.KeyEvent.ACTION_UP) {
+                    listReturnPending = false;
+                    closeProductPage(decor);
+                    return true;
+                }
+                return false;
+            }
+        });
+        registerBackCallback(a, decor);
+        ErrorLog.log("carrito", "lista historial abierta, productos: "
+                + sorted.size() + ", seleccionados: " + selectedCount
+                + ", fuente: " + lastCartSource);
+    }
+
+    private static TextView listSection(Activity a, float density,
+                                        String text) {
+        TextView section = new TextView(a);
+        section.setText(text);
+        section.setTextSize(13);
+        section.setTextColor(0xFF888888);
+        section.setTypeface(null, android.graphics.Typeface.BOLD);
+        int pad = (int) (16 * density);
+        section.setPadding(pad, (int) (14 * density), pad,
+                (int) (6 * density));
+        section.setBackgroundColor(0xFFFAFAFA);
+        return section;
+    }
+
+    private static View historyListRow(final Activity a,
+                                       final View decor,
+                                       float density,
+                                       final CartItem item) {
+        int pad = (int) (16 * density);
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(pad, (int) (12 * density), pad,
+                (int) (12 * density));
+        row.setClickable(true);
+
+        final ImageView image = new ImageView(a);
+        int size = (int) (64 * density);
+        image.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setBackgroundColor(0xFFF5F5F5);
+        row.addView(image);
+        loadItemImage(image, item.imageUrl);
+
+        LinearLayout texts = new LinearLayout(a);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding((int) (12 * density), 0,
+                (int) (8 * density), 0);
+        TextView title = new TextView(a);
+        title.setText(item.title);
+        title.setTextSize(14);
+        title.setTextColor(0xFF222222);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(title);
+        if (item.variant != null && !item.variant.isEmpty()) {
+            TextView variant = new TextView(a);
+            variant.setText(item.variant);
+            variant.setTextSize(12);
+            variant.setTextColor(0xFF888888);
+            variant.setMaxLines(1);
+            variant.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(variant);
+        }
+        TextView price = new TextView(a);
+        price.setText(money(item.price));
+        price.setTextSize(15);
+        price.setTextColor(0xFFFA6338);
+        price.setTypeface(null, android.graphics.Typeface.BOLD);
+        price.setPadding(0, (int) (4 * density), 0, 0);
+        texts.addView(price);
+        row.addView(texts, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = new TextView(a);
+        arrow.setText("\u203a");
+        arrow.setTextSize(24);
+        arrow.setTextColor(0xFFBBBBBB);
+        row.addView(arrow);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                listReturnPending = true;
+                openProductPage(a, decor, item);
+            }
+        });
+        return row;
+    }
+
+    private static final java.util.Map<String,
+            android.graphics.Bitmap> imageCache =
+            new java.util.LinkedHashMap<>();
+
+    private static void loadItemImage(final ImageView image,
+                                      final String url) {
+        if (url == null || !url.startsWith("http")) return;
+        synchronized (imageCache) {
+            android.graphics.Bitmap cached = imageCache.get(url);
+            if (cached != null) {
+                image.setImageBitmap(cached);
+                return;
+            }
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    java.net.HttpURLConnection conn =
+                            (java.net.HttpURLConnection)
+                                    new java.net.URL(url).openConnection();
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(6000);
+                    java.io.InputStream in = conn.getInputStream();
+                    final android.graphics.Bitmap bitmap =
+                            android.graphics.BitmapFactory.decodeStream(in);
+                    in.close();
+                    if (bitmap == null) return;
+                    synchronized (imageCache) {
+                        if (imageCache.size() > 40) imageCache.clear();
+                        imageCache.put(url, bitmap);
+                    }
+                    image.post(new Runnable() {
+                        public void run() {
+                            image.setImageBitmap(bitmap);
+                        }
+                    });
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
+    }
+
     /** Each product gets its own page, styled like SHEIN itself. */
     private static void openProductPage(final Activity a,
                                         final View decor,
                                         final CartItem item) {
         if (!(decor instanceof FrameLayout)) return;
+        boolean returnToList = listReturnPending;
+        listReturnPending = false;
         removeHistoryButtons(decor);
+        removeGlobalButton(decor);
         closeProductPage(decor);
+        listReturnPending = returnToList;
         final String id = productId(item);
         Map<String, Product> history = loadHistory();
         Product pr = history.get(id);
@@ -1756,6 +2414,12 @@ final class CartCheckout {
             if (tag instanceof Integer && (Integer) tag == PAGE_TAG) {
                 g.removeView(c);
             }
+        }
+        if (listReturnPending) {
+            listReturnPending = false;
+            Activity a = listActivity == null ? null : listActivity.get();
+            View d = listDecor == null ? null : listDecor.get();
+            if (a != null && d == decor) openHistoryList(a, decor);
         }
     }
 
