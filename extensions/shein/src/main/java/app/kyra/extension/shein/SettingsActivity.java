@@ -1210,8 +1210,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout permCard = card(mainSection, SheinExtension.t(
                 "Permisos", "Permissions"));
         TextView perm = note(SheinExtension.t(
-                "Toca aqu\u00ed para conceder a SHEIN mostrar sobre otras apps y notificaciones. Sin el permiso flotante, cada revisi\u00f3n llega como notificaci\u00f3n para tocar. Tu tel\u00e9fono puede retrasar la revisi\u00f3n si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
-                "Tap here to allow SHEIN to display over other apps and post notifications. Without the overlay permission, each check arrives as a notification to tap. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."));
+                "La revisi\u00f3n se hace en segundo plano sin abrir la app ni el carrito, y solo te avisa si un precio cambia, seg\u00fan lo que elegiste arriba. Toca aqu\u00ed para conceder las notificaciones de cambio de precio. Tu tel\u00e9fono puede retrasar la revisi\u00f3n si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
+                "Checks run in the background without opening the app or your cart, and you are only notified when a price changes, as chosen above. Tap here to allow price-change notifications. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."));
         perm.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
@@ -1225,10 +1225,6 @@ public final class SettingsActivity extends Activity {
                                 "android.permission.POST_NOTIFICATIONS"},
                                 7712413);
                     }
-                    Intent intent = new Intent(
-                            "android.settings.action.MANAGE_OVERLAY_PERMISSION",
-                            Uri.parse("package:" + getPackageName()));
-                    startActivity(intent);
                 } catch (Throwable ignored) {
                 }
             }

@@ -77,32 +77,13 @@ final class CartCheckout {
     private static boolean listReturnPending;
     private static java.lang.ref.WeakReference<Activity> listActivity;
     private static java.lang.ref.WeakReference<View> listDecor;
-    private static volatile boolean priceRunActive;
-    private static volatile boolean priceRunDone;
-    private static long priceRunStartedAt;
-    private static long priceRunLastTapAt;
-    private static int priceRunTaps;
-
-    static void beginPriceTrackRun() {
-        priceRunActive = true;
-        priceRunDone = false;
-        priceRunStartedAt = System.currentTimeMillis();
-        priceRunLastTapAt = 0;
-        priceRunTaps = 0;
-    }
-
-    static boolean priceTrackRunDone() {
-        return priceRunDone;
-    }
+    private static volatile boolean bgCheckRunning;
 
     private CartCheckout() {
     }
 
     static void handle(Activity a, View decor, String decorText) {
         try {
-            if (priceRunActive) {
-                handlePriceTrackRun(a, decor, decorText);
-            }
             if (SheinExtension.featureOn(
                     SheinExtension.FEATURE_CHECKOUT_EXIT, "checkoutExitNoPopup")) {
                 handleRetentionPopup(decor, decorText);
@@ -700,64 +681,208 @@ final class CartCheckout {
     // ---------- 3) cart price history ----------
 
     /**
-     * One scheduled run: tap the cart tab, record every real
-     * product price, notify per the user's mode, go back. Never
-     * taps buy/checkout controls.
+     * One scheduled check, fully in the background: SHEIN's own
+     * cart request is invoked inside the process (the same one the
+     * cart screen uses, with the app's own session handling; no
+     * tokens or cookies are read), and the fresh cart model it
+     * parses is read locally. No activity is opened, nothing is
+     * tapped and no "tap to check" notification is posted. If fresh
+     * data does not arrive, the check is postponed silently and
+     * only the log says so. Only product fields are read and the
+     * log carries counts only.
+     *
+     * @return true when fresh prices were recorded
      */
-    private static void handlePriceTrackRun(Activity a, View decor,
-                                            String decorText) {
-        long now = System.currentTimeMillis();
-        if (now - priceRunStartedAt > 75000) {
-            priceRunActive = false;
-            priceRunDone = true;
-            ErrorLog.log("carrito", "rastreo en segundo plano: "
-                    + "no se llego al carrito, sesion terminada");
-            return;
-        }
-        if (a instanceof PriceTrackActivity
-                || a instanceof SettingsActivity) return;
-        if (isCart(decorText) && !isCheckout(decorText)) {
-            java.util.List<CartItem> items = readCartItems(decor);
-            if (!items.isEmpty()) {
+    static boolean runBackgroundPriceCheck(Context context) {
+        if (bgCheckRunning) return false;
+        bgCheckRunning = true;
+        try {
+            Object before = cachedCartInfo();
+            String beforePrint = itemsFingerprint(
+                    itemsFromCartInfo(before));
+            if (!invokeInternalCartRequest(context)) {
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "sin datos frescos, se pospone");
+                return false;
+            }
+            long deadline = System.currentTimeMillis() + 45000;
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+                Object now = cachedCartInfo();
+                if (now == null) continue;
+                List<CartItem> items = itemsFromCartInfo(now);
+                if (items.isEmpty()) continue;
+                boolean fresh = now != before
+                        || !itemsFingerprint(items).equals(beforePrint);
+                if (!fresh) continue;
                 recordCartItems(items, true, true);
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
-                        + "precios revisados, productos: " + items.size());
-                priceRunActive = false;
-                priceRunDone = true;
-                try {
-                    a.moveTaskToBack(true);
-                } catch (Throwable ignored) {
-                }
-                return;
+                        + "precios revisados sin abrir la app, "
+                        + "productos: " + items.size());
+                return true;
             }
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "sin datos frescos, se pospone");
+            return false;
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "sin datos frescos, se pospone ("
+                    + t.getClass().getSimpleName() + ")");
+            return false;
+        } finally {
+            bgCheckRunning = false;
         }
-        // Not on the cart yet: tap the bottom-nav cart tab.
-        if (now - priceRunStartedAt < 2500) return;
-        if (now - priceRunLastTapAt < 5000 || priceRunTaps >= 3) return;
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
-        for (View x : all) {
-            if (!x.isShown() || !(x instanceof TextView)) continue;
-            String own = SheinExtension.norm(
-                    String.valueOf(((TextView) x).getText()));
-            if (!own.equals("cesta") && !own.equals("carrito")
-                    && !own.equals("cart") && !own.equals("bag")) continue;
-            int[] loc = new int[2];
-            x.getLocationOnScreen(loc);
-            if (loc[1] < decor.getHeight() * 0.82f) continue;
-            View target = x;
-            for (int i = 0; i < 4 && target != null
-                    && !target.isClickable(); i++) {
-                target = target.getParent() instanceof View
-                        ? (View) target.getParent() : null;
+    }
+
+    private static String itemsFingerprint(List<CartItem> items) {
+        StringBuilder sb = new StringBuilder();
+        for (CartItem item : items) {
+            sb.append(SheinExtension.norm(item.key()))
+                    .append('=').append(item.price).append(';');
+        }
+        return sb.toString();
+    }
+
+    /** SHEIN's in-process cart cache bean, or null. */
+    private static Object cachedCartInfo() {
+        try {
+            Class<?> utils = Class.forName(
+                    "com.shein.cart.util.CartCacheUtils");
+            Object singleton = null;
+            for (java.lang.reflect.Field f
+                    : utils.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers())
+                        && f.getType() == utils) {
+                    f.setAccessible(true);
+                    singleton = f.get(null);
+                    break;
+                }
             }
-            if (target != null && target.performClick()) {
-                priceRunLastTapAt = now;
-                priceRunTaps++;
-                ErrorLog.log("carrito", "rastreo en segundo plano: "
-                        + "abriendo la Cesta");
-                return;
+            if (singleton == null) return null;
+            Object best = null;
+            for (java.lang.reflect.Field f
+                    : utils.getDeclaredFields()) {
+                if (!f.getType().getSimpleName()
+                        .equals("CartInfoBean")) {
+                    continue;
+                }
+                f.setAccessible(true);
+                Object bean = f.get(singleton);
+                if (bean != null
+                        && !itemsFromCartInfo(bean).isEmpty()) {
+                    best = bean;
+                }
             }
+            return best;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Products from a parsed cart bean; product fields only. */
+    private static List<CartItem> itemsFromCartInfo(Object bean) {
+        List<CartItem> out = new ArrayList<>();
+        if (bean == null) return out;
+        try {
+            java.util.Set<Object> seen = Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<Object, Boolean>());
+            List<Object> beans = new ArrayList<>();
+            String[] lists = {"goodsList", "groupList", "mallList",
+                    "resultList"};
+            boolean anyList = false;
+            for (String name : lists) {
+                Object value = fieldValue(bean, name);
+                if (value != null) {
+                    anyList = true;
+                    collectCartBeans(value, 0, seen, beans);
+                }
+            }
+            if (!anyList) collectCartBeans(bean, 0, seen, beans);
+            java.util.Set<String> keys = new java.util.HashSet<>();
+            for (Object b : beans) {
+                CartItem item = cartItemFromBean(b);
+                if (item == null) continue;
+                String dedupe = SheinExtension.norm(item.key())
+                        + "|" + item.price + "|" + item.selected;
+                if (!keys.add(dedupe)) continue;
+                out.add(item);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /**
+     * Ask SHEIN itself for fresh cart data, in process and with no
+     * UI: its cart request class takes a proceed-predicate and a
+     * result handler; the parsed result lands in the app's own
+     * cart cache, which cachedCartInfo() then reads. Nothing about
+     * the session is touched or read here.
+     */
+    private static boolean invokeInternalCartRequest(Context context) {
+        try {
+            ClassLoader loader = context.getClassLoader();
+            Class<?> requestClass = Class.forName(
+                    "com.shein.cart.shoppingbag2.request.CartRequest2",
+                    true, loader);
+            java.lang.reflect.Method target = null;
+            for (java.lang.reflect.Method m
+                    : requestClass.getDeclaredMethods()) {
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 3
+                        && params[0] == String.class
+                        && params[1].isInterface()
+                        && params[1].getSimpleName()
+                                .equals("Function1")
+                        && params[2].getSimpleName()
+                                .equals("NetworkResultHandler")) {
+                    target = m;
+                    break;
+                }
+            }
+            if (target == null) return false;
+            Class<?>[] params = target.getParameterTypes();
+            Object proceed = java.lang.reflect.Proxy.newProxyInstance(
+                    loader, new Class<?>[]{params[1]},
+                    new java.lang.reflect.InvocationHandler() {
+                        public Object invoke(Object proxy,
+                                java.lang.reflect.Method method,
+                                Object[] args) {
+                            String name = method.getName();
+                            if (name.equals("toString")) {
+                                return "morphePriceCheck";
+                            }
+                            if (name.equals("hashCode")) {
+                                return System.identityHashCode(proxy);
+                            }
+                            if (name.equals("equals")) {
+                                return proxy == args[0];
+                            }
+                            return Boolean.TRUE;
+                        }
+                    });
+            java.lang.reflect.Constructor<?> handlerCtor =
+                    params[2].getDeclaredConstructor();
+            handlerCtor.setAccessible(true);
+            Object handler = handlerCtor.newInstance();
+            java.lang.reflect.Constructor<?> requestCtor =
+                    requestClass.getDeclaredConstructor();
+            requestCtor.setAccessible(true);
+            Object request = requestCtor.newInstance();
+            target.setAccessible(true);
+            target.invoke(request, "", proceed, handler);
+            return true;
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "no se pudo pedir el carrito ("
+                    + t.getClass().getSimpleName() + ")");
+            return false;
         }
     }
 

@@ -584,10 +584,14 @@ public final class SheinExtension {
     }
 
     // ---------- scheduled cart price tracking ----------
-    // Same honest Android route as before: an alarm opens a small
-    // activity (overlay permission) or posts a notification to tap;
-    // the run opens the cart tab in SHEIN itself, records prices
-    // locally, notifies per the user's choice and goes back.
+    // Fully in the background: an alarm enqueues a background job
+    // that asks SHEIN itself for fresh cart data inside the
+    // process and records prices locally. No activity is opened,
+    // the cart is never shown and there is no "tap to check"
+    // notification; the only notifications are price changes, per
+    // the user's choice. If fresh data does not arrive, the check
+    // retries quietly a few times and then waits for the next
+    // scheduled run.
 
     static int priceTrackHours() {
         SharedPreferences p = prefs;
@@ -659,55 +663,78 @@ public final class SheinExtension {
         }
         if (!pref("priceTrackBg", false)) return;
         schedulePriceTracking();
-        boolean overlay = Build.VERSION.SDK_INT < 23
-                || Settings.canDrawOverlays(c);
-        if (overlay) {
-            try {
-                Intent intent = new Intent(c, PriceTrackActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                c.startActivity(intent);
-                ErrorLog.log("carrito",
-                        "rastreo en segundo plano: revisando precios");
-                return;
-            } catch (Throwable t) {
-                ErrorLog.log("carrito", "rastreo en segundo plano: "
-                        + "Android bloqueo la apertura, se avisa");
-            }
-        }
-        notifyPriceRun(c);
+        enqueuePriceCheckJob(c);
     }
 
-    private static void notifyPriceRun(Context c) {
+    /**
+     * Run the check as a background job (network constraint, no
+     * UI). Android may delay it when the phone restricts the app
+     * in battery settings; it never opens the app to compensate.
+     */
+    private static void enqueuePriceCheckJob(Context c) {
         try {
-            NotificationManager nm = (NotificationManager)
-                    c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            String channel = "morphe_shein_prices";
-            if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(new NotificationChannel(
-                        channel,
-                        t("Historial de precios", "Price history"),
-                        NotificationManager.IMPORTANCE_DEFAULT));
+            android.app.job.JobScheduler scheduler =
+                    (android.app.job.JobScheduler) c.getSystemService(
+                            Context.JOB_SCHEDULER_SERVICE);
+            if (scheduler == null) throw new IllegalStateException();
+            android.app.job.JobInfo job =
+                    new android.app.job.JobInfo.Builder(7712414,
+                            new android.content.ComponentName(c,
+                                    PriceTrackJobService.class))
+                            .setRequiredNetworkType(
+                                    android.app.job.JobInfo
+                                            .NETWORK_TYPE_ANY)
+                            .setMinimumLatency(0)
+                            .setOverrideDeadline(10 * 60 * 1000L)
+                            .build();
+            if (scheduler.schedule(job)
+                    == android.app.job.JobScheduler.RESULT_SUCCESS) {
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "revision en segundo plano programada");
+                return;
             }
-            Intent intent = new Intent(c, PriceTrackActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            PendingIntent tap = PendingIntent.getActivity(c, 7712411,
-                    intent, PendingIntent.FLAG_UPDATE_CURRENT
-                            | PendingIntent.FLAG_IMMUTABLE);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                    ? new Notification.Builder(c, channel)
-                    : new Notification.Builder(c);
-            b.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(t("Historial de precios",
-                            "Price history"))
-                    .setContentText(t(
-                            "Toca para revisar los precios de tu carrito",
-                            "Tap to check your cart prices"))
-                    .setContentIntent(tap)
-                    .setAutoCancel(true);
-            nm.notify(7712412, b.build());
+            throw new IllegalStateException();
+        } catch (Throwable t) {
+            // No job service: run on a plain background thread.
+            // Still no UI and no notification to tap.
+            new Thread(new Runnable() {
+                public void run() {
+                    onPriceCheckFinished(
+                            CartCheckout.runBackgroundPriceCheck(c));
+                }
+            }, "morphe-price-check").start();
+        }
+    }
+
+    /** After a check: reset retries, or retry quietly later. */
+    static void onPriceCheckFinished(boolean fresh) {
+        Context c = ctx;
+        if (c == null) return;
+        if (prefs == null) {
+            prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        }
+        if (fresh) {
+            prefs.edit().putInt("priceTrackRetries", 0).apply();
+            return;
+        }
+        if (!pref("priceTrackBg", false)) return;
+        int retries = prefs.getInt("priceTrackRetries", 0);
+        if (retries >= 3) {
+            prefs.edit().putInt("priceTrackRetries", 0).apply();
             ErrorLog.log("carrito", "rastreo en segundo plano: "
-                    + "notificacion enviada (sin permiso flotante)");
+                    + "se espera a la proxima revision");
+            return;
+        }
+        prefs.edit().putInt("priceTrackRetries", retries + 1).apply();
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (am == null) return;
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                    System.currentTimeMillis() + 30 * 60 * 1000L,
+                    priceAlarmIntent(c));
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "reintento en 30 min");
         } catch (Throwable ignored) {
         }
     }

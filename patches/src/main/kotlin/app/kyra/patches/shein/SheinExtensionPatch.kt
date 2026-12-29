@@ -262,8 +262,10 @@ internal val settingsActivityPatch =
                 receiver.appendChild(filter)
                 application.appendChild(receiver)
 
-                // Scheduled cart price tracking: small activity and
-                // alarm/boot receiver, same permissions as above.
+                // Scheduled cart price tracking: background job
+                // service and alarm/boot receiver. The check runs
+                // with no UI; the activity below only remains so
+                // notifications from older versions close quietly.
                 val priceActivity = document.createElement("activity")
                 priceActivity.setAttribute(
                     "android:name",
@@ -302,6 +304,18 @@ internal val settingsActivityPatch =
                 priceFilter.appendChild(priceAlarm)
                 priceReceiver.appendChild(priceFilter)
                 application.appendChild(priceReceiver)
+
+                val priceJob = document.createElement("service")
+                priceJob.setAttribute(
+                    "android:name",
+                    "app.kyra.extension.shein.PriceTrackJobService",
+                )
+                priceJob.setAttribute("android:exported", "true")
+                priceJob.setAttribute(
+                    "android:permission",
+                    "android.permission.BIND_JOB_SERVICE",
+                )
+                application.appendChild(priceJob)
 
                 val manifest = document.documentElement
                 for (permission in listOf(
