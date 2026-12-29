@@ -1,3 +1,10 @@
+## [1.7.0-dev.21](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.20...v1.7.0-dev.21) (2026-12-29)
+
+### Bug Fixes
+
+* battery wording is neutral for every phone ([9b8927a](https://github.com/OneMoreKyra/Morphe_Shein/commit/9b8927a136d8427e28b6aadb05395a4b52f45e81))
+* cart products never disappear and history link stays glued to its row ([0c9fad5](https://github.com/OneMoreKyra/Morphe_Shein/commit/0c9fad5f3820aa90a2501ea55955ffb5de25cf89))
+
 ## [1.7.0-dev.20](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.19...v1.7.0-dev.20) (2026-12-29)
 
 ### Bug Fixes
