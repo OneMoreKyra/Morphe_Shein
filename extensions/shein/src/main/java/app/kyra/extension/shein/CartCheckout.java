@@ -73,6 +73,7 @@ final class CartCheckout {
     private static long lastCartDiagAt;
     private static java.util.List<CartItem> lastCartItems =
             new ArrayList<>();
+    private static long lastModelReadAt;
     private static boolean listReturnPending;
     private static java.lang.ref.WeakReference<Activity> listActivity;
     private static java.lang.ref.WeakReference<View> listDecor;
@@ -849,10 +850,11 @@ final class CartCheckout {
         for (String line : data.split("\n")) {
             String[] f = line.split("\\|", -1);
             if (f.length < 4) continue;
-            if (!isStoredProductTitle(f[1])) {
-                historyCleaned = true;
-                continue;
-            }
+            // Never drop a stored product here. An earlier build
+            // "cleaned" entries whose variant had no slash (for
+            // example a plain size like 38) and saved over the
+            // file, so the user's price history vanished between
+            // updates. Whatever is stored stays stored.
             try {
                 Product pr = out.get(f[0]);
                 if (pr == null) {
@@ -868,13 +870,7 @@ final class CartCheckout {
             } catch (Throwable ignored) {
             }
         }
-        if (historyCleaned) {
-            historyCleaned = false;
-            saveHistory(out);
-            ErrorLog.log("carrito",
-                    "historial antiguo limpiado, productos: " + out.size());
-        }
-        return out;
+        return mergeStoredDuplicates(out);
     }
 
     /** Old dev.16 entries mixed promo labels in as products. */
@@ -888,13 +884,124 @@ final class CartCheckout {
                 && (variant.isEmpty() || isVariantText(variant));
     }
 
+    /**
+     * The same product is written differently depending on the
+     * source: the screen shows a short title and a variant like
+     * "azul real / 38", the cart data carries the long title and
+     * maybe just "38". Match stored history tolerantly (shared
+     * title words + compatible variant) so records survive
+     * updates and source changes instead of starting over.
+     */
+    private static java.util.Set<String> wordSet(String text) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        if (text == null) return out;
+        for (String w : SheinExtension.norm(text).split("[^a-z0-9]+")) {
+            if (w.length() >= 2) out.add(w);
+        }
+        return out;
+    }
+
+    private static String[] splitKey(String key) {
+        if (key == null) return new String[]{"", ""};
+        int sep = key.lastIndexOf(" \u00b7 ");
+        if (sep < 0) return new String[]{key.trim(), ""};
+        return new String[]{key.substring(0, sep).trim(),
+                key.substring(sep + 3).trim()};
+    }
+
+    private static boolean variantCompatible(String a, String b) {
+        java.util.Set<String> wa = wordSet(a);
+        java.util.Set<String> wb = wordSet(b);
+        if (wa.isEmpty() || wb.isEmpty()) return true;
+        java.util.Set<String> numsA = new java.util.HashSet<>();
+        java.util.Set<String> numsB = new java.util.HashSet<>();
+        for (String w : wa) if (w.matches("[0-9]+")) numsA.add(w);
+        for (String w : wb) if (w.matches("[0-9]+")) numsB.add(w);
+        if (!numsA.isEmpty() && !numsB.isEmpty()) {
+            for (String w : numsA) if (numsB.contains(w)) return true;
+            return false;
+        }
+        int shared = 0;
+        for (String w : wa) if (wb.contains(w)) shared++;
+        return shared * 2 >= Math.min(wa.size(), wb.size());
+    }
+
+    private static double titleOverlap(String a, String b) {
+        java.util.Set<String> wa = wordSet(a);
+        java.util.Set<String> wb = wordSet(b);
+        if (wa.isEmpty() || wb.isEmpty()) return 0;
+        int shared = 0;
+        for (String w : wa) if (wb.contains(w)) shared++;
+        return (double) shared / Math.min(wa.size(), wb.size());
+    }
+
+    private static Product findHistoryProduct(
+            Map<String, Product> history, CartItem item) {
+        Product exact = history.get(productId(item));
+        if (exact != null) return exact;
+        Product best = null;
+        double bestScore = 0;
+        for (Product pr : history.values()) {
+            String[] parts = splitKey(pr.title);
+            if (!variantCompatible(parts[1], item.variant)) continue;
+            double score = titleOverlap(parts[0], item.title);
+            if (score >= 0.6 && score > bestScore) {
+                bestScore = score;
+                best = pr;
+            }
+        }
+        return best;
+    }
+
+    /** Fold stored duplicates of one product into a single record. */
+    private static Map<String, Product> mergeStoredDuplicates(
+            Map<String, Product> in) {
+        Map<String, Product> out = new LinkedHashMap<>();
+        for (Product pr : in.values()) {
+            String[] parts = splitKey(pr.title);
+            Product match = null;
+            for (Product kept : out.values()) {
+                String[] kp = splitKey(kept.title);
+                if (variantCompatible(kp[1], parts[1])
+                        && titleOverlap(kp[0], parts[0]) >= 0.6) {
+                    match = kept;
+                    break;
+                }
+            }
+            if (match == null) {
+                out.put(pr.id, pr);
+            } else {
+                for (Point pt : pr.points) {
+                    boolean dup = false;
+                    for (Point q : match.points) {
+                        if (q.ts == pt.ts && q.price == pt.price) {
+                            dup = true;
+                            break;
+                        }
+                    }
+                    if (!dup) match.points.add(pt);
+                }
+                java.util.Collections.sort(match.points,
+                        new java.util.Comparator<Point>() {
+                            public int compare(Point a, Point b) {
+                                return Long.compare(a.ts, b.ts);
+                            }
+                        });
+                if (pr.title.length() > match.title.length()) {
+                    match.title = pr.title;
+                }
+            }
+        }
+        return out;
+    }
+
     private static void saveHistory(Map<String, Product> map) {
         SharedPreferences p = SheinExtension.prefs();
         if (p == null) return;
         StringBuilder sb = new StringBuilder();
         int products = 0;
         for (Product pr : map.values()) {
-            if (++products > 60) break;
+            if (++products > 300) break;
             int from = Math.max(0, pr.points.size() - 120);
             for (int i = from; i < pr.points.size(); i++) {
                 Point pt = pr.points.get(i);
@@ -917,14 +1024,18 @@ final class CartCheckout {
         boolean changed = false;
         for (CartItem item : items) {
             if (item.price <= 0) continue;
-            String id = Integer.toHexString(
-                    SheinExtension.norm(item.key()).hashCode());
-            Product pr = history.get(id);
+            Product pr = findHistoryProduct(history, item);
             if (pr == null) {
                 pr = new Product();
-                pr.id = id;
+                pr.id = productId(item);
                 pr.title = item.key();
-                history.put(id, pr);
+                history.put(pr.id, pr);
+            } else if (!item.key().equals(pr.title)
+                    && item.key().length() >= pr.title.length()) {
+                // Same product, fuller writing: keep the old id and
+                // every point, just refresh the stored label.
+                pr.title = item.key();
+                changed = true;
             }
             Point last = pr.points.isEmpty() ? null
                     : pr.points.get(pr.points.size() - 1);
@@ -1490,15 +1601,44 @@ final class CartCheckout {
      * old on-screen scan so the feature degrades instead of dying.
      */
     private static List<CartItem> readCartItems(View decor) {
-        List<CartItem> items = readModelCartItems(decor);
-        if (!items.isEmpty()) {
-            lastCartSource = "datos";
-            lastCartItems = items;
-            return items;
+        return readCartItems(decor, false);
+    }
+
+    private static List<CartItem> readCartItems(View decor,
+                                                boolean force) {
+        long now = System.currentTimeMillis();
+        if (!force && !lastCartItems.isEmpty()
+                && now - lastModelReadAt < 3000) {
+            return lastCartItems;
         }
-        items = scanCartItems(decor);
-        lastCartSource = items.isEmpty() ? "ninguna" : "pantalla";
-        if (!items.isEmpty()) lastCartItems = items;
+        List<CartItem> items = readModelCartItems(decor);
+        boolean fromModel = !items.isEmpty();
+        // Union with the on-screen scan: whichever source misses a
+        // product (a group not bound yet, a price drawn with
+        // spans), the other one can still contribute it.
+        List<CartItem> screen = scanCartItems(decor);
+        boolean fromScreen = false;
+        for (CartItem extra : screen) {
+            boolean dup = false;
+            for (CartItem kept : items) {
+                if (variantCompatible(kept.variant, extra.variant)
+                        && titleOverlap(kept.title, extra.title) >= 0.6) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                items.add(extra);
+                fromScreen = true;
+            }
+        }
+        lastCartSource = fromModel && fromScreen ? "datos+pantalla"
+                : fromModel ? "datos" : fromScreen ? "pantalla"
+                : "ninguna";
+        if (!items.isEmpty()) {
+            lastCartItems = items;
+            lastModelReadAt = now;
+        }
         return items;
     }
 
@@ -1507,11 +1647,16 @@ final class CartCheckout {
         try {
             List<View> all = new ArrayList<>();
             SheinExtension.collectViews(decor, all, 0);
+            // The whole cart model (national + international
+            // groups, selected or not, out of stock) hangs off the
+            // activity / view-model graph, not only off the rows
+            // already bound on screen. Processing is purely local:
+            // only product fields are read, nothing personal is
+            // stored or logged.
             java.util.Set<Object> seen = Collections.newSetFromMap(
                     new java.util.IdentityHashMap<Object, Boolean>());
             List<Object> beans = new ArrayList<>();
             for (View v : all) {
-                if (!v.isShown()) continue;
                 Object adapter = callNoArg(v, "getAdapter");
                 if (adapter != null) {
                     collectCartBeans(adapter, 0, seen, beans);
@@ -1521,16 +1666,36 @@ final class CartCheckout {
                         && !(tag instanceof Integer)) {
                     collectCartBeans(tag, 0, seen, beans);
                 }
-                if (beans.size() >= 200) break;
+                if (beans.size() >= 300) break;
             }
-            java.util.Set<String> keys = new java.util.HashSet<>();
+            if (beans.size() < 10) {
+                Object ctx = decor.getContext();
+                if (ctx != null) collectCartBeans(ctx, 0, seen, beans);
+            }
             for (Object bean : beans) {
                 CartItem item = cartItemFromBean(bean);
                 if (item == null) continue;
-                String dedupe = SheinExtension.norm(item.key())
-                        + "|" + item.price + "|" + item.selected;
-                if (!keys.add(dedupe)) continue;
-                out.add(item);
+                boolean dup = false;
+                for (CartItem kept : out) {
+                    if (kept.selected == item.selected
+                            && variantCompatible(kept.variant,
+                                    item.variant)
+                            && titleOverlap(kept.title,
+                                    item.title) >= 0.6) {
+                        // Keep the fuller writing of the two.
+                        if (item.key().length() > kept.key().length()) {
+                            kept.title = item.title;
+                            kept.variant = item.variant;
+                        }
+                        if (kept.imageUrl == null
+                                || kept.imageUrl.isEmpty()) {
+                            kept.imageUrl = item.imageUrl;
+                        }
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) out.add(item);
             }
         } catch (Throwable ignored) {
         }
@@ -1546,8 +1711,8 @@ final class CartCheckout {
     /** Bounded walk of the adapter object graph looking for beans. */
     private static void collectCartBeans(Object o, int depth,
             java.util.Set<Object> seen, List<Object> beans) {
-        if (o == null || depth > 5 || beans.size() >= 200
-                || seen.size() > 6000 || !seen.add(o)) {
+        if (o == null || depth > 9 || beans.size() >= 300
+                || seen.size() > 60000 || !seen.add(o)) {
             return;
         }
         if (isCartBean(o)) {
@@ -1556,7 +1721,7 @@ final class CartCheckout {
         }
         if (o instanceof List) {
             List<?> list = (List<?>) o;
-            int n = Math.min(list.size(), 500);
+            int n = Math.min(list.size(), 1000);
             for (int i = 0; i < n; i++) {
                 collectCartBeans(list.get(i), depth + 1, seen, beans);
             }
@@ -1565,7 +1730,7 @@ final class CartCheckout {
         if (o instanceof Map) {
             int n = 0;
             for (Object value : ((Map<?, ?>) o).values()) {
-                if (++n > 200) break;
+                if (++n > 500) break;
                 collectCartBeans(value, depth + 1, seen, beans);
             }
             return;
@@ -1591,6 +1756,20 @@ final class CartCheckout {
             for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(
                         f.getModifiers())) {
+                    continue;
+                }
+                String fname = f.getName().toLowerCase(Locale.US);
+                // Recommendations and promos are not cart products;
+                // walking them only burns the budget before the
+                // international group is reached.
+                if (fname.contains("recommend") || fname.contains("promo")
+                        || fname.contains("associated")
+                        || fname.contains("lure")
+                        || fname.contains("window")
+                        || fname.contains("decor")
+                        || fname.contains("handler")
+                        || fname.contains("looper")
+                        || fname.contains("binder")) {
                     continue;
                 }
                 try {
@@ -1703,21 +1882,42 @@ final class CartCheckout {
                 return null;
             }
             Object product = fieldValue(bean, "product");
-            String title = stringField(bean, "proTitle");
-            if (title.isEmpty()) {
-                title = stringField(product, "goodsName");
+            if (product != null
+                    && "1".equals(stringField(product, "isGift"))) {
+                return null;
             }
+            String title = stringField(bean, "proTitle");
+            String goodsName = stringField(product, "goodsName");
+            if (goodsName.length() > title.length()) title = goodsName;
             if (title.isEmpty()) {
                 title = stringField(bean, "goodsName");
             }
-            if (!isRealTitle(title)) return null;
-            String variant = stringField(bean, "goodsAttr");
-            if (variant.isEmpty()) {
-                String attr = stringField(product, "attrValueStdName");
-                String size = stringField(product, "sizeAttr");
-                variant = attr.isEmpty() ? size
-                        : size.isEmpty() || attr.contains(size)
-                        ? attr : attr + " / " + size;
+            // The model is SHEIN's own cart data, not screen text:
+            // long international titles are real products, so the
+            // screen title gates (length, promo words) must not
+            // reject them here.
+            if (title.length() < 4 || title.length() > 800) return null;
+            int letters = 0;
+            for (int i = 0; i < title.length(); i++) {
+                if (Character.isLetter(title.charAt(i))) letters++;
+            }
+            if (letters < 4) return null;
+            // Richest variant writing available, so it matches the
+            // variant stored from the screen ("azul real / 38",
+            // not just "38").
+            String variant = "";
+            String[] parts = {
+                    stringField(product, "attrValueStdName"),
+                    stringField(bean, "goodsAttr"),
+                    stringField(product, "sizeAttr")};
+            for (String part : parts) {
+                if (part == null || part.isEmpty()) continue;
+                String nPart = SheinExtension.norm(part);
+                if (SheinExtension.norm(variant).contains(nPart)) {
+                    continue;
+                }
+                variant = variant.isEmpty() ? part
+                        : variant + " / " + part;
             }
             double price = priceValue(fieldValue(bean, "salePrice"));
             if (price <= 0) {
@@ -1725,6 +1925,16 @@ final class CartCheckout {
             }
             if (price <= 0) {
                 price = priceValue(fieldValue(product, "salePrice"));
+            }
+            if (price <= 0) {
+                price = priceValue(fieldValue(bean,
+                        "single_discount_price"));
+            }
+            if (price <= 0) {
+                price = priceValue(fieldValue(product, "specialPrice"));
+            }
+            if (price <= 0) {
+                price = priceValue(fieldValue(bean, "totalPrice"));
             }
             if (price <= 0) return null;
             CartItem item = new CartItem();
@@ -1937,8 +2147,25 @@ final class CartCheckout {
     private static void openHistoryList(final Activity a,
                                         final View decor) {
         if (!(decor instanceof FrameLayout)) return;
-        List<CartItem> items = readCartItems(decor);
-        if (items.isEmpty()) items = lastCartItems;
+        List<CartItem> items = readCartItems(decor, true);
+        if (items.isEmpty()) {
+            items = lastCartItems;
+        } else {
+            // A flaky read must not shrink the list the user just
+            // saw in the cart: keep last known products too.
+            for (CartItem known : lastCartItems) {
+                boolean dup = false;
+                for (CartItem kept : items) {
+                    if (variantCompatible(kept.variant, known.variant)
+                            && titleOverlap(kept.title,
+                                    known.title) >= 0.6) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) items.add(known);
+            }
+        }
         recordCartItems(items, false, false);
         removeGlobalButton(decor);
         removeHistoryButtons(decor);
@@ -2185,18 +2412,17 @@ final class CartCheckout {
         removeGlobalButton(decor);
         closeProductPage(decor);
         listReturnPending = returnToList;
-        final String id = productId(item);
         Map<String, Product> history = loadHistory();
-        Product pr = history.get(id);
+        Product pr = findHistoryProduct(history, item);
         if (pr == null) {
             pr = new Product();
-            pr.id = id;
+            pr.id = productId(item);
             pr.title = item.key();
             Point pt = new Point();
             pt.ts = System.currentTimeMillis();
             pt.price = item.price;
             pr.points.add(pt);
-            history.put(id, pr);
+            history.put(pr.id, pr);
             saveHistory(history);
         }
         float density = a.getResources().getDisplayMetrics().density;
@@ -2333,10 +2559,12 @@ final class CartCheckout {
         delete.setPadding(0, (int) (14 * density), 0, (int) (14 * density));
         delete.setBackgroundColor(0xFF222222);
         delete.setClickable(true);
+        final String deleteId = pr.id;
         delete.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 Map<String, Product> h = loadHistory();
-                h.remove(id);
+                h.remove(deleteId);
+                h.remove(productId(item));
                 saveHistory(h);
                 ErrorLog.log("carrito",
                         "historial de un producto borrado");
