@@ -1,3 +1,10 @@
+## [1.7.0-dev.25](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.24...v1.7.0-dev.25) (2026-12-29)
+
+### Bug Fixes
+
+* shipping protection opened its explanation instead of turning off, again ([2b41e58](https://github.com/OneMoreKyra/Morphe_Shein/commit/2b41e58321befee8827e17cf406520db61036dda))
+* tried to fix the history button not showing on every cart item again, lol ([b7e454b](https://github.com/OneMoreKyra/Morphe_Shein/commit/b7e454bf58fcec7f23bd017c2929732f8f4fb09e))
+
 ## [1.7.0-dev.24](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.23...v1.7.0-dev.24) (2026-12-29)
 
 ### Features
