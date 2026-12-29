@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.18",
+  "version": "1.7.0-dev.19",
   "patches": [
     {
       "name": "Automatic coupons",
@@ -32,9 +32,9 @@
       "options": []
     },
     {
-      "name": "Automatic dog nursery care",
-      "description": "Helps look after your puppy while you have the dog nursery open: feeding, playing and collecting rewards with pauses. It never buys anything or watches ads for you.",
-      "default": true,
+      "name": "Automatic dog nursery care (disabled)",
+      "description": "Fully disabled: it does not look after your puppy in the foreground or the background, and it cannot be turned on.",
+      "default": false,
       "category": null,
       "compatiblePackages": [
         {

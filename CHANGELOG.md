@@ -1,3 +1,14 @@
+## [1.7.0-dev.19](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.18...v1.7.0-dev.19) (2026-12-29)
+
+### Features
+
+* background cart price tracking with customizable alerts ([cc5cc10](https://github.com/OneMoreKyra/Morphe_Shein/commit/cc5cc1069f52f8f33139ff1cc432464ec1721b75))
+
+### Bug Fixes
+
+* dog nursery is fully disabled and locked off ([2a3b887](https://github.com/OneMoreKyra/Morphe_Shein/commit/2a3b8874a271ace4be8aa964e91021b9a288f060))
+* price history link is anchored inside each cart row ([4539919](https://github.com/OneMoreKyra/Morphe_Shein/commit/45399194e54c3cca9920eef1773e8e00898e8edb))
+
 ## [1.7.0-dev.18](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.17...v1.7.0-dev.18) (2026-12-26)
 
 ### Bug Fixes
