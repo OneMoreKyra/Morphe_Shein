@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T05:05:54",
-  "description": "## [1.7.0-dev.23](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.22...v1.7.0-dev.23) (2026-12-29)\n\n### Features\n\n* patches are grouped under Privacidad and Personalización sections ([d7ee43f](https://github.com/OneMoreKyra/Morphe_Shein/commit/d7ee43f839d01fea9dac9f59c69eff6a84628f42))\n\n### Bug Fixes\n\n* price history link shows on every cart product and stays off the history page ([4d99b14](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d99b1446817928d6e9dfef1e74c5681634ae290))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.23/patches-1.7.0-dev.23.mpp",
+  "created_at": "2026-12-29T05:23:36",
+  "description": "## [1.7.0-dev.24](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.23...v1.7.0-dev.24) (2026-12-29)\n\n### Features\n\n* in-app settings now use the same sections as the patcher ([eff5fea](https://github.com/OneMoreKyra/Morphe_Shein/commit/eff5fea07e023b6a152b79a653cab07f3f247092))\n\n### Bug Fixes\n\n* back gesture on the history page closed the app instead of returning to the cart ([f9e245f](https://github.com/OneMoreKyra/Morphe_Shein/commit/f9e245f41a49d32f38aa220398f531971675d187))\n* history button was not showing on every cart product ([d430467](https://github.com/OneMoreKyra/Morphe_Shein/commit/d43046771d7c5853e1a28ed466787212f26dfb9f))\n* shipping protection opened its explanation instead of turning off ([9470ac3](https://github.com/OneMoreKyra/Morphe_Shein/commit/9470ac30338a6f6aad6b830b779a456510e25605))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.24/patches-1.7.0-dev.24.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.23"
+  "version": "1.7.0-dev.24"
 }
