@@ -138,7 +138,10 @@ final class CartCheckout {
                         ? ", motivo: ninguna fila con titulo y precio"
                         : buttons < items.size()
                         ? ", motivo: faltan " + (items.size() - buttons)
-                        + " botones visibles en su fila" : "");
+                        + " botones visibles en su fila"
+                        : lastVisibleTitles > items.size() + 1
+                        ? ", motivo: hay mas titulos visibles que "
+                        + "filas detectadas" : "");
                 long now = System.currentTimeMillis();
                 if (!diag.equals(lastCartDiag)
                         || now - lastCartDiagAt > 60000) {
