@@ -379,7 +379,7 @@ final class CartCheckout {
 
     private static View findInsuranceRow(View decor) {
         List<View> all = new ArrayList<>();
-        collectVisible(decor, all, 0);
+        collectVisible(decor, decor, all, 0);
         View best = null;
         for (View x : all) {
             if (!x.isShown() || !(x instanceof TextView)) continue;
@@ -838,9 +838,29 @@ final class CartCheckout {
      * the scan before the international cart section. Prune
      * invisible subtrees and our own injected views.
      */
-    private static void collectVisible(View v, List<View> out, int depth) {
+    private static void collectVisible(View decor, View v,
+                                       List<View> out, int depth) {
         if (v == null || depth > 26 || out.size() > 8000) return;
-        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.getVisibility() != View.VISIBLE || v.getAlpha() == 0f) {
+            return;
+        }
+        if (v != decor && v.getWidth() > 0 && v.getHeight() > 0) {
+            // The tab pager keeps the other tabs VISIBLE but parked
+            // off-screen; walking them filled the scan cap before
+            // the international cart section was reached, so only
+            // the first product ever got its history link.
+            int[] loc = new int[2];
+            int[] dloc = new int[2];
+            v.getLocationOnScreen(loc);
+            decor.getLocationOnScreen(dloc);
+            int x = loc[0] - dloc[0];
+            int y = loc[1] - dloc[1];
+            if (x + v.getWidth() <= 0 || x >= decor.getWidth()
+                    || y + v.getHeight() <= 0
+                    || y >= decor.getHeight()) {
+                return;
+            }
+        }
         Object tag = v.getTag();
         if (tag instanceof String
                 && ((String) tag).startsWith(BUTTON_PREFIX)) return;
@@ -851,7 +871,7 @@ final class CartCheckout {
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) {
-                collectVisible(g.getChildAt(i), out, depth + 1);
+                collectVisible(decor, g.getChildAt(i), out, depth + 1);
             }
         }
     }
@@ -880,7 +900,7 @@ final class CartCheckout {
     private static List<CartItem> scanCartItems(View decor) {
         List<CartItem> out = new ArrayList<>();
         List<View> all = new ArrayList<>();
-        collectVisible(decor, all, 0);
+        collectVisible(decor, decor, all, 0);
         float density = decor.getResources().getDisplayMetrics().density;
         int decorW = decor.getWidth();
         int decorH = decor.getHeight();
@@ -913,6 +933,7 @@ final class CartCheckout {
                 continue;
             }
             if (y > decorH - 110 * density) continue;
+            if (y >= cutoffY) continue;
             int left = loc[0] - dloc[0];
             // Product text sits right of the thumbnail; store and
             // section headers start at the left edge.
@@ -1080,10 +1101,9 @@ final class CartCheckout {
         removeHistoryPanel(decor);
         if (!(decor instanceof FrameLayout)) return 0;
         FrameLayout frame = (FrameLayout) decor;
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
         List<View> existing = new ArrayList<>();
-        for (View x : all) {
+        for (int i = 0; i < frame.getChildCount(); i++) {
+            View x = frame.getChildAt(i);
             Object tag = x.getTag();
             if (tag instanceof String
                     && ((String) tag).startsWith(BUTTON_PREFIX)) {
@@ -1225,14 +1245,14 @@ final class CartCheckout {
 
     private static void removeHistoryButtons(View decor) {
         buttonRows.clear();
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
-        for (View x : all) {
+        if (!(decor instanceof ViewGroup)) return;
+        ViewGroup g = (ViewGroup) decor;
+        for (int i = g.getChildCount() - 1; i >= 0; i--) {
+            View x = g.getChildAt(i);
             Object tag = x.getTag();
             if (tag instanceof String
-                    && ((String) tag).startsWith(BUTTON_PREFIX)
-                    && x.getParent() instanceof ViewGroup) {
-                ((ViewGroup) x.getParent()).removeView(x);
+                    && ((String) tag).startsWith(BUTTON_PREFIX)) {
+                g.removeView(x);
             }
         }
     }
