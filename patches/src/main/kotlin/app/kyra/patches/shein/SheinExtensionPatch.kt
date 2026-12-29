@@ -46,12 +46,15 @@ internal fun featurePatch(
     name: String,
     description: String,
     feature: Int,
+    category: String,
     default: Boolean = true,
 ) = patch(
     name = name,
     description = description,
     default = default,
 ) {
+    category(category)
+
     compatibleWith(COMPATIBILITY_SHEIN)
 
     dependsOn(sheinExtensionPatch)
@@ -73,6 +76,7 @@ val automaticCouponsPatch =
         name = "Automatic coupons",
         description = "Tries coupon codes from public pages at checkout and keeps the one that saves the most.",
         feature = FEATURE_COUPONS,
+        category = "02 \u00b7 Coupons and rewards",
     )
 
 @Suppress("unused")
@@ -81,6 +85,7 @@ val dailyRewardsPatch =
         name = "Daily rewards",
         description = "Claims the daily check-in, points and game rewards while you are on the rewards screen.",
         feature = FEATURE_DAILY_REWARDS,
+        category = "02 \u00b7 Coupons and rewards",
     )
 
 @Suppress("unused")
@@ -89,6 +94,7 @@ val hideRewardWidgetPopupsPatch =
         name = "Hide reward and widget popups",
         description = "Skips the \"you earned points\" and \"add our widget\" popups and the floating offers.",
         feature = FEATURE_REWARD_WIDGET_POPUPS,
+        category = "01 \u00b7 Popups and cleanup",
     )
 
 @Suppress("unused")
@@ -97,6 +103,7 @@ val cleanerHomePatch =
         name = "Cleaner home screen",
         description = "Hides promotional banners and floating offers on the home screen.",
         feature = FEATURE_CLEANER_HOME,
+        category = "01 \u00b7 Popups and cleanup",
     )
 
 @Suppress("unused")
@@ -107,6 +114,7 @@ val customizeHomeProfilePatch =
             "Hide and reorder the sections of your home and profile screens, or single buttons " +
                 "inside them, editing on a real capture of your own app.",
         feature = FEATURE_CUSTOMIZE,
+        category = "03 \u00b7 Customize",
     )
 
 @Suppress("unused")
@@ -115,6 +123,7 @@ val hideEmailBannerPatch =
         name = "Hide link-your-email banner",
         description = "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
         feature = FEATURE_HIDE_EMAIL_BANNER,
+        category = "01 \u00b7 Popups and cleanup",
     )
 
 @Suppress("unused")
@@ -125,6 +134,7 @@ val hidePromotedProductsPatch =
             "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
                 "home screen. Your searches are not touched.",
         feature = FEATURE_HIDE_PROMOTED,
+        category = "01 \u00b7 Popups and cleanup",
     )
 
 @Suppress("unused")
@@ -136,6 +146,7 @@ val noTelemetryPatch =
                 "AppsFlyer statistics and advertising). Your account, " +
                 "orders and payment are not touched.",
         feature = FEATURE_NO_TELEMETRY,
+        category = "05 \u00b7 Privacy",
     )
 
 @Suppress("unused")
@@ -147,6 +158,7 @@ val checkoutExitPatch =
                 "free-shipping message asking you to confirm again: " +
                 "one back press and you are out, cart untouched.",
         feature = FEATURE_CHECKOUT_EXIT,
+        category = "04 \u00b7 Cart and checkout",
     )
 
 @Suppress("unused")
@@ -158,6 +170,7 @@ val shippingInsuranceOffPatch =
                 "at checkout instead of pre-selected. Ticking it " +
                 "yourself is respected.",
         feature = FEATURE_SHIPPING_INSURANCE_OFF,
+        category = "04 \u00b7 Cart and checkout",
     )
 
 @Suppress("unused")
@@ -169,6 +182,7 @@ val cartPriceHistoryPatch =
                 "and statistics for each item, stored only on " +
                 "your phone from the day you install it.",
         feature = FEATURE_CART_PRICE_HISTORY,
+        category = "04 \u00b7 Cart and checkout",
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings
@@ -302,6 +316,8 @@ val inAppSettingsPatch =
                 "to turn each feature on or off without re-patching.",
         default = true,
     ) {
+        category("00 \u00b7 Settings")
+
         compatibleWith(COMPATIBILITY_SHEIN)
 
         dependsOn(sheinExtensionPatch, settingsActivityPatch)
