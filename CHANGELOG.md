@@ -1,3 +1,13 @@
+## [1.7.0-dev.23](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.22...v1.7.0-dev.23) (2026-12-29)
+
+### Features
+
+* patches are grouped under Privacidad and Personalización sections ([d7ee43f](https://github.com/OneMoreKyra/Morphe_Shein/commit/d7ee43f839d01fea9dac9f59c69eff6a84628f42))
+
+### Bug Fixes
+
+* price history link shows on every cart product and stays off the history page ([4d99b14](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d99b1446817928d6e9dfef1e74c5681634ae290))
+
 ## [1.7.0-dev.22](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.21...v1.7.0-dev.22) (2026-12-29)
 
 ### Features
