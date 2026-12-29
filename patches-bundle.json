@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T04:27:41",
-  "description": "## [1.7.0-dev.19](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.18...v1.7.0-dev.19) (2026-12-29)\n\n### Features\n\n* background cart price tracking with customizable alerts ([cc5cc10](https://github.com/OneMoreKyra/Morphe_Shein/commit/cc5cc1069f52f8f33139ff1cc432464ec1721b75))\n\n### Bug Fixes\n\n* dog nursery is fully disabled and locked off ([2a3b887](https://github.com/OneMoreKyra/Morphe_Shein/commit/2a3b8874a271ace4be8aa964e91021b9a288f060))\n* price history link is anchored inside each cart row ([4539919](https://github.com/OneMoreKyra/Morphe_Shein/commit/45399194e54c3cca9920eef1773e8e00898e8edb))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.19/patches-1.7.0-dev.19.mpp",
+  "created_at": "2026-12-29T04:32:51",
+  "description": "## [1.7.0-dev.20](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.19...v1.7.0-dev.20) (2026-12-29)\n\n### Bug Fixes\n\n* dog nursery patch is no longer offered in the patcher ([33efe4f](https://github.com/OneMoreKyra/Morphe_Shein/commit/33efe4fcf174cbffd03a4ef030199d468509030f))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.20/patches-1.7.0-dev.20.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.19"
+  "version": "1.7.0-dev.20"
 }
