@@ -97,10 +97,6 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 </td>
 <td width="50%" valign="top">
 
-🐶 **Automatic dog nursery care (disabled)**
-
-Fully disabled: it does not look after your puppy in the foreground or the background, there are no scheduled runs, and it cannot be turned on. In Settings > Automation its switches stay off and locked, with a message saying so.
-
 </td>
 </tr>
 <tr>
@@ -140,7 +136,7 @@ Each item in your cart gets a small "History" link. It opens that product's own 
 </tr>
 </table>
 
-Patches are enabled by default except the disabled dog nursery; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
+Patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
 
 ### How to use
 
@@ -253,10 +249,6 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 </td>
 <td width="50%" valign="top">
 
-🐶 **Automatic dog nursery care** (guardería canina automática, desactivada)
-
-Desactivada por completo: no cuida a tu perrito ni en primer plano ni en segundo plano, no hay sesiones programadas y no se puede activar. En Ajustes > Automatización sus interruptores quedan apagados y bloqueados, con un mensaje que lo indica.
-
 </td>
 </tr>
 <tr>
@@ -293,7 +285,7 @@ Cada producto de tu carrito lleva un enlace pequeño de «Historial». Abre la p
 </tr>
 </table>
 
-Los parches vienen activados por defecto, salvo la Guardería desactivada; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
+Los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
 
 ### Cómo usarlo
 

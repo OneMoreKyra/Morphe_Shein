@@ -18,7 +18,8 @@ internal const val FEATURE_SETTINGS = 32
 internal const val FEATURE_CUSTOMIZE = 64
 internal const val FEATURE_HIDE_EMAIL_BANNER = 128
 internal const val FEATURE_HIDE_PROMOTED = 256
-internal const val FEATURE_DOG_NURSERY = 512
+// 512 was the dog nursery; the patch is no longer offered, so the bit
+// stays reserved and unused to keep the other feature bits stable.
 internal const val FEATURE_NO_TELEMETRY = 1024
 internal const val FEATURE_CHECKOUT_EXIT = 2048
 internal const val FEATURE_SHIPPING_INSURANCE_OFF = 4096
@@ -124,17 +125,6 @@ val hidePromotedProductsPatch =
             "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
                 "home screen. Your searches are not touched.",
         feature = FEATURE_HIDE_PROMOTED,
-    )
-
-@Suppress("unused")
-val dogNurseryPatch =
-    featurePatch(
-        name = "Automatic dog nursery care (disabled)",
-        description =
-            "Fully disabled: it does not look after your puppy in the " +
-                "foreground or the background, and it cannot be turned on.",
-        feature = FEATURE_DOG_NURSERY,
-        default = false,
     )
 
 @Suppress("unused")
