@@ -330,8 +330,8 @@ public final class SettingsActivity extends Activity {
                             "Background price tracking"),
                     "priceTrackBg",
                     SheinExtension.t(
-                            "Revisa los precios de tu carrito solo, cada cierto tiempo, y te avisa seg\u00fan elijas. Android no deja hacerlo invisible: concede a SHEIN mostrar sobre otras apps para que revise solo, o te llegar\u00e1 una notificaci\u00f3n para tocar. Samsung puede retrasarlo si la app est\u00e1 en suspensi\u00f3n profunda.",
-                            "Checks your cart prices by itself, every so often, and notifies you as you choose. Android does not allow this invisibly: allow SHEIN to display over other apps so it checks on its own, or you will get a notification to tap. Samsung may delay it if the app is in deep sleep."),
+                            "Revisa los precios de tu carrito solo, cada cierto tiempo, y te avisa seg\u00fan elijas. Android no deja hacerlo invisible: concede a SHEIN mostrar sobre otras apps para que revise solo, o te llegar\u00e1 una notificaci\u00f3n para tocar. Tu tel\u00e9fono puede retrasarlo si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
+                            "Checks your cart prices by itself, every so often, and notifies you as you choose. Android does not allow this invisibly: allow SHEIN to display over other apps so it checks on its own, or you will get a notification to tap. Your phone may delay it if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."),
                     false);
             LinearLayout priceBtnRow = new LinearLayout(this);
             priceBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1162,8 +1162,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout permCard = card(mainSection, SheinExtension.t(
                 "Permisos", "Permissions"));
         TextView perm = note(SheinExtension.t(
-                "Toca aqu\u00ed para conceder a SHEIN mostrar sobre otras apps y notificaciones. Sin el permiso flotante, cada revisi\u00f3n llega como notificaci\u00f3n para tocar. Samsung puede retrasar la revisi\u00f3n si SHEIN est\u00e1 en suspensi\u00f3n profunda; s\u00e1cala de ah\u00ed en Bater\u00eda si pasa.",
-                "Tap here to allow SHEIN to display over other apps and post notifications. Without the overlay permission, each check arrives as a notification to tap. Samsung may delay checks if SHEIN is in deep sleep; remove it there under Battery if that happens."));
+                "Toca aqu\u00ed para conceder a SHEIN mostrar sobre otras apps y notificaciones. Sin el permiso flotante, cada revisi\u00f3n llega como notificaci\u00f3n para tocar. Tu tel\u00e9fono puede retrasar la revisi\u00f3n si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
+                "Tap here to allow SHEIN to display over other apps and post notifications. Without the overlay permission, each check arrives as a notification to tap. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."));
         perm.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
