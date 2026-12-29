@@ -1,3 +1,10 @@
+## [1.7.0-dev.27](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.26...v1.7.0-dev.27) (2026-12-29)
+
+### Bug Fixes
+
+* fixed the location of the history button inside the cart ([8b75c52](https://github.com/OneMoreKyra/Morphe_Shein/commit/8b75c52a3c1d4c27ef1e65de852d40c5c73c056c))
+* tried to fix the history list not showing every cart item for the who-knows-how-many-th time, this is getting less funny ([b232571](https://github.com/OneMoreKyra/Morphe_Shein/commit/b232571546a1998cc9526e104a308683495a729a))
+
 ## [1.7.0-dev.26](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.25...v1.7.0-dev.26) (2026-12-29)
 
 ### Features
