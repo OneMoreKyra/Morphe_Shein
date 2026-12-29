@@ -46,6 +46,7 @@ final class CartCheckout {
     private static final int PANEL_TAG = 7712410;
     private static final int PAGE_TAG = 7712412;
     private static final int GLOBAL_TAG = 7712413;
+    private static final int WRAPPER_TAG = 7712414;
     private static final String BUTTON_PREFIX = "kyraHist:";
     private static final String HISTORY_KEY = "cartPriceHistoryData";
     private static final Pattern MONEY = Pattern.compile(
@@ -1762,10 +1763,13 @@ final class CartCheckout {
     }
 
     /**
-     * One chip inside the cart filter bar (Todo / Articulos
-     * seleccionados / Local), right after Todo, so it scrolls with
-     * the filters and covers nothing. If that bar is not a plain
-     * horizontal layout, a pill is overlaid just under it instead.
+     * One chip inside the cart filter bar itself (Todo / Articulos
+     * seleccionados / Local), never overlaid on top of the cart:
+     * an overlay covered the "Internacional" header. When the bar
+     * is a plain horizontal layout the chip is inserted into it;
+     * when it is a scrolling list the bar is wrapped in a row
+     * with the chip, so the chip takes real space in the bar and
+     * pushes nothing over anything else.
      */
     private static int ensureGlobalButton(final Activity a,
                                           final View decor) {
@@ -1800,7 +1804,7 @@ final class CartCheckout {
                     openHistoryList(a, decor);
                 }
             });
-            // Common horizontal container of Todo + selected items.
+            // Common container of Todo + selected items = the bar.
             View bar = null;
             View todoChild = todo;
             android.view.ViewParent parent = todo.getParent();
@@ -1813,14 +1817,50 @@ final class CartCheckout {
                 todoChild = candidate;
                 parent = candidate.getParent();
             }
+            if (bar == null || bar.getHeight() > 96 * density
+                    || bar.getWidth() < decor.getWidth() * 0.5f) {
+                removeGlobalButton(decor);
+                return 0;
+            }
+            // Already placed inside the bar (or its wrapper row).
+            if (chip.getParent() == bar
+                    || (chip.getParent() instanceof View
+                    && Integer.valueOf(WRAPPER_TAG).equals(
+                            ((View) chip.getParent()).getTag()))) {
+                chip.setVisibility(View.VISIBLE);
+                return 1;
+            }
+            if (chip.getParent() instanceof ViewGroup) {
+                ((ViewGroup) chip.getParent()).removeView(chip);
+            }
+            ViewGroup barParent = bar.getParent() instanceof ViewGroup
+                    ? (ViewGroup) bar.getParent() : null;
             if (bar instanceof LinearLayout
                     && ((LinearLayout) bar).getOrientation()
                     == LinearLayout.HORIZONTAL) {
                 LinearLayout row = (LinearLayout) bar;
-                if (chip.getParent() != row) {
-                    if (chip.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) chip.getParent()).removeView(chip);
-                    }
+                LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins((int) (6 * density), 0,
+                        (int) (6 * density), 0);
+                lp.gravity = Gravity.CENTER_VERTICAL;
+                int at = row.indexOfChild(todoChild) + 1;
+                row.addView(chip, Math.max(0, at), lp);
+                chip.setVisibility(View.VISIBLE);
+                return 1;
+            }
+            if (bar instanceof ScrollView
+                    || bar.getClass().getSimpleName()
+                            .contains("HorizontalScrollView")) {
+                ViewGroup inner = bar instanceof ViewGroup
+                        && ((ViewGroup) bar).getChildCount() > 0
+                        && ((ViewGroup) bar).getChildAt(0)
+                                instanceof LinearLayout
+                        ? (ViewGroup) ((ViewGroup) bar).getChildAt(0)
+                        : null;
+                if (inner != null) {
                     LinearLayout.LayoutParams lp =
                             new LinearLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1828,37 +1868,33 @@ final class CartCheckout {
                     lp.setMargins((int) (6 * density), 0,
                             (int) (6 * density), 0);
                     lp.gravity = Gravity.CENTER_VERTICAL;
-                    int at = row.indexOfChild(todoChild) + 1;
-                    row.addView(chip, Math.max(0, at), lp);
+                    inner.addView(chip, 0, lp);
+                    chip.setVisibility(View.VISIBLE);
+                    return 1;
                 }
-                chip.setVisibility(View.VISIBLE);
-                return 1;
             }
-            // Fallback: pill overlaid at the right of the bar zone.
-            if (!(decor instanceof FrameLayout)) return 0;
-            if (chip.getParent() != decor) {
-                if (chip.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) chip.getParent()).removeView(chip);
-                }
-                ((FrameLayout) decor).addView(chip,
-                        new FrameLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT));
-            }
-            chip.measure(View.MeasureSpec.makeMeasureSpec(0,
-                            View.MeasureSpec.UNSPECIFIED),
-                    View.MeasureSpec.makeMeasureSpec(0,
-                            View.MeasureSpec.UNSPECIFIED));
-            int[] loc = new int[2];
-            int[] decorLoc = new int[2];
-            selected.getLocationOnScreen(loc);
-            decor.getLocationOnScreen(decorLoc);
-            chip.setX(decor.getWidth() - chip.getMeasuredWidth()
-                    - 12 * density);
-            chip.setY(loc[1] - decorLoc[1] + selected.getHeight()
-                    + 6 * density);
+            // Scrolling list bar: wrap it in a row with the chip so
+            // the chip lives in the bar and covers nothing.
+            if (barParent == null) return 0;
+            int index = barParent.indexOfChild(bar);
+            ViewGroup.LayoutParams barLp = bar.getLayoutParams();
+            LinearLayout wrap = new LinearLayout(a);
+            wrap.setTag(WRAPPER_TAG);
+            wrap.setOrientation(LinearLayout.HORIZONTAL);
+            wrap.setGravity(Gravity.CENTER_VERTICAL);
+            barParent.removeView(bar);
+            LinearLayout.LayoutParams chipLp =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            chipLp.setMargins((int) (12 * density), 0,
+                    (int) (6 * density), 0);
+            chipLp.gravity = Gravity.CENTER_VERTICAL;
+            wrap.addView(chip, chipLp);
+            wrap.addView(bar, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            barParent.addView(wrap, index, barLp);
             chip.setVisibility(View.VISIBLE);
-            chip.bringToFront();
             return 1;
         } catch (Throwable t) {
             ErrorLog.log("carrito", "boton historial fallo: "
@@ -1870,8 +1906,28 @@ final class CartCheckout {
     private static void removeGlobalButton(View decor) {
         try {
             View chip = decor.findViewWithTag(GLOBAL_TAG);
-            if (chip != null && chip.getParent() instanceof ViewGroup) {
-                ((ViewGroup) chip.getParent()).removeView(chip);
+            if (chip == null) return;
+            ViewGroup parent = chip.getParent() instanceof ViewGroup
+                    ? (ViewGroup) chip.getParent() : null;
+            if (parent == null) return;
+            if (Integer.valueOf(WRAPPER_TAG).equals(parent.getTag())) {
+                // Unwrap: give the filter bar its place back.
+                ViewGroup grand = parent.getParent() instanceof ViewGroup
+                        ? (ViewGroup) parent.getParent() : null;
+                View bar = null;
+                for (int i = parent.getChildCount() - 1; i >= 0; i--) {
+                    View c = parent.getChildAt(i);
+                    if (c != chip) bar = c;
+                    parent.removeView(c);
+                }
+                if (grand != null && bar != null) {
+                    int index = grand.indexOfChild(parent);
+                    ViewGroup.LayoutParams lp = parent.getLayoutParams();
+                    grand.removeView(parent);
+                    grand.addView(bar, Math.max(0, index), lp);
+                }
+            } else {
+                parent.removeView(chip);
             }
         } catch (Throwable ignored) {
         }
