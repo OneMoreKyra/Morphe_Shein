@@ -813,15 +813,21 @@ final class CartCheckout {
                 SheinExtension.norm(item.key()).hashCode());
     }
 
-    /**
-     * One small "Historial >" link per product row, bottom right
-     * under the quantity selector, in SHEIN's own link style. No
-     * bottom bar covering the cart.
-     */
+    // Buttons live on the decor but are repositioned in the same
+    // frame the list scrolls (pre-draw), so they stay glued to
+    // their row with zero lag. Injecting them inside the holder
+    // broke SHEIN's own row binding: the first cart product
+    // rendered empty and no button showed (dev.19).
+    private static final java.util.Map<View, View> buttonRows =
+            new java.util.WeakHashMap<>();
+    private static boolean preDrawHooked;
+
     private static int ensureHistoryButtons(final Activity a,
                                              final View decor,
                                              List<CartItem> items) {
         removeHistoryPanel(decor);
+        if (!(decor instanceof FrameLayout)) return 0;
+        FrameLayout frame = (FrameLayout) decor;
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(decor, all, 0);
         List<View> existing = new ArrayList<>();
@@ -837,14 +843,11 @@ final class CartCheckout {
         for (final CartItem item : items) {
             String id = productId(item);
             TextView button = null;
-            if (button == null) {
-                for (View x : existing) {
-                    Object tag = x.getTag();
-                    if (!used.contains(x)
-                            && (BUTTON_PREFIX + id).equals(tag)) {
-                        button = (TextView) x;
-                        break;
-                    }
+            for (View x : existing) {
+                if (!used.contains(x)
+                        && (BUTTON_PREFIX + id).equals(x.getTag())) {
+                    button = (TextView) x;
+                    break;
                 }
             }
             if (button == null) {
@@ -863,138 +866,97 @@ final class CartCheckout {
                 pill.setStroke(Math.max(1, (int) density), 0xFFE8E8E8);
                 button.setBackground(pill);
                 button.setClickable(true);
-                if (!injectButton(button, item.row, decor, density)) {
-                    continue;
-                }
+                button.setTag(BUTTON_PREFIX + id);
             }
-            button.setTag(BUTTON_PREFIX + id);
+            if (button.getParent() != frame) {
+                if (button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) button.getParent()).removeView(button);
+                }
+                frame.addView(button, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
             button.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     openProductPage(a, decor, item);
                 }
             });
-            // Anchor inside the row itself so it scrolls with the
-            // list with zero lag; an old decor overlay is moved in.
-            if (button.getParent() != item.row) {
-                if (button.getParent() instanceof ViewGroup) {
-                    ((ViewGroup) button.getParent()).removeView(button);
-                }
-                if (!injectButton(button, item.row, decor, density)) {
-                    continue;
-                }
-            }
-            positionInRow(button, item.row, density);
-            button.setVisibility(View.VISIBLE);
-            button.bringToFront();
+            buttonRows.put(button, item.row);
             used.add(button);
         }
         for (View x : existing) {
-            if (!used.contains(x) && x.getParent() instanceof ViewGroup) {
-                ((ViewGroup) x.getParent()).removeView(x);
+            if (!used.contains(x)) {
+                buttonRows.remove(x);
+                if (x.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) x.getParent()).removeView(x);
+                }
             }
         }
+        if (!preDrawHooked) {
+            preDrawHooked = true;
+            decor.getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        public boolean onPreDraw() {
+                            positionHistoryButtons(decor);
+                            return true;
+                        }
+                    });
+        }
+        positionHistoryButtons(decor);
         return used.size();
     }
 
-    /**
-     * Clava el enlace dentro de la propia fila (hijo real del
-     * holder), abajo a la derecha bajo la cantidad. Al ser hijo de
-     * la fila se desplaza con la lista sin retraso, a diferencia
-     * del overlay sobre la ventana que perseguia la fila.
-     */
-    private static boolean injectButton(final TextView button,
-                                        final View row,
-                                        View decor,
-                                        final float density) {
-        if (!(row instanceof ViewGroup)) return false;
-        try {
-            ViewGroup parent = (ViewGroup) row;
-            parent.setClipChildren(false);
-            parent.setClipToPadding(false);
-            ViewGroup.LayoutParams lp;
-            if (parent instanceof FrameLayout) {
-                FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                flp.gravity = Gravity.BOTTOM | Gravity.END;
-                flp.rightMargin = (int) (12 * density);
-                flp.bottomMargin = (int) (6 * density);
-                lp = flp;
-            } else if (parent instanceof RelativeLayout) {
-                RelativeLayout.LayoutParams rlp =
-                        new RelativeLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT);
-                rlp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-                rlp.addRule(RelativeLayout.ALIGN_PARENT_END);
-                rlp.rightMargin = (int) (12 * density);
-                rlp.bottomMargin = (int) (6 * density);
-                lp = rlp;
-            } else if (parent instanceof LinearLayout) {
-                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                llp.gravity = Gravity.END;
-                llp.rightMargin = (int) (12 * density);
-                llp.bottomMargin = (int) (6 * density);
-                lp = llp;
-            } else {
-                // ConstraintLayout and friends: generic params plus
-                // explicit in-row positioning on every layout pass.
-                lp = new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+    /** Glue each link to its row's bottom right, same frame. */
+    private static void positionHistoryButtons(View decor) {
+        if (buttonRows.isEmpty()) return;
+        float density = decor.getResources()
+                .getDisplayMetrics().density;
+        int[] decorLoc = new int[2];
+        decor.getLocationOnScreen(decorLoc);
+        for (Map.Entry<View, View> e
+                : new ArrayList<>(buttonRows.entrySet())) {
+            View button = e.getKey();
+            View row = e.getValue();
+            if (button.getParent() == null || row == null
+                    || !row.isShown() || row.getWidth() == 0
+                    || row.getHeight() == 0) {
+                button.setVisibility(View.GONE);
+                continue;
             }
-            parent.addView(button, lp);
-            button.bringToFront();
-            row.addOnLayoutChangeListener(
-                    new View.OnLayoutChangeListener() {
-                        public void onLayoutChange(View v, int l, int t,
-                                                   int r, int b,
-                                                   int ol, int ot,
-                                                   int orr, int ob) {
-                            positionInRow(button, row, density);
-                        }
-                    });
-            button.post(new Runnable() {
-                public void run() {
-                    positionInRow(button, row, density);
-                }
-            });
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static void positionInRow(View button, View row,
-                                      float density) {
-        if (button.getParent() != row) return;
-        int bw = button.getWidth();
-        int bh = button.getHeight();
-        if (bw == 0 || bh == 0) {
-            button.measure(
-                    View.MeasureSpec.makeMeasureSpec(0,
-                            View.MeasureSpec.UNSPECIFIED),
-                    View.MeasureSpec.makeMeasureSpec(0,
-                            View.MeasureSpec.UNSPECIFIED));
-            bw = button.getMeasuredWidth();
-            bh = button.getMeasuredHeight();
-        }
-        if (row.getWidth() == 0 || row.getHeight() == 0) return;
-        float x = row.getWidth() - bw - 12 * density;
-        float y = row.getHeight() - bh - 6 * density;
-        // Only translate when the layout did not already place the
-        // link bottom-right (Frame/Relative gravity): translation
-        // is relative to the laid-out position.
-        if (Math.abs(button.getX() - x) > 2
-                || Math.abs(button.getY() - y) > 2) {
-            button.setX(x);
-            button.setY(y);
+            int bw = button.getWidth();
+            int bh = button.getHeight();
+            if (bw == 0 || bh == 0) {
+                button.measure(
+                        View.MeasureSpec.makeMeasureSpec(0,
+                                View.MeasureSpec.UNSPECIFIED),
+                        View.MeasureSpec.makeMeasureSpec(0,
+                                View.MeasureSpec.UNSPECIFIED));
+                bw = button.getMeasuredWidth();
+                bh = button.getMeasuredHeight();
+                if (bw == 0 || bh == 0) continue;
+            }
+            int[] loc = new int[2];
+            row.getLocationOnScreen(loc);
+            float x = loc[0] - decorLoc[0] + row.getWidth()
+                    - bw - 12 * density;
+            float y = loc[1] - decorLoc[1] + row.getHeight()
+                    - bh - 6 * density;
+            // Hide when the row is scrolled out of its list or
+            // under the buy bar at the bottom.
+            boolean visible = y + bh > 0
+                    && y < decor.getHeight() - 56 * density
+                    && x + bw > 0 && x < decor.getWidth();
+            button.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (visible) {
+                button.setX(x);
+                button.setY(y);
+                button.bringToFront();
+            }
         }
     }
 
     private static void removeHistoryButtons(View decor) {
+        buttonRows.clear();
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(decor, all, 0);
         for (View x : all) {

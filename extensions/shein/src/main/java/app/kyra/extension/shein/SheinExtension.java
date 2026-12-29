@@ -28,6 +28,7 @@ import android.view.ViewGroup;
 import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -826,8 +827,21 @@ public final class SheinExtension {
         // Cleaner-home must never run on the profile tab: it hid
         // profile sections without registering them, so the layout
         // reconciler lost their identity and could not restore them.
+        // Cleaner-home also stays out of the cart and checkout:
+        // promo wording on a cart product ("ultimo dia", free
+        // shipping) must never hide the product row itself.
+        String visible = visibleText(decor);
+        boolean cartOrCheckout = visible.contains("ofertas del carrito")
+                || visible.contains("articulos seleccionados")
+                || visible.contains("forma de pago")
+                || visible.contains("realizar el pedido")
+                || ((visible.contains("carrito")
+                        || visible.contains("cesta"))
+                        && (visible.contains("envio nacional")
+                                || visible.contains("internacional")));
         if (featureOn(FEATURE_CLEANER_HOME, "cleanerHome")
                 && a.getClass().getName().contains("MainTabsActivity")
+                && !cartOrCheckout
                 && !LayoutCustomizer.isProfileScreen(a, decor)) {
             hidePromoBanners(decor, 0);
         }
@@ -1694,7 +1708,8 @@ public final class SheinExtension {
                         cur = cur.getParent() instanceof View ? (View) cur.getParent() : null;
                     }
                     if (target.getVisibility() == View.VISIBLE
-                            && target.getHeight() > 0 && target.getHeight() <= 190 * density) {
+                            && target.getHeight() > 0 && target.getHeight() <= 190 * density
+                            && !looksLikeProductRow(target)) {
                         target.setVisibility(View.GONE);
                         return;
                     }
@@ -1705,6 +1720,31 @@ public final class SheinExtension {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) hidePromoBanners(g.getChildAt(i), depth + 1);
         }
+    }
+
+    /** Image + money price together: a product row, never a banner. */
+    private static boolean looksLikeProductRow(View root) {
+        List<View> all = new ArrayList<>();
+        collectViews(root, all, 0);
+        boolean image = false;
+        boolean money = false;
+        for (View x : all) {
+            if (!x.isShown()) continue;
+            String cn = x.getClass().getName();
+            if ((x instanceof ImageView || cn.contains("Drawee")
+                    || cn.contains("GoodsCover"))
+                    && x.getWidth() > 40 && x.getHeight() > 40) {
+                image = true;
+            }
+            if (x instanceof TextView) {
+                String t = String.valueOf(((TextView) x).getText());
+                if (t.contains("$") && t.matches(".*[0-9].*")) {
+                    money = true;
+                }
+            }
+            if (image && money) return true;
+        }
+        return false;
     }
 
     // ---------- in-app settings ----------
