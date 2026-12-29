@@ -89,8 +89,9 @@ final class CartCheckout {
                         + ", botones historial: " + buttons
                         + (items.isEmpty()
                         ? ", motivo: ninguna fila con titulo y precio"
-                        : buttons == 0
-                        ? ", motivo: no se pudo inyectar en la fila" : "");
+                        : buttons < items.size()
+                        ? ", motivo: faltan " + (items.size() - buttons)
+                        + " botones por inyectar en su fila" : "");
                 long now = System.currentTimeMillis();
                 if (!diag.equals(lastCartDiag)
                         || now - lastCartDiagAt > 60000) {
@@ -447,6 +448,7 @@ final class CartCheckout {
         String title;
         String variant;
         double price;
+        int titleCount;
 
         String key() {
             return title + " \u00b7 " + variant;
@@ -498,6 +500,13 @@ final class CartCheckout {
                 || n.contains(" size ");
     }
 
+    private static boolean isOrangePrice(int color) {
+        int r = Color.red(color);
+        int g = Color.green(color);
+        int b = Color.blue(color);
+        return r > 200 && g > 40 && g < 170 && b < 130;
+    }
+
     /**
      * Strict product rows only: one row holding a product image, a
      * real title, a variant and the main price together. Promo
@@ -510,18 +519,20 @@ final class CartCheckout {
         float density = decor.getResources().getDisplayMetrics().density;
         for (View row : all) {
             if (!row.isShown() || !(row instanceof ViewGroup)) continue;
-            if (row.getWidth() < decor.getWidth() * 0.8f) continue;
+            if (row.getWidth() < decor.getWidth() * 0.72f) continue;
             int h = row.getHeight();
-            if (h < 90 * density || h > 300 * density) continue;
+            if (h < 80 * density || h > 340 * density) continue;
             Object tag = row.getTag();
             if (tag instanceof Integer && (Integer) tag == PANEL_TAG) continue;
             List<View> inner = new ArrayList<>();
             SheinExtension.collectViews(row, inner, 0);
             boolean image = false;
+            boolean soldOut = false;
             String title = null;
             String variant = null;
             double price = 0;
             float priceSize = -1;
+            java.util.Set<String> titles = new java.util.HashSet<>();
             for (View x : inner) {
                 if (!x.isShown()) continue;
                 String cls = x.getClass().getName();
@@ -537,6 +548,15 @@ final class CartCheckout {
                 TextView tv = (TextView) x;
                 String raw = String.valueOf(tv.getText()).trim();
                 if (raw.isEmpty()) continue;
+                String normRaw = SheinExtension.norm(raw);
+                if (normRaw.equals("agotado") || normRaw.equals("sold out")
+                        || normRaw.contains("algo parecido")
+                        || normRaw.contains("similar item")
+                        || normRaw.contains("articulos agotados")
+                        || normRaw.contains("invalid items")) {
+                    soldOut = true;
+                    continue;
+                }
                 Matcher m = MONEY.matcher(raw);
                 if (m.find()) {
                     boolean struck = (tv.getPaintFlags()
@@ -552,16 +572,30 @@ final class CartCheckout {
                     }
                     continue;
                 }
+                if (raw.matches("[0-9]{1,3}(,[0-9]{3})*(\\.[0-9]{1,2})?")
+                        && tv.getTextSize() >= 16 * density
+                        && isOrangePrice(tv.getCurrentTextColor())) {
+                    double v = parseMoney(raw);
+                    float size = tv.getTextSize();
+                    if (v > 0 && size > priceSize) {
+                        price = v;
+                        priceSize = size;
+                    }
+                    continue;
+                }
                 if (isVariantText(raw)) {
                     if (variant == null) variant = raw;
                     continue;
                 }
-                if (isRealTitle(raw)
-                        && (title == null || raw.length() > title.length())) {
-                    title = raw;
+                if (isRealTitle(raw)) {
+                    titles.add(SheinExtension.norm(raw));
+                    if (title == null || raw.length() > title.length()) {
+                        title = raw;
+                    }
                 }
             }
-            if (title == null || price <= 0 || (!image && variant == null)) {
+            if (soldOut || title == null || price <= 0
+                    || (!image && variant == null)) {
                 continue;
             }
             CartItem item = new CartItem();
@@ -569,20 +603,24 @@ final class CartCheckout {
             item.title = title;
             item.variant = variant == null ? "" : variant;
             item.price = price;
+            item.titleCount = titles.size();
             candidates.add(item);
         }
-        // Smallest qualifying row wins; ancestors of an accepted row
-        // are the same product seen from a bigger container.
+        // The full product row wins (largest container that still
+        // holds a single product title), so the History link can be
+        // anchored inside the real row. Ancestors holding several
+        // products are sections, never a single item.
         java.util.Collections.sort(candidates,
                 new java.util.Comparator<CartItem>() {
                     public int compare(CartItem a, CartItem b) {
                         long aa = (long) a.row.getWidth() * a.row.getHeight();
                         long bb = (long) b.row.getWidth() * b.row.getHeight();
-                        return Long.compare(aa, bb);
+                        return Long.compare(bb, aa);
                     }
                 });
         List<CartItem> out = new ArrayList<>();
         for (CartItem c : candidates) {
+            if (c.titleCount > 1) continue;
             boolean dup = false;
             for (CartItem kept : out) {
                 if (SheinExtension.norm(kept.key())
@@ -684,10 +722,19 @@ final class CartCheckout {
                     openProductPage(a, decor, item);
                 }
             });
-            if (button.getParent() == decor) {
-                positionOverlayButton(button, item.row, decor, density);
-                button.bringToFront();
+            // Anchor inside the row itself so it scrolls with the
+            // list with zero lag; an old decor overlay is moved in.
+            if (button.getParent() != item.row) {
+                if (button.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) button.getParent()).removeView(button);
+                }
+                if (!injectButton(button, item.row, decor, density)) {
+                    continue;
+                }
             }
+            positionInRow(button, item.row, density);
+            button.setVisibility(View.VISIBLE);
+            button.bringToFront();
             used.add(button);
         }
         for (View x : existing) {
@@ -698,47 +745,102 @@ final class CartCheckout {
         return used.size();
     }
 
-    private static boolean injectButton(TextView button, View row,
-                                        View decor, float density) {
-        // Always overlay on the decor: cart rows use layouts that
-        // silently ignore added children or place them off-row, and
-        // the overlay follows the row on every scan/scroll instead.
+    /**
+     * Clava el enlace dentro de la propia fila (hijo real del
+     * holder), abajo a la derecha bajo la cantidad. Al ser hijo de
+     * la fila se desplaza con la lista sin retraso, a diferencia
+     * del overlay sobre la ventana que perseguia la fila.
+     */
+    private static boolean injectButton(final TextView button,
+                                        final View row,
+                                        View decor,
+                                        final float density) {
+        if (!(row instanceof ViewGroup)) return false;
         try {
-            if (decor instanceof FrameLayout) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            ViewGroup parent = (ViewGroup) row;
+            parent.setClipChildren(false);
+            parent.setClipToPadding(false);
+            ViewGroup.LayoutParams lp;
+            if (parent instanceof FrameLayout) {
+                FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.gravity = Gravity.TOP | Gravity.END;
-                lp.rightMargin = (int) (12 * density);
-                ((FrameLayout) decor).addView(button, lp);
-                button.bringToFront();
-                positionOverlayButton(button, row, decor, density);
-                return true;
+                flp.gravity = Gravity.BOTTOM | Gravity.END;
+                flp.rightMargin = (int) (12 * density);
+                flp.bottomMargin = (int) (6 * density);
+                lp = flp;
+            } else if (parent instanceof RelativeLayout) {
+                RelativeLayout.LayoutParams rlp =
+                        new RelativeLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                rlp.addRule(RelativeLayout.ALIGN_PARENT_END);
+                rlp.rightMargin = (int) (12 * density);
+                rlp.bottomMargin = (int) (6 * density);
+                lp = rlp;
+            } else if (parent instanceof LinearLayout) {
+                LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                llp.gravity = Gravity.END;
+                llp.rightMargin = (int) (12 * density);
+                llp.bottomMargin = (int) (6 * density);
+                lp = llp;
+            } else {
+                // ConstraintLayout and friends: generic params plus
+                // explicit in-row positioning on every layout pass.
+                lp = new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
             }
+            parent.addView(button, lp);
+            button.bringToFront();
+            row.addOnLayoutChangeListener(
+                    new View.OnLayoutChangeListener() {
+                        public void onLayoutChange(View v, int l, int t,
+                                                   int r, int b,
+                                                   int ol, int ot,
+                                                   int orr, int ob) {
+                            positionInRow(button, row, density);
+                        }
+                    });
+            button.post(new Runnable() {
+                public void run() {
+                    positionInRow(button, row, density);
+                }
+            });
+            return true;
         } catch (Throwable ignored) {
+            return false;
         }
-        return false;
     }
 
-    private static void positionOverlayButton(View button, View row,
-                                              View decor, float density) {
-        if (!(button.getLayoutParams()
-                instanceof FrameLayout.LayoutParams)) return;
-        int[] rowLoc = new int[2];
-        int[] decorLoc = new int[2];
-        row.getLocationOnScreen(rowLoc);
-        decor.getLocationOnScreen(decorLoc);
-        FrameLayout.LayoutParams lp =
-                (FrameLayout.LayoutParams) button.getLayoutParams();
-        int top = rowLoc[1] - decorLoc[1] + row.getHeight()
-                - (int) (38 * density);
-        lp.topMargin = Math.max(0, top);
-        button.setLayoutParams(lp);
-        // Never float over the buy bar or off the visible row.
-        boolean visible = top > 0
-                && top < decor.getHeight() - (int) (130 * density)
-                && row.isShown();
-        button.setVisibility(visible ? View.VISIBLE : View.GONE);
+    private static void positionInRow(View button, View row,
+                                      float density) {
+        if (button.getParent() != row) return;
+        int bw = button.getWidth();
+        int bh = button.getHeight();
+        if (bw == 0 || bh == 0) {
+            button.measure(
+                    View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0,
+                            View.MeasureSpec.UNSPECIFIED));
+            bw = button.getMeasuredWidth();
+            bh = button.getMeasuredHeight();
+        }
+        if (row.getWidth() == 0 || row.getHeight() == 0) return;
+        float x = row.getWidth() - bw - 12 * density;
+        float y = row.getHeight() - bh - 6 * density;
+        // Only translate when the layout did not already place the
+        // link bottom-right (Frame/Relative gravity): translation
+        // is relative to the laid-out position.
+        if (Math.abs(button.getX() - x) > 2
+                || Math.abs(button.getY() - y) > 2) {
+            button.setX(x);
+            button.setY(y);
+        }
     }
 
     private static void removeHistoryButtons(View decor) {
