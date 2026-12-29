@@ -124,8 +124,10 @@ final class CartCheckout {
             boolean historyOn = SheinExtension.featureOn(
                     SheinExtension.FEATURE_CART_PRICE_HISTORY, "cartPriceHistory");
             if (pageOpen) {
-                // The product page covers the cart; leave it alone
-                // until its back button or delete closes it.
+                // The product page covers the cart; the row links
+                // belong to the cart only, so they come off while
+                // the page is open (they used to float over it).
+                removeHistoryButtons(decor);
                 if (decor.findViewWithTag(PAGE_TAG) == null) pageOpen = false;
             } else if (historyOn && isCart(decorText) && !checkout) {
                 java.util.List<CartItem> items = scanCartItems(decor);
@@ -765,6 +767,8 @@ final class CartCheckout {
 
     private static final class CartItem {
         View row;
+        View anchor;
+        View rightEdge;
         String title;
         String variant;
         double price;
@@ -811,9 +815,9 @@ final class CartCheckout {
     private static boolean isVariantText(String raw) {
         if (raw == null) return false;
         String t = raw.trim();
-        if (t.length() < 3 || t.length() > 90) return false;
+        if (t.length() < 3 || t.length() > 220) return false;
         String n = SheinExtension.norm(t);
-        if (isPromoText(n) || MONEY.matcher(t).find()) return false;
+        if (MONEY.matcher(t).find()) return false;
         return t.contains("/")
                 || n.startsWith("talla") || n.startsWith("size")
                 || n.startsWith("color") || n.contains(" talla ")
@@ -865,149 +869,174 @@ final class CartCheckout {
     }
 
     /**
-     * Strict product rows only: one row holding a product image, a
-     * real title, a variant and the main price together. Promo
-     * labels, banners and totals never become products.
+     * Product rows by their visible anchors: a real title, the
+     * variant under it and the big main price under that, all in
+     * the same column. Container scanning missed the
+     * international rows: their long variant text counted as a
+     * second title inside the row, so the row was rejected as a
+     * section holding several products, and only the national
+     * product ever got its link.
      */
     private static List<CartItem> scanCartItems(View decor) {
-        List<CartItem> candidates = new ArrayList<>();
+        List<CartItem> out = new ArrayList<>();
         List<View> all = new ArrayList<>();
         collectVisible(decor, all, 0);
         float density = decor.getResources().getDisplayMetrics().density;
-        // Census of real titles actually on screen, so the log can
-        // tell "row not detected" from "button not visible".
+        int decorW = decor.getWidth();
+        int decorH = decor.getHeight();
+        // Everything below the sold-out / recommendations header
+        // is not a cart product.
+        int cutoffY = Integer.MAX_VALUE;
+        List<TextView> titles = new ArrayList<>();
+        List<TextView> variants = new ArrayList<>();
+        List<TextView> prices = new ArrayList<>();
+        List<Double> priceValues = new ArrayList<>();
         java.util.Set<String> visibleTitles = new java.util.HashSet<>();
         for (View x : all) {
-            if (x instanceof TextView && onScreen(decor, x)) {
-                String raw = String.valueOf(
-                        ((TextView) x).getText()).trim();
-                if (isRealTitle(raw)) {
-                    visibleTitles.add(SheinExtension.norm(raw));
-                }
+            if (!(x instanceof TextView) || !x.isShown()
+                    || !onScreen(decor, x)) continue;
+            TextView tv = (TextView) x;
+            String raw = String.valueOf(tv.getText()).trim();
+            if (raw.isEmpty()) continue;
+            String n = SheinExtension.norm(raw);
+            int[] loc = new int[2];
+            tv.getLocationOnScreen(loc);
+            int[] dloc = new int[2];
+            decor.getLocationOnScreen(dloc);
+            int y = loc[1] - dloc[1];
+            if (n.contains("articulos agotados")
+                    || n.contains("invalid items")
+                    || n.contains("algo parecido")
+                    || n.contains("tambien te puede gustar")
+                    || n.contains("you may also like")) {
+                cutoffY = Math.min(cutoffY, y);
+                continue;
+            }
+            if (y > decorH - 110 * density) continue;
+            int left = loc[0] - dloc[0];
+            // Product text sits right of the thumbnail; store and
+            // section headers start at the left edge.
+            boolean inColumn = left >= decorW * 0.20f;
+            if (inColumn && isVariantText(raw)) {
+                variants.add(tv);
+                continue;
+            }
+            if (inColumn && isRealTitle(raw)
+                    && !raw.contains(" / ")) {
+                titles.add(tv);
+                visibleTitles.add(n);
+                continue;
+            }
+            double value = mainPriceValue(tv, raw, density);
+            if (value > 0 && inColumn) {
+                prices.add(tv);
+                priceValues.add(value);
             }
         }
         lastVisibleTitles = visibleTitles.size();
-        for (View row : all) {
-            if (!row.isShown() || !(row instanceof ViewGroup)) continue;
-            if (row.getWidth() < decor.getWidth() * 0.72f) continue;
-            int h = row.getHeight();
-            // International rows are shorter than national ones
-            // (no delivery/store extras): an 80dp floor excluded
-            // them and only the national product got its link.
-            if (h < 52 * density || h > 380 * density) continue;
-            if (!onScreen(decor, row)) continue;
-            Object tag = row.getTag();
-            if (tag instanceof Integer && (Integer) tag == PANEL_TAG) continue;
-            List<View> inner = new ArrayList<>();
-            collectVisible(row, inner, 0);
-            boolean image = false;
-            boolean soldOut = false;
-            String title = null;
-            String variant = null;
-            double price = 0;
-            float priceSize = -1;
-            java.util.Set<String> titles = new java.util.HashSet<>();
-            for (View x : inner) {
-                if (!x.isShown()) continue;
-                String cls = x.getClass().getName();
-                if ((x instanceof ImageView || cls.contains("ImageView")
-                        || cls.contains("Fresco") || cls.contains("Drawee")
-                        || cls.contains("GoodsCover"))
-                        && x.getWidth() >= 40 * density
-                        && x.getHeight() >= 40 * density) {
-                    image = true;
-                    continue;
-                }
-                if (!(x instanceof TextView)) continue;
-                TextView tv = (TextView) x;
-                String raw = String.valueOf(tv.getText()).trim();
-                if (raw.isEmpty()) continue;
-                String normRaw = SheinExtension.norm(raw);
-                if (normRaw.equals("agotado") || normRaw.equals("sold out")
-                        || normRaw.contains("algo parecido")
-                        || normRaw.contains("similar item")
-                        || normRaw.contains("articulos agotados")
-                        || normRaw.contains("invalid items")) {
-                    soldOut = true;
-                    continue;
-                }
-                Matcher m = MONEY.matcher(raw);
-                if (m.find()) {
-                    boolean struck = (tv.getPaintFlags()
-                            & android.graphics.Paint.STRIKE_THRU_TEXT_FLAG) != 0;
-                    if (struck) continue;
-                    double v = parseMoney(m.group(1));
-                    float size = tv.getTextSize();
-                    // Main price is the big orange one; the crossed
-                    // out comparison price is smaller and struck.
-                    if (v > 0 && size > priceSize) {
-                        price = v;
-                        priceSize = size;
-                    }
-                    continue;
-                }
-                if (raw.matches("[0-9]{1,3}(,[0-9]{3})*(\\.[0-9]{1,2})?")
-                        && tv.getTextSize() >= 16 * density
-                        && isOrangePrice(tv.getCurrentTextColor())) {
-                    double v = parseMoney(raw);
-                    float size = tv.getTextSize();
-                    if (v > 0 && size > priceSize) {
-                        price = v;
-                        priceSize = size;
-                    }
-                    continue;
-                }
-                if (isVariantText(raw)) {
-                    if (variant == null) variant = raw;
-                    continue;
-                }
-                if (isRealTitle(raw)) {
-                    titles.add(SheinExtension.norm(raw));
-                    if (title == null || raw.length() > title.length()) {
-                        title = raw;
-                    }
+        java.util.Set<String> usedTitles = new java.util.HashSet<>();
+        for (int i = 0; i < prices.size(); i++) {
+            TextView priceView = prices.get(i);
+            int[] ploc = new int[2];
+            priceView.getLocationOnScreen(ploc);
+            int[] dloc = new int[2];
+            decor.getLocationOnScreen(dloc);
+            int priceTop = ploc[1] - dloc[1];
+            int priceLeft = ploc[0] - dloc[0];
+            if (priceTop >= cutoffY) continue;
+            // The product title is the closest real title above
+            // the price in the same column.
+            TextView bestTitle = null;
+            int bestGap = Integer.MAX_VALUE;
+            for (TextView t : titles) {
+                int[] tloc = new int[2];
+                t.getLocationOnScreen(tloc);
+                int titleBottom = tloc[1] - dloc[1] + t.getHeight();
+                int titleLeft = tloc[0] - dloc[0];
+                int gap = priceTop - titleBottom;
+                if (gap < -4 * density || gap > 150 * density) continue;
+                if (Math.abs(titleLeft - priceLeft) > 90 * density) continue;
+                if (gap < bestGap) {
+                    bestGap = gap;
+                    bestTitle = t;
                 }
             }
-            if (soldOut || title == null || price <= 0
-                    || (!image && variant == null)) {
-                continue;
+            if (bestTitle == null) continue;
+            String title = String.valueOf(bestTitle.getText()).trim();
+            if (!usedTitles.add(SheinExtension.norm(title))) continue;
+            String variant = "";
+            int bestVariantGap = Integer.MAX_VALUE;
+            for (TextView v : variants) {
+                int[] vloc = new int[2];
+                v.getLocationOnScreen(vloc);
+                int vTop = vloc[1] - dloc[1];
+                int vLeft = vloc[0] - dloc[0];
+                if (vTop >= priceTop || vTop < priceTop - 130 * density) {
+                    continue;
+                }
+                if (Math.abs(vLeft - priceLeft) > 90 * density) continue;
+                int gap = priceTop - vTop;
+                if (gap < bestVariantGap) {
+                    bestVariantGap = gap;
+                    variant = String.valueOf(v.getText()).trim();
+                }
             }
             CartItem item = new CartItem();
-            item.row = row;
+            item.row = priceView;
+            item.anchor = priceView;
+            item.rightEdge = widestAncestor(decor, priceView);
             item.title = title;
-            item.variant = variant == null ? "" : variant;
-            item.price = price;
-            item.titleCount = titles.size();
-            candidates.add(item);
+            item.variant = variant;
+            item.price = priceValues.get(i);
+            item.titleCount = 1;
+            out.add(item);
         }
-        // The full product row wins (largest container that still
-        // holds a single product title), so the History link can be
-        // anchored inside the real row. Ancestors holding several
-        // products are sections, never a single item.
-        java.util.Collections.sort(candidates,
+        java.util.Collections.sort(out,
                 new java.util.Comparator<CartItem>() {
                     public int compare(CartItem a, CartItem b) {
-                        long aa = (long) a.row.getWidth() * a.row.getHeight();
-                        long bb = (long) b.row.getWidth() * b.row.getHeight();
-                        return Long.compare(bb, aa);
+                        int[] la = new int[2];
+                        int[] lb = new int[2];
+                        a.anchor.getLocationOnScreen(la);
+                        b.anchor.getLocationOnScreen(lb);
+                        return Integer.compare(la[1], lb[1]);
                     }
                 });
-        List<CartItem> out = new ArrayList<>();
-        for (CartItem c : candidates) {
-            if (c.titleCount > 1) continue;
-            boolean dup = false;
-            for (CartItem kept : out) {
-                if (SheinExtension.norm(kept.key())
-                        .equals(SheinExtension.norm(c.key()))
-                        || isAncestor(c.row, kept.row)
-                        || isAncestor(kept.row, c.row)) {
-                    dup = true;
-                    break;
-                }
-            }
-            if (!dup) out.add(c);
-        }
         return out;
+    }
+
+    /** Big main price only; the crossed comparison price is not it. */
+    private static double mainPriceValue(TextView tv, String raw,
+                                         float density) {
+        boolean struck = (tv.getPaintFlags()
+                & android.graphics.Paint.STRIKE_THRU_TEXT_FLAG) != 0;
+        if (struck) return 0;
+        Matcher m = MONEY.matcher(raw);
+        if (m.find()) {
+            boolean main = isOrangePrice(tv.getCurrentTextColor())
+                    || tv.getTextSize() >= 17 * density;
+            return main ? parseMoney(m.group(1)) : 0;
+        }
+        if (raw.matches("[0-9]{1,3}(,[0-9]{3})*(\\.[0-9]{1,2})?")
+                && tv.getTextSize() >= 16 * density
+                && isOrangePrice(tv.getCurrentTextColor())) {
+            return parseMoney(raw);
+        }
+        return 0;
+    }
+
+    /** Widest ancestor still inside the cart, for the right edge. */
+    private static View widestAncestor(View decor, View v) {
+        View best = v;
+        android.view.ViewParent p = v.getParent();
+        while (p instanceof View && p != decor) {
+            View pv = (View) p;
+            if (pv.getWidth() >= decor.getWidth() * 0.72f
+                    && pv.getWidth() <= decor.getWidth()) {
+                best = pv;
+            }
+            p = pv.getParent();
+        }
+        return best;
     }
 
     private static boolean isAncestor(View maybeParent, View v) {
@@ -1041,7 +1070,7 @@ final class CartCheckout {
     // their row with zero lag. Injecting them inside the holder
     // broke SHEIN's own row binding: the first cart product
     // rendered empty and no button showed (dev.19).
-    private static final java.util.Map<View, View> buttonRows =
+    private static final java.util.Map<View, CartItem> buttonRows =
             new java.util.WeakHashMap<>();
     private static java.lang.ref.WeakReference<View> preDrawDecor;
 
@@ -1104,7 +1133,7 @@ final class CartCheckout {
                     openProductPage(a, decor, item);
                 }
             });
-            buttonRows.put(button, item.row);
+            buttonRows.put(button, item);
             used.add(button);
         }
         for (View x : existing) {
@@ -1135,19 +1164,27 @@ final class CartCheckout {
         return visible;
     }
 
-    /** Glue each link to its row's bottom right, same frame. */
+    /** Glue each link under its row's quantity, same frame. */
     private static void positionHistoryButtons(View decor) {
         if (buttonRows.isEmpty()) return;
+        if (decor.findViewWithTag(PAGE_TAG) != null) {
+            // The history page is open: no row links over it.
+            for (View b : buttonRows.keySet()) {
+                b.setVisibility(View.GONE);
+            }
+            return;
+        }
         float density = decor.getResources()
                 .getDisplayMetrics().density;
         int[] decorLoc = new int[2];
         decor.getLocationOnScreen(decorLoc);
-        for (Map.Entry<View, View> e
+        for (Map.Entry<View, CartItem> e
                 : new ArrayList<>(buttonRows.entrySet())) {
             View button = e.getKey();
-            View row = e.getValue();
-            if (button.getParent() == null || row == null
-                    || !row.isShown() || !onScreen(decor, row)) {
+            CartItem item = e.getValue();
+            View anchor = item == null ? null : item.anchor;
+            if (button.getParent() == null || anchor == null
+                    || !anchor.isShown() || !onScreen(decor, anchor)) {
                 button.setVisibility(View.GONE);
                 continue;
             }
@@ -1164,13 +1201,16 @@ final class CartCheckout {
                 if (bw == 0 || bh == 0) continue;
             }
             int[] loc = new int[2];
-            row.getLocationOnScreen(loc);
-            float x = loc[0] - decorLoc[0] + row.getWidth()
-                    - bw - 12 * density;
-            float y = loc[1] - decorLoc[1] + row.getHeight()
-                    - bh - 6 * density;
-            // Hide when the row is scrolled out of its list or
-            // under the buy bar at the bottom.
+            anchor.getLocationOnScreen(loc);
+            int right = decor.getWidth();
+            if (item.rightEdge != null && item.rightEdge.isShown()) {
+                int[] rloc = new int[2];
+                item.rightEdge.getLocationOnScreen(rloc);
+                right = rloc[0] - decorLoc[0] + item.rightEdge.getWidth();
+            }
+            float x = right - bw - 12 * density;
+            float y = loc[1] - decorLoc[1] + anchor.getHeight()
+                    + 4 * density;
             boolean visible = y + bh > 0
                     && y < decor.getHeight() - 56 * density
                     && x + bw > 0 && x < decor.getWidth();
@@ -1202,6 +1242,7 @@ final class CartCheckout {
                                         final View decor,
                                         final CartItem item) {
         if (!(decor instanceof FrameLayout)) return;
+        removeHistoryButtons(decor);
         closeProductPage(decor);
         final String id = productId(item);
         Map<String, Product> history = loadHistory();
