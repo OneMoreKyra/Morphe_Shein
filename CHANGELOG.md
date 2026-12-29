@@ -1,3 +1,9 @@
+## [1.7.0-dev.26](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.25...v1.7.0-dev.26) (2026-12-29)
+
+### Features
+
+* new history button at the top of the cart: opens the list of items in your cart ([4d84232](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d842328c333596d6ee7baa9e24f418daf3e9df1))
+
 ## [1.7.0-dev.25](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.24...v1.7.0-dev.25) (2026-12-29)
 
 ### Bug Fixes
