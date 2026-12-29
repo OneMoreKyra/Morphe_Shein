@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T04:52:22",
-  "description": "## [1.7.0-dev.22](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.21...v1.7.0-dev.22) (2026-12-29)\n\n### Features\n\n* patches are grouped into sections in the patcher ([273230e](https://github.com/OneMoreKyra/Morphe_Shein/commit/273230ea6f09ba9fc0788c53f0319566fe6f4752))\n\n### Bug Fixes\n\n* price history link shows on every cart product, national and international ([c5bee46](https://github.com/OneMoreKyra/Morphe_Shein/commit/c5bee4610160f92256c0035f09c3874ad2b3023d))\n* shipping protection is reliably off by default at checkout ([c03fa2f](https://github.com/OneMoreKyra/Morphe_Shein/commit/c03fa2f20fa74ea824906730df2bd2d6be0f09a8))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.22/patches-1.7.0-dev.22.mpp",
+  "created_at": "2026-12-29T05:05:54",
+  "description": "## [1.7.0-dev.23](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.22...v1.7.0-dev.23) (2026-12-29)\n\n### Features\n\n* patches are grouped under Privacidad and Personalización sections ([d7ee43f](https://github.com/OneMoreKyra/Morphe_Shein/commit/d7ee43f839d01fea9dac9f59c69eff6a84628f42))\n\n### Bug Fixes\n\n* price history link shows on every cart product and stays off the history page ([4d99b14](https://github.com/OneMoreKyra/Morphe_Shein/commit/4d99b1446817928d6e9dfef1e74c5681634ae290))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.23/patches-1.7.0-dev.23.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.22"
+  "version": "1.7.0-dev.23"
 }
