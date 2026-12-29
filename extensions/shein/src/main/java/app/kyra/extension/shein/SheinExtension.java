@@ -74,6 +74,9 @@ public final class SheinExtension {
     public static final int FEATURE_HIDE_EMAIL_BANNER = 128;
     public static final int FEATURE_HIDE_PROMOTED = 256;
     public static final int FEATURE_DOG_NURSERY = 512;
+    // Dog nursery is fully disabled (user order 2026-12-28): no
+    // foreground session, no background alarm, switches locked off.
+    static final boolean DOG_DISABLED = true;
     public static final int FEATURE_NO_TELEMETRY = 1024;
     public static final int FEATURE_CHECKOUT_EXIT = 2048;
     public static final int FEATURE_SHIPPING_INSURANCE_OFF = 4096;
@@ -136,7 +139,11 @@ public final class SheinExtension {
             ErrorLog.log("inicio", "mod iniciado, SHEIN "
                     + ErrorLog.appVersion() + ", funciones " + features);
             applyNoTelemetrySoon();
-            if (pref("dogBackground", false)) {
+            if (DOG_DISABLED) {
+                prefs.edit().putBoolean("dogNursery", false)
+                        .putBoolean("dogBackground", false).apply();
+                cancelDogBackground();
+            } else if (pref("dogBackground", false)) {
                 scheduleDogBackground();
             }
             if (context instanceof Application) {
@@ -339,6 +346,7 @@ public final class SheinExtension {
     // ---------- preferences / helpers ----------
 
     static boolean featureOn(int feature, String prefKey) {
+        if (DOG_DISABLED && feature == FEATURE_DOG_NURSERY) return false;
         if ((features & feature) == 0) return false;
         SharedPreferences p = prefs;
         return p == null || p.getBoolean(prefKey, true);
@@ -399,6 +407,10 @@ public final class SheinExtension {
     }
 
     static void setPref(String key, boolean value) {
+        if (DOG_DISABLED && ("dogNursery".equals(key)
+                || "dogBackground".equals(key))) {
+            value = false;
+        }
         SharedPreferences p = prefs;
         if (p != null) p.edit().putBoolean(key, value).apply();
         if ("dogBackground".equals(key)) {
@@ -445,6 +457,10 @@ public final class SheinExtension {
     }
 
     static void scheduleDogBackground() {
+        if (DOG_DISABLED) {
+            cancelDogBackground();
+            return;
+        }
         Context c = ctx;
         if (c == null) return;
         try {
@@ -484,6 +500,16 @@ public final class SheinExtension {
         if (ctx == null) ctx = c;
         if (prefs == null) {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        }
+        if (DOG_DISABLED) {
+            if (prefs != null) {
+                prefs.edit().putBoolean("dogNursery", false)
+                        .putBoolean("dogBackground", false).apply();
+            }
+            cancelDogBackground();
+            ErrorLog.log("guarderia",
+                    "desactivada por completo, alarma cancelada");
+            return;
         }
         if (!pref("dogBackground", false)) return;
         // Chain the next run first, so one failure never stops it.
@@ -3142,6 +3168,7 @@ public final class SheinExtension {
     }
 
     private static void maybeStartDogNursery(final Activity a) {
+        if (DOG_DISABLED) return;
         if (dogRunning || dogNoEffect || dogDoneEntry || a == null || a.isFinishing()) return;
         long now = System.currentTimeMillis();
         if (now - lastDogStart < 8000) return;

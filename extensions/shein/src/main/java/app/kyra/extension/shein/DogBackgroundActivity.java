@@ -34,6 +34,12 @@ public final class DogBackgroundActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         startedAt = System.currentTimeMillis();
+        if (SheinExtension.DOG_DISABLED) {
+            ErrorLog.log("guarderia",
+                    "desactivada por completo, sesion no iniciada");
+            finish();
+            return;
+        }
         SheinExtension.resetDogEntry();
         String url = SheinExtension.dogUrl();
         FrameLayout root = new FrameLayout(this);

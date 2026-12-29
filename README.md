@@ -97,9 +97,9 @@ Hide the promoted products under your profile shortcuts and sponsored rows on th
 </td>
 <td width="50%" valign="top">
 
-🐶 **Automatic dog nursery care**
+🐶 **Automatic dog nursery care (disabled)**
 
-When you open the dog nursery, it helps look after your puppy: it handles the popups that appear, including new ones (claiming a clear reward, choosing the bigger one when offered, and closing invitations), claims today's reward, feeds your puppy and collects the rewards waiting for you, with pauses while you have it open. You can also turn on **Dog nursery in the background** in Settings > Automation (off by default): every 6 hours it opens the nursery by itself, looks after your puppy and closes. Android does not allow this invisibly, so allow SHEIN to display over other apps for it to open on its own, or you will get a notification to tap instead. Open the nursery once with the mod active first so it learns the way in. The quiz popup is closed for you instead of answered, since its options are pictures with no readable text. It never buys anything or watches ads for you.
+Fully disabled: it does not look after your puppy in the foreground or the background, there are no scheduled runs, and it cannot be turned on. In Settings > Automation its switches stay off and locked, with a message saying so.
 
 </td>
 </tr>
@@ -253,9 +253,9 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 </td>
 <td width="50%" valign="top">
 
-🐶 **Automatic dog nursery care** (guardería canina automática)
+🐶 **Automatic dog nursery care** (guardería canina automática, desactivada)
 
-Cuando abres la Guardería, te ayuda a cuidar a tu perrito: atiende los mensajes que aparecen, también los nuevos (reclamando la recompensa clara, eligiendo la mayor cuando te dan a elegir y cerrando las invitaciones), reclama la recompensa de hoy, lo alimenta y recoge las recompensas que te esperan, con pausas mientras la tienes abierta. También puedes activar **Guardería en segundo plano** en Ajustes > Automatización (desactivado por defecto): cada 6 horas abre la Guardería sola, cuida a tu perrito y se cierra. Android no deja hacerlo invisible, así que concede a SHEIN el permiso de mostrar sobre otras apps para que se abra sola, o te llegará una notificación para tocar. Primero abre la Guardería una vez con el mod activo para que aprenda el camino. El mensaje del quiz se cierra por ti en vez de responderse, porque sus opciones son imágenes sin texto legible. Nunca compra nada ni ve anuncios por ti.
+Desactivada por completo: no cuida a tu perrito ni en primer plano ni en segundo plano, no hay sesiones programadas y no se puede activar. En Ajustes > Automatización sus interruptores quedan apagados y bloqueados, con un mensaje que lo indica.
 
 </td>
 </tr>

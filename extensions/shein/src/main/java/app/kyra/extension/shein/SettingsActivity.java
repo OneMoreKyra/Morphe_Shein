@@ -285,49 +285,38 @@ public final class SettingsActivity extends Activity {
                     "checkout_img_club_gift");
         }
         if ((features & SheinExtension.FEATURE_DOG_NURSERY) != 0) {
+            // Dog nursery is fully disabled: switches stay off and
+            // locked, with a visible message saying so.
+            SheinExtension.setPref("dogNursery", false);
+            SheinExtension.setPref("dogBackground", false);
             autoFirst = featureToggleRow(automationCard, autoFirst,
-                    SheinExtension.t("Guardería Canina automática",
+                    SheinExtension.t("Guarder\u00eda Canina autom\u00e1tica",
                             "Automatic dog nursery care"),
                     "dogNursery",
                     SheinExtension.t(
-                            "Cuando abres la Guardería, te ayuda a cuidar a tu perrito: alimentar, jugar y recoger recompensas con pausas. Solo mientras la tienes abierta; nunca compra ni ve anuncios por ti.",
-                            "When you open the dog nursery, it helps look after your puppy: feeding, playing and collecting rewards with pauses. Only while you have it open; it never buys anything or watches ads for you."),
+                            "Desactivada por completo: no cuida a tu perrito ni en primer plano ni en segundo plano, y no se puede activar.",
+                            "Fully disabled: it does not look after your puppy in the foreground or the background, and it cannot be turned on."),
+                    false,
                     "dog_heart_bubble", "feed_dog_cat_doudi",
                     "sui_icon_home_check_in_gold");
+            lockLastToggle();
             autoFirst = featureToggleRow(automationCard, autoFirst,
                     SheinExtension.t(
-                            "Guardería en segundo plano",
+                            "Guarder\u00eda en segundo plano",
                             "Dog nursery in the background"),
                     "dogBackground",
                     SheinExtension.t(
-                            "Cada 6 horas abre la Guardería sola, cuida a tu perrito y se cierra. Android no deja hacerlo invisible: concede a SHEIN el permiso de mostrar sobre otras apps para que se abra sola, o te llegará una notificación para tocar. Primero abre la Guardería una vez con el mod activo.",
-                            "Every 6 hours it opens the nursery by itself, looks after your puppy and closes. Android does not allow this invisibly: allow SHEIN to display over other apps so it can open on its own, or you will get a notification to tap. First open the nursery once with the mod active."),
+                            "Desactivada por completo: no hay sesiones programadas y cualquier alarma anterior se cancela.",
+                            "Fully disabled: there are no scheduled runs and any earlier alarm is cancelled."),
                     false);
-            TextView dogPerm = note(SheinExtension.t(
-                    "Toca aquí para conceder el permiso de mostrar sobre otras apps a SHEIN.",
-                    "Tap here to allow SHEIN to display over other apps."));
-            dogPerm.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    try {
-                        if (android.os.Build.VERSION.SDK_INT >= 33
-                                && checkSelfPermission(
-                                        "android.permission.POST_NOTIFICATIONS")
-                                        != android.content.pm
-                                                .PackageManager
-                                                .PERMISSION_GRANTED) {
-                            requestPermissions(new String[]{
-                                    "android.permission.POST_NOTIFICATIONS"},
-                                    7712405);
-                        }
-                        Intent intent = new Intent(
-                                "android.settings.action.MANAGE_OVERLAY_PERMISSION",
-                                Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            });
-            automationCard.addView(dogPerm);
+            lockLastToggle();
+            LinearLayout dogWarn = new LinearLayout(this);
+            dogWarn.setOrientation(LinearLayout.VERTICAL);
+            dogWarn.setPadding(dp(16), 0, dp(16), dp(12));
+            dogWarn.addView(warning(SheinExtension.t(
+                    "Guarder\u00eda Canina desactivada: esta funci\u00f3n est\u00e1 apagada y bloqueada. No se ejecutar\u00e1 aunque abras la Guarder\u00eda.",
+                    "Dog nursery disabled: this feature is off and locked. It will not run even if you open the nursery.")));
+            automationCard.addView(dogWarn);
         }
         LinearLayout soonCard = card(automationSection,
                 SheinExtension.t("Próximas automatizaciones",
@@ -384,8 +373,10 @@ public final class SettingsActivity extends Activity {
         }
         if ((features & SheinExtension.FEATURE_DOG_NURSERY) != 0) {
             toggleRow(toastCard, toastFirst,
-                    SheinExtension.t("Guardería Canina", "Dog nursery"),
+                    SheinExtension.t("Guarder\u00eda Canina (desactivada)",
+                            "Dog nursery (disabled)"),
                     SheinExtension.TOAST_DOG_NURSERY, false);
+            lockLastToggle();
         }
         toastCard.addView(note(SheinExtension.t(
                 "Cada aviso se puede activar o desactivar por separado. Vienen desactivados por defecto.",
@@ -861,6 +852,14 @@ public final class SettingsActivity extends Activity {
         });
         card.addView(row);
         return false;
+    }
+
+    /** Forces the last switch off and locks it (disabled feature). */
+    private void lockLastToggle() {
+        if (lastToggleSwitch == null) return;
+        lastToggleSwitch.setChecked(false);
+        lastToggleSwitch.setEnabled(false);
+        lastToggleSwitch.setAlpha(0.45f);
     }
 
     /**

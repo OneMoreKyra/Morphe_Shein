@@ -45,10 +45,11 @@ internal fun featurePatch(
     name: String,
     description: String,
     feature: Int,
+    default: Boolean = true,
 ) = patch(
     name = name,
     description = description,
-    default = true,
+    default = default,
 ) {
     compatibleWith(COMPATIBILITY_SHEIN)
 
@@ -128,12 +129,12 @@ val hidePromotedProductsPatch =
 @Suppress("unused")
 val dogNurseryPatch =
     featurePatch(
-        name = "Automatic dog nursery care",
+        name = "Automatic dog nursery care (disabled)",
         description =
-            "Helps look after your puppy while you have the dog nursery open: " +
-                "feeding, playing and collecting rewards with pauses. It never " +
-                "buys anything or watches ads for you.",
+            "Fully disabled: it does not look after your puppy in the " +
+                "foreground or the background, and it cannot be turned on.",
         feature = FEATURE_DOG_NURSERY,
+        default = false,
     )
 
 @Suppress("unused")
