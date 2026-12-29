@@ -1,3 +1,15 @@
+## [1.7.0-dev.24](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.23...v1.7.0-dev.24) (2026-12-29)
+
+### Features
+
+* in-app settings now use the same sections as the patcher ([eff5fea](https://github.com/OneMoreKyra/Morphe_Shein/commit/eff5fea07e023b6a152b79a653cab07f3f247092))
+
+### Bug Fixes
+
+* back gesture on the history page closed the app instead of returning to the cart ([f9e245f](https://github.com/OneMoreKyra/Morphe_Shein/commit/f9e245f41a49d32f38aa220398f531971675d187))
+* history button was not showing on every cart product ([d430467](https://github.com/OneMoreKyra/Morphe_Shein/commit/d43046771d7c5853e1a28ed466787212f26dfb9f))
+* shipping protection opened its explanation instead of turning off ([9470ac3](https://github.com/OneMoreKyra/Morphe_Shein/commit/9470ac30338a6f6aad6b830b779a456510e25605))
+
 ## [1.7.0-dev.23](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.22...v1.7.0-dev.23) (2026-12-29)
 
 ### Features
