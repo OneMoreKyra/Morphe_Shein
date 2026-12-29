@@ -52,11 +52,18 @@ final class CartCheckout {
 
     private static boolean insuranceDoneThisCheckout;
     private static boolean insuranceSeenThisCheckout;
+    private static boolean insuranceVerifiedOff;
+    private static int insuranceAttempts;
+    private static long insuranceLastClickAt;
+    private static double insuranceTotalBefore;
+    private static String insuranceLastMotivo = "";
     private static int checkoutMissingScans;
+    private static int lastCheckoutActivity;
     private static long lastRetentionClickAt;
     private static boolean pageOpen;
     private static boolean historyCleaned;
     private static String lastCartDiag = "";
+    private static int lastVisibleTitles;
     private static long lastCartDiagAt;
     private static volatile boolean priceRunActive;
     private static volatile boolean priceRunDone;
@@ -89,16 +96,30 @@ final class CartCheckout {
                 handleRetentionPopup(decor, decorText);
             }
             boolean checkout = isCheckout(decorText);
-            if (checkout) {
+            // The protection row itself only exists at checkout, so
+            // its label is a checkout signal too: the payment block
+            // can be collapsed or below the fold on some routes
+            // (national vs international) and isCheckout missed it.
+            boolean insuranceLabel = hasInsuranceLabel(decorText);
+            if (checkout || insuranceLabel) {
                 checkoutMissingScans = 0;
+                int act = System.identityHashCode(a);
+                if (act != lastCheckoutActivity) {
+                    // A different activity is a new checkout entry.
+                    lastCheckoutActivity = act;
+                    resetInsuranceState();
+                }
                 if (SheinExtension.featureOn(
                         SheinExtension.FEATURE_SHIPPING_INSURANCE_OFF,
                         "shippingInsuranceOff")) {
                     handleShippingInsurance(a, decor);
                 }
-            } else if (++checkoutMissingScans >= 4) {
-                insuranceDoneThisCheckout = false;
-                insuranceSeenThisCheckout = false;
+            } else if (++checkoutMissingScans >= 2) {
+                // Left checkout (back to cart, home, ...): the next
+                // entry must uncheck again. Two scans (~2 s) is
+                // enough; waiting longer kept the done-flag across
+                // a quick back-and-re-enter.
+                resetInsuranceState();
             }
             boolean historyOn = SheinExtension.featureOn(
                     SheinExtension.FEATURE_CART_PRICE_HISTORY, "cartPriceHistory");
@@ -112,11 +133,12 @@ final class CartCheckout {
                 int buttons = ensureHistoryButtons(a, decor, items);
                 String diag = "filas producto: " + items.size()
                         + ", botones historial: " + buttons
+                        + ", titulos visibles: " + lastVisibleTitles
                         + (items.isEmpty()
                         ? ", motivo: ninguna fila con titulo y precio"
                         : buttons < items.size()
                         ? ", motivo: faltan " + (items.size() - buttons)
-                        + " botones por inyectar en su fila" : "");
+                        + " botones visibles en su fila" : "");
                 long now = System.currentTimeMillis();
                 if (!diag.equals(lastCartDiag)
                         || now - lastCartDiagAt > 60000) {
@@ -137,7 +159,11 @@ final class CartCheckout {
 
     private static boolean isCheckout(String t) {
         return (t.contains("forma de pago") || t.contains("payment method")
-                || t.contains("realizar el pedido") || t.contains("place order"))
+                || t.contains("realizar el pedido") || t.contains("place order")
+                || t.contains("confirmar pedido")
+                || t.contains("confirm order")
+                || t.contains("resumen del pedido")
+                || t.contains("order summary"))
                 && (t.contains("envio") || t.contains("shipping")
                 || t.contains("pedido") || t.contains("order"));
     }
@@ -183,74 +209,187 @@ final class CartCheckout {
 
     // ---------- 2) shipping protection off by default ----------
 
+    private static void resetInsuranceState() {
+        insuranceDoneThisCheckout = false;
+        insuranceSeenThisCheckout = false;
+        insuranceVerifiedOff = false;
+        insuranceAttempts = 0;
+        insuranceLastClickAt = 0;
+        insuranceTotalBefore = 0;
+        insuranceLastMotivo = "";
+    }
+
+    private static boolean hasInsuranceLabel(String t) {
+        return t.contains("responsabilidad de envio")
+                || t.contains("proteccion de envio")
+                || t.contains("garantia de envio")
+                || t.contains("seguro de envio")
+                || t.contains("shipping protection")
+                || t.contains("shipping guarantee")
+                || t.contains("shipping insurance");
+    }
+
+    private static void insuranceMotivo(String motivo) {
+        if (motivo.equals(insuranceLastMotivo)) return;
+        insuranceLastMotivo = motivo;
+        ErrorLog.log("checkout", motivo);
+    }
+
     private static void handleShippingInsurance(Activity a, final View decor) {
         if (insuranceDoneThisCheckout) return;
         View row = findInsuranceRow(decor);
-        if (row == null) return;
+        if (row == null) {
+            // Row may render late or below the fold; keep trying on
+            // later scans instead of giving up for this checkout.
+            insuranceMotivo("proteccion de envio no vista todavia, "
+                    + "se sigue buscando");
+            return;
+        }
         insuranceSeenThisCheckout = true;
-        View toggle = findRowToggle(row);
-        if (toggle == null) {
-            ErrorLog.log("checkout",
-                    "responsabilidad de envio vista sin interruptor usable");
-            insuranceDoneThisCheckout = true;
+        List<View> toggles = findRowToggles(row);
+        if (toggles.isEmpty()) {
+            insuranceMotivo("responsabilidad de envio vista sin "
+                    + "interruptor usable, se reintenta");
             return;
         }
-        Boolean checked = checkedState(toggle, row);
+        Boolean checked = checkedState(toggles.get(0), row);
         if (checked != null && !checked) {
-            // Already off (or the user turned it off): respect it.
+            if (!insuranceVerifiedOff) {
+                insuranceVerifiedOff = true;
+                ErrorLog.log("checkout", "responsabilidad de envio "
+                        + "ya estaba desactivada");
+            }
             insuranceDoneThisCheckout = true;
             return;
         }
-        // Checked, or state not exposed but the row is the paid
-        // add-on SHEIN pre-selects: uncheck once for this checkout.
-        // If the user turns it back on, done-flag keeps us out.
-        final double totalBefore = totalAmount(decor);
-        try {
-            if (!toggle.performClick()) {
+        if (insuranceVerifiedOff) {
+            // We verified it off and it is on again in the same
+            // checkout: either the page re-rendered right after our
+            // tap (retry a couple of times) or the user turned it
+            // back on by hand (respect that).
+            long sinceClick = System.currentTimeMillis()
+                    - insuranceLastClickAt;
+            if (sinceClick > 20000 || insuranceAttempts >= 4) {
+                insuranceMotivo("responsabilidad de envio marcada "
+                        + "de nuevo, se respeta la eleccion manual");
                 insuranceDoneThisCheckout = true;
                 return;
             }
-        } catch (Throwable ignored) {
+            insuranceVerifiedOff = false;
+        }
+        if (checked == null && insuranceAttempts > 0) {
+            // State is not exposed: only retry when the total proves
+            // the last tap did nothing, never toggle blindly.
+            double nowTotal = totalAmount(decor);
+            if (insuranceTotalBefore > 0 && nowTotal > 0
+                    && nowTotal < insuranceTotalBefore) {
+                insuranceVerifiedOff = true;
+                insuranceDoneThisCheckout = true;
+                ErrorLog.log("checkout", "total bajo tras desactivar "
+                        + "la responsabilidad");
+                return;
+            }
+            if (insuranceTotalBefore <= 0 || nowTotal <= 0) {
+                insuranceMotivo("responsabilidad de envio: estado y "
+                        + "total no verificables, no se toca mas");
+                insuranceDoneThisCheckout = true;
+                return;
+            }
+        }
+        if (System.currentTimeMillis() - insuranceLastClickAt < 1600) {
+            // Wait for the post-tap verification before tapping
+            // again; a second tap could turn it back on.
+            return;
+        }
+        if (insuranceAttempts >= 4) {
+            insuranceMotivo("responsabilidad de envio no se pudo "
+                    + "desactivar tras varios intentos");
             insuranceDoneThisCheckout = true;
             return;
         }
-        insuranceDoneThisCheckout = true;
+        // Alternate targets per attempt: the check circle first,
+        // then other small clickables at the row edges, row last.
+        View toggle = toggles.get(
+                Math.min(insuranceAttempts, toggles.size() - 1));
+        final double totalBefore = totalAmount(decor);
+        if (insuranceAttempts == 0) insuranceTotalBefore = totalBefore;
+        boolean clicked;
+        try {
+            clicked = toggle.performClick();
+        } catch (Throwable ignored) {
+            clicked = false;
+        }
+        insuranceAttempts++;
+        insuranceLastClickAt = System.currentTimeMillis();
+        if (!clicked) {
+            insuranceMotivo("responsabilidad de envio: el toque no "
+                    + "fue aceptado, se reintenta con otro objetivo");
+            return;
+        }
         ErrorLog.log("checkout",
                 "responsabilidad de envio desactivada por defecto");
         decor.postDelayed(new Runnable() {
             public void run() {
                 try {
+                    View rowNow = findInsuranceRow(decor);
+                    Boolean state = rowNow == null ? null
+                            : checkedState(
+                                    findRowToggles(rowNow).isEmpty()
+                                            ? rowNow
+                                            : findRowToggles(rowNow).get(0),
+                                    rowNow);
                     double after = totalAmount(decor);
-                    if (totalBefore > 0 && after > 0 && after < totalBefore) {
+                    boolean totalDropped = totalBefore > 0 && after > 0
+                            && after < totalBefore;
+                    if (state != null && !state) {
+                        insuranceVerifiedOff = true;
+                        insuranceDoneThisCheckout = true;
+                        ErrorLog.log("checkout", totalDropped
+                                ? "total bajo tras desactivar la "
+                                        + "responsabilidad"
+                                : "responsabilidad verificada desactivada");
+                    } else if (state != null && state) {
+                        // The tap did not toggle (custom view, or it
+                        // opened the explanation): retry on the next
+                        // scan with the next candidate target.
+                        insuranceMotivo("responsabilidad de envio "
+                                + "sigue marcada tras el toque, "
+                                + "se reintenta");
+                    } else if (totalDropped) {
+                        insuranceVerifiedOff = true;
+                        insuranceDoneThisCheckout = true;
                         ErrorLog.log("checkout",
-                                "total bajo tras desactivar la responsabilidad");
+                                "total bajo tras desactivar la "
+                                        + "responsabilidad");
                     } else {
-                        ErrorLog.log("checkout",
-                                "responsabilidad desactivada, total no verificado");
+                        insuranceMotivo("responsabilidad desactivada, "
+                                + "estado no verificable; se revisa "
+                                + "en el siguiente escaneo");
                     }
                 } catch (Throwable ignored) {
                 }
             }
-        }, 1400);
+        }, 900);
     }
 
     private static View findInsuranceRow(View decor) {
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
+        collectVisible(decor, all, 0);
         View best = null;
         for (View x : all) {
             if (!x.isShown() || !(x instanceof TextView)) continue;
             String own = SheinExtension.norm(
                     String.valueOf(((TextView) x).getText()));
-            if (!own.contains("responsabilidad de envio")
-                    && !own.contains("shipping guarantee")
-                    && !own.contains("shipping protection")
-                    && !own.contains("proteccion de envio")) continue;
+            if (!hasInsuranceLabel(own)) continue;
             View cur = x;
-            for (int i = 0; i < 6 && cur != null; i++) {
-                if (cur.getWidth() >= decor.getWidth() * 0.7f
+            for (int i = 0; i < 8 && cur != null; i++) {
+                if (cur.getWidth() >= decor.getWidth() * 0.6f
                         && cur.getHeight() > 0
-                        && cur.getHeight() <= decor.getHeight() * 0.25f) {
+                        && cur.getHeight() <= decor.getHeight() * 0.45f
+                        && !findRowToggles(cur).isEmpty()) {
+                    // Smallest container that already holds a
+                    // toggle wins; taller cards with a description
+                    // used to be rejected and nothing was tapped.
                     best = cur;
                     break;
                 }
@@ -262,30 +401,47 @@ final class CartCheckout {
         return null;
     }
 
-    private static View findRowToggle(View row) {
+    /** Toggle candidates: checkable first, then small clickables at
+     *  either row edge (circle side varies by route), row last. The
+     *  label in the middle opens the explanation and is never used. */
+    private static List<View> findRowToggles(View row) {
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(row, all, 0);
         int[] rowLoc = new int[2];
         row.getLocationOnScreen(rowLoc);
-        View best = null;
-        int bestX = -1;
+        List<View> checkable = new ArrayList<>();
+        List<View> edges = new ArrayList<>();
         for (View x : all) {
             if (x == row || !x.isShown() || !x.isEnabled()) continue;
             if (!x.isClickable() && !(x instanceof Checkable)) continue;
+            if (x.getWidth() == 0 || x.getHeight() == 0) continue;
+            if (x.getWidth() > row.getWidth() * 0.45f) continue;
+            if (x.getHeight() > row.getHeight()) continue;
             int[] loc = new int[2];
             x.getLocationOnScreen(loc);
             int cx = loc[0] + x.getWidth() / 2;
-            // The check circle sits at the right edge; the label
-            // itself opens the explanation, so never tap the left.
-            if (cx < rowLoc[0] + row.getWidth() * 0.72f) continue;
-            if (x.getWidth() > row.getWidth() * 0.45f) continue;
-            if (cx > bestX) {
-                bestX = cx;
-                best = x;
-            }
+            boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.65f;
+            boolean leftEdge = cx <= rowLoc[0] + row.getWidth() * 0.18f;
+            if (!rightEdge && !leftEdge) continue;
+            if (x instanceof Checkable) checkable.add(x);
+            else edges.add(x);
         }
-        if (best != null) return best;
-        return row.isClickable() ? row : null;
+        java.util.Collections.sort(edges,
+                new java.util.Comparator<View>() {
+                    public int compare(View p, View q) {
+                        int[] lp = new int[2];
+                        int[] lq = new int[2];
+                        p.getLocationOnScreen(lp);
+                        q.getLocationOnScreen(lq);
+                        return Integer.compare(
+                                lq[0] + q.getWidth() / 2,
+                                lp[0] + p.getWidth() / 2);
+                    }
+                });
+        List<View> out = new ArrayList<>(checkable);
+        out.addAll(edges);
+        if (row.isClickable()) out.add(row);
+        return out;
     }
 
     private static Boolean checkedState(View toggle, View row) {
@@ -295,17 +451,27 @@ final class CartCheckout {
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(row, all, 0);
         for (View x : all) {
-            if (x instanceof Checkable) return ((Checkable) x).isChecked();
+            if (x instanceof Checkable && x.isShown()) {
+                return ((Checkable) x).isChecked();
+            }
         }
-        String cd = SheinExtension.norm(
-                String.valueOf(toggle.getContentDescription()));
-        if (cd.contains("seleccionado") || cd.contains("selected")
-                || cd.contains("checked") || cd.contains("activado")) {
-            if (cd.contains("no seleccionado") || cd.contains("not selected")
-                    || cd.contains("unchecked") || cd.contains("desactivado")) {
+        for (View x : all) {
+            if (!x.isShown()) continue;
+            for (int st : x.getDrawableState()) {
+                if (st == android.R.attr.state_checked) return true;
+            }
+            String cd = SheinExtension.norm(
+                    String.valueOf(x.getContentDescription()));
+            if (cd.contains("no seleccionado")
+                    || cd.contains("not selected")
+                    || cd.contains("unchecked")
+                    || cd.contains("desactivado")) {
                 return false;
             }
-            return true;
+            if (cd.contains("seleccionado") || cd.contains("selected")
+                    || cd.contains("checked") || cd.contains("activado")) {
+                return true;
+            }
         }
         if (toggle.isSelected() || toggle.isActivated()) return true;
         return null;
@@ -658,6 +824,43 @@ final class CartCheckout {
         return r > 200 && g > 40 && g < 170 && b < 130;
     }
 
+
+    /**
+     * Visible-only collector: hidden pager tabs keep thousands of
+     * views in the hierarchy and the generic collector's cap cut
+     * the scan before the international cart section. Prune
+     * invisible subtrees and our own injected views.
+     */
+    private static void collectVisible(View v, List<View> out, int depth) {
+        if (v == null || depth > 26 || out.size() > 8000) return;
+        if (v.getVisibility() != View.VISIBLE) return;
+        Object tag = v.getTag();
+        if (tag instanceof String
+                && ((String) tag).startsWith(BUTTON_PREFIX)) return;
+        if (tag instanceof Integer
+                && ((Integer) tag == PANEL_TAG
+                        || (Integer) tag == PAGE_TAG)) return;
+        out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                collectVisible(g.getChildAt(i), out, depth + 1);
+            }
+        }
+    }
+
+    private static boolean onScreen(View decor, View v) {
+        if (v.getWidth() == 0 || v.getHeight() == 0) return false;
+        int[] loc = new int[2];
+        int[] dloc = new int[2];
+        v.getLocationOnScreen(loc);
+        decor.getLocationOnScreen(dloc);
+        int x = loc[0] - dloc[0];
+        int y = loc[1] - dloc[1];
+        return x + v.getWidth() > 0 && x < decor.getWidth()
+                && y + v.getHeight() > 0 && y < decor.getHeight();
+    }
+
     /**
      * Strict product rows only: one row holding a product image, a
      * real title, a variant and the main price together. Promo
@@ -666,17 +869,34 @@ final class CartCheckout {
     private static List<CartItem> scanCartItems(View decor) {
         List<CartItem> candidates = new ArrayList<>();
         List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(decor, all, 0);
+        collectVisible(decor, all, 0);
         float density = decor.getResources().getDisplayMetrics().density;
+        // Census of real titles actually on screen, so the log can
+        // tell "row not detected" from "button not visible".
+        java.util.Set<String> visibleTitles = new java.util.HashSet<>();
+        for (View x : all) {
+            if (x instanceof TextView && onScreen(decor, x)) {
+                String raw = String.valueOf(
+                        ((TextView) x).getText()).trim();
+                if (isRealTitle(raw)) {
+                    visibleTitles.add(SheinExtension.norm(raw));
+                }
+            }
+        }
+        lastVisibleTitles = visibleTitles.size();
         for (View row : all) {
             if (!row.isShown() || !(row instanceof ViewGroup)) continue;
             if (row.getWidth() < decor.getWidth() * 0.72f) continue;
             int h = row.getHeight();
-            if (h < 80 * density || h > 340 * density) continue;
+            // International rows are shorter than national ones
+            // (no delivery/store extras): an 80dp floor excluded
+            // them and only the national product got its link.
+            if (h < 52 * density || h > 380 * density) continue;
+            if (!onScreen(decor, row)) continue;
             Object tag = row.getTag();
             if (tag instanceof Integer && (Integer) tag == PANEL_TAG) continue;
             List<View> inner = new ArrayList<>();
-            SheinExtension.collectViews(row, inner, 0);
+            collectVisible(row, inner, 0);
             boolean image = false;
             boolean soldOut = false;
             String title = null;
@@ -820,7 +1040,7 @@ final class CartCheckout {
     // rendered empty and no button showed (dev.19).
     private static final java.util.Map<View, View> buttonRows =
             new java.util.WeakHashMap<>();
-    private static boolean preDrawHooked;
+    private static java.lang.ref.WeakReference<View> preDrawDecor;
 
     private static int ensureHistoryButtons(final Activity a,
                                              final View decor,
@@ -892,8 +1112,10 @@ final class CartCheckout {
                 }
             }
         }
-        if (!preDrawHooked) {
-            preDrawHooked = true;
+        if (preDrawDecor == null || preDrawDecor.get() != decor) {
+            // A new activity means a new decor: re-hook, or buttons
+            // created before layout stay hidden forever.
+            preDrawDecor = new java.lang.ref.WeakReference<>(decor);
             decor.getViewTreeObserver().addOnPreDrawListener(
                     new android.view.ViewTreeObserver.OnPreDrawListener() {
                         public boolean onPreDraw() {
@@ -903,7 +1125,11 @@ final class CartCheckout {
                     });
         }
         positionHistoryButtons(decor);
-        return used.size();
+        int visible = 0;
+        for (View b : used) {
+            if (b.getVisibility() == View.VISIBLE) visible++;
+        }
+        return visible;
     }
 
     /** Glue each link to its row's bottom right, same frame. */
@@ -918,8 +1144,7 @@ final class CartCheckout {
             View button = e.getKey();
             View row = e.getValue();
             if (button.getParent() == null || row == null
-                    || !row.isShown() || row.getWidth() == 0
-                    || row.getHeight() == 0) {
+                    || !row.isShown() || !onScreen(decor, row)) {
                 button.setVisibility(View.GONE);
                 continue;
             }
