@@ -60,7 +60,7 @@ public final class SettingsActivity extends Activity {
     private float density;
     private Switch lastToggleSwitch;
     private final java.util.List<TextView> tabLabels = new java.util.ArrayList<>();
-    private final java.util.List<View> tabUnderlines = new java.util.ArrayList<>();
+    private final java.util.List<View> tabChips = new java.util.ArrayList<>();
     private final java.util.List<LinearLayout> sections = new java.util.ArrayList<>();
     private TextView errorLogText;
 
@@ -112,21 +112,22 @@ public final class SettingsActivity extends Activity {
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         tabBar.setBackgroundColor(Color.WHITE);
+        tabBar.setPadding(dp(12), dp(10), dp(12), dp(10));
         tabScroll.addView(tabBar, new HorizontalScrollView.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(tabScroll);
-        addTab(tabBar, SheinExtension.t("00 \u00b7 Ajustes", "00 \u00b7 Settings"));
-        addTab(tabBar, SheinExtension.t("01 \u00b7 Popups y limpieza",
-                "01 \u00b7 Popups and cleanup"));
-        addTab(tabBar, SheinExtension.t("02 \u00b7 Cupones y recompensas",
-                "02 \u00b7 Coupons and rewards"));
-        addTab(tabBar, SheinExtension.t("03 \u00b7 Personalizaci\u00f3n",
-                "03 \u00b7 Customization"));
-        addTab(tabBar, SheinExtension.t("04 \u00b7 Carrito y pago",
-                "04 \u00b7 Cart and checkout"));
-        addTab(tabBar, SheinExtension.t("05 \u00b7 Privacidad",
-                "05 \u00b7 Privacy"));
+        addTab(tabBar, SheinExtension.t("Ajustes", "Settings"));
+        addTab(tabBar, SheinExtension.t("Popups y limpieza",
+                "Popups and cleanup"));
+        addTab(tabBar, SheinExtension.t("Cupones y recompensas",
+                "Coupons and rewards"));
+        addTab(tabBar, SheinExtension.t("Personalizaci\u00f3n",
+                "Customization"));
+        addTab(tabBar, SheinExtension.t("Carrito y pago",
+                "Cart and checkout"));
+        addTab(tabBar, SheinExtension.t("Privacidad",
+                "Privacy"));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -147,17 +148,17 @@ public final class SettingsActivity extends Activity {
         // One card per patcher section; every switch lives in the
         // section its patch belongs to. Saved keys are unchanged.
         LinearLayout popupsCard = card(popupsSection,
-                SheinExtension.t("01 \u00b7 Popups y limpieza",
-                        "01 \u00b7 Popups and cleanup"));
+                SheinExtension.t("Popups y limpieza",
+                        "Popups and cleanup"));
         LinearLayout customizationCard = card(customizationSection,
-                SheinExtension.t("03 \u00b7 Personalizaci\u00f3n",
-                        "03 \u00b7 Customization"));
+                SheinExtension.t("Personalizaci\u00f3n",
+                        "Customization"));
         LinearLayout cartCard = card(cartSection,
-                SheinExtension.t("04 \u00b7 Carrito y pago",
-                        "04 \u00b7 Cart and checkout"));
+                SheinExtension.t("Carrito y pago",
+                        "Cart and checkout"));
         LinearLayout privacyCard = card(privacySection,
-                SheinExtension.t("05 \u00b7 Privacidad",
-                        "05 \u00b7 Privacy"));
+                SheinExtension.t("Privacidad",
+                        "Privacy"));
         LinearLayout featuresCard = popupsCard;
         boolean first = true;
         if ((features & SheinExtension.FEATURE_PROMO_POPUPS) != 0) {
@@ -287,8 +288,8 @@ public final class SettingsActivity extends Activity {
         // nursery, plus coupon codes and cooldown below. Same saved
         // keys and defaults as before.
         LinearLayout automationCard = card(couponsRewardsSection,
-                SheinExtension.t("02 \u00b7 Cupones y recompensas",
-                        "02 \u00b7 Coupons and rewards"));
+                SheinExtension.t("Cupones y recompensas",
+                        "Coupons and rewards"));
         boolean autoFirst = true;
         if (hasCoupons) {
             autoFirst = featureToggleRow(automationCard, autoFirst,
@@ -772,32 +773,37 @@ public final class SettingsActivity extends Activity {
         return section;
     }
 
+    /** Each section is its own pill, clearly separated from the
+     *  next one instead of one plain line of text; names only. */
     private void addTab(LinearLayout tabBar, String label) {
         final int index = tabLabels.size();
-        LinearLayout tab = new LinearLayout(this);
-        tab.setOrientation(LinearLayout.VERTICAL);
-        tab.setGravity(Gravity.CENTER);
         TextView text = new TextView(this);
         text.setText(label);
-        text.setTextSize(15);
+        text.setTextSize(14);
         text.setGravity(Gravity.CENTER);
-        text.setPadding(dp(8), dp(12), dp(8), dp(10));
-        tab.addView(text);
-        View underline = new View(this);
-        underline.setBackgroundColor(PINK);
-        tab.addView(underline, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
-        tab.setOnClickListener(new View.OnClickListener() {
+        text.setSingleLine(true);
+        text.setPadding(dp(16), dp(9), dp(16), dp(9));
+        text.setClickable(true);
+        text.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 selectTab(index);
             }
         });
-        tab.setMinimumWidth(dp(92));
-        tabBar.addView(tab, new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (index > 0) lp.leftMargin = dp(8);
+        tabBar.addView(text, lp);
         tabLabels.add(text);
-        tabUnderlines.add(underline);
+        tabChips.add(text);
+    }
+
+    private GradientDrawable tabChipBackground(boolean selected) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(20));
+        bg.setColor(selected ? PINK : 0xFFF2F2F2);
+        if (!selected) bg.setStroke(Math.max(1, dp(1)), 0xFFE8E8E8);
+        return bg;
     }
 
     private void selectTab(int index) {
@@ -807,10 +813,10 @@ public final class SettingsActivity extends Activity {
         }
         for (int i = 0; i < tabLabels.size(); i++) {
             boolean selected = i == index;
-            tabLabels.get(i).setTextColor(selected ? PINK : TEXT_MUTED);
+            tabLabels.get(i).setTextColor(selected ? Color.WHITE : TEXT);
             tabLabels.get(i).setTypeface(selected
                     ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            tabUnderlines.get(i).setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            tabChips.get(i).setBackground(tabChipBackground(selected));
         }
     }
 
