@@ -82,6 +82,11 @@ public final class SettingsActivity extends Activity {
             buildEditor(customizeScreen);
             return;
         }
+        if (getIntent() != null && getIntent().getBooleanExtra(
+                "priceTrackSettings", false)) {
+            buildPriceTrackSettings();
+            return;
+        }
 
         Window window = getWindow();
         window.setStatusBarColor(Color.WHITE);
@@ -317,6 +322,45 @@ public final class SettingsActivity extends Activity {
                     "Guarder\u00eda Canina desactivada: esta funci\u00f3n est\u00e1 apagada y bloqueada. No se ejecutar\u00e1 aunque abras la Guarder\u00eda.",
                     "Dog nursery disabled: this feature is off and locked. It will not run even if you open the nursery.")));
             automationCard.addView(dogWarn);
+        }
+        if ((features & SheinExtension.FEATURE_CART_PRICE_HISTORY) != 0) {
+            autoFirst = featureToggleRow(automationCard, autoFirst,
+                    SheinExtension.t(
+                            "Rastreo de precios en segundo plano",
+                            "Background price tracking"),
+                    "priceTrackBg",
+                    SheinExtension.t(
+                            "Revisa los precios de tu carrito solo, cada cierto tiempo, y te avisa seg\u00fan elijas. Android no deja hacerlo invisible: concede a SHEIN mostrar sobre otras apps para que revise solo, o te llegar\u00e1 una notificaci\u00f3n para tocar. Samsung puede retrasarlo si la app est\u00e1 en suspensi\u00f3n profunda.",
+                            "Checks your cart prices by itself, every so often, and notifies you as you choose. Android does not allow this invisibly: allow SHEIN to display over other apps so it checks on its own, or you will get a notification to tap. Samsung may delay it if the app is in deep sleep."),
+                    false);
+            LinearLayout priceBtnRow = new LinearLayout(this);
+            priceBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+            priceBtnRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            priceBtnRow.setPadding(dp(16), 0, dp(16), dp(12));
+            TextView priceBtn = new TextView(this);
+            priceBtn.setText(SheinExtension.t(
+                    "Personalizar rastreo  \u203a",
+                    "Customize tracking  \u203a"));
+            priceBtn.setTextSize(14);
+            priceBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            priceBtn.setTextColor(PINK);
+            priceBtn.setGravity(Gravity.CENTER);
+            priceBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+            GradientDrawable priceBtnBg = new GradientDrawable();
+            priceBtnBg.setColor(0xFFFFF0F5);
+            priceBtnBg.setCornerRadius(dp(20));
+            priceBtnBg.setStroke(dp(1), PINK);
+            priceBtn.setBackground(priceBtnBg);
+            priceBtn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent intent = new Intent(
+                            SettingsActivity.this, SettingsActivity.class);
+                    intent.putExtra("priceTrackSettings", true);
+                    startActivity(intent);
+                }
+            });
+            priceBtnRow.addView(priceBtn);
+            automationCard.addView(priceBtnRow);
         }
         LinearLayout soonCard = card(automationSection,
                 SheinExtension.t("Próximas automatizaciones",
@@ -990,6 +1034,182 @@ public final class SettingsActivity extends Activity {
     private int dragTarget = -1;
     private float dragStartY;
     private View dragView;
+
+
+    /**
+     * Customize background price tracking: how often it checks and
+     * which price changes notify. SHEIN-styled, like the rest.
+     */
+    private void buildPriceTrackSettings() {
+        Window window = getWindow();
+        window.setStatusBarColor(Color.WHITE);
+        window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BACKGROUND);
+        root.addView(header());
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(24));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout mainSection = section(content);
+        LinearLayout mainCard = card(mainSection, SheinExtension.t(
+                "Rastreo de precios", "Price tracking"));
+        toggleRow(mainCard, true, SheinExtension.t(
+                "Rastrear en segundo plano", "Track in the background"),
+                "priceTrackBg", false);
+        mainCard.addView(note(SheinExtension.t(
+                "Revisa los precios de tu carrito solo y guarda el historial en tu tel\u00e9fono. Nada sale de tu tel\u00e9fono.",
+                "Checks your cart prices by itself and keeps the history on your phone. Nothing leaves your phone.")));
+
+        LinearLayout intervalCard = card(mainSection, SheinExtension.t(
+                "Cada cu\u00e1nto se revisa", "How often it checks"));
+        final int[] hours = {1, 3, 6, 12, 24};
+        final TextView[] chips = new TextView[hours.length];
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipRow.setPadding(dp(16), dp(8), dp(16), dp(16));
+        for (int i = 0; i < hours.length; i++) {
+            final int h = hours[i];
+            final TextView chip = new TextView(this);
+            chips[i] = chip;
+            chip.setText(h + " h");
+            chip.setTextSize(14);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(10), dp(8), dp(10), dp(8));
+            LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) chipLp.setMargins(dp(8), 0, 0, 0);
+            chip.setLayoutParams(chipLp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    SheinExtension.savePriceTrackSettings(h,
+                            SheinExtension.priceNotifyMode());
+                    paintChips(chips, hours);
+                }
+            });
+            chipRow.addView(chip);
+        }
+        intervalCard.addView(chipRow);
+        paintChips(chips, hours);
+
+        LinearLayout notifyCard = card(mainSection, SheinExtension.t(
+                "Notificaciones", "Notifications"));
+        String[][] modes = {
+                {"down", SheinExtension.t("Solo bajadas de precio",
+                        "Price drops only")},
+                {"up", SheinExtension.t("Solo subidas de precio",
+                        "Price rises only")},
+                {"both", SheinExtension.t("Subidas y bajadas",
+                        "Rises and drops")},
+                {"historic", SheinExtension.t(
+                        "Solo cuando alcance un precio hist\u00f3rico "
+                                + "(el m\u00e1s bajo registrado)",
+                        "Only at a historic low (lowest recorded)")},
+                {"none", SheinExtension.t("Sin notificaciones",
+                        "No notifications")},
+        };
+        final TextView[] modeMarks = new TextView[modes.length];
+        boolean firstMode = true;
+        for (int i = 0; i < modes.length; i++) {
+            final String mode = modes[i][0];
+            if (!firstMode) {
+                View divider = new View(this);
+                divider.setBackgroundColor(DIVIDER);
+                LinearLayout.LayoutParams dividerLp =
+                        new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+                dividerLp.setMargins(dp(16), 0, dp(16), 0);
+                divider.setLayoutParams(dividerLp);
+                notifyCard.addView(divider);
+            }
+            firstMode = false;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(16), dp(14));
+            TextView label = new TextView(this);
+            label.setText(modes[i][1]);
+            label.setTextSize(15);
+            label.setTextColor(TEXT);
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            final TextView mark = new TextView(this);
+            modeMarks[i] = mark;
+            mark.setTextSize(16);
+            mark.setTextColor(PINK);
+            row.addView(mark);
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    SheinExtension.savePriceTrackSettings(
+                            SheinExtension.priceTrackHours(), mode);
+                    paintModes(modeMarks, modes);
+                }
+            });
+            notifyCard.addView(row);
+        }
+        paintModes(modeMarks, modes);
+        notifyCard.addView(note(SheinExtension.t(
+                "La notificaci\u00f3n dice el producto y el precio anterior \u2192 nuevo con su porcentaje.",
+                "The notification names the product and the old \u2192 new price with its percentage.")));
+
+        LinearLayout permCard = card(mainSection, SheinExtension.t(
+                "Permisos", "Permissions"));
+        TextView perm = note(SheinExtension.t(
+                "Toca aqu\u00ed para conceder a SHEIN mostrar sobre otras apps y notificaciones. Sin el permiso flotante, cada revisi\u00f3n llega como notificaci\u00f3n para tocar. Samsung puede retrasar la revisi\u00f3n si SHEIN est\u00e1 en suspensi\u00f3n profunda; s\u00e1cala de ah\u00ed en Bater\u00eda si pasa.",
+                "Tap here to allow SHEIN to display over other apps and post notifications. Without the overlay permission, each check arrives as a notification to tap. Samsung may delay checks if SHEIN is in deep sleep; remove it there under Battery if that happens."));
+        perm.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(
+                                    "android.permission.POST_NOTIFICATIONS")
+                                    != android.content.pm
+                                            .PackageManager
+                                            .PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{
+                                "android.permission.POST_NOTIFICATIONS"},
+                                7712413);
+                    }
+                    Intent intent = new Intent(
+                            "android.settings.action.MANAGE_OVERLAY_PERMISSION",
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        permCard.addView(perm);
+        setContentView(root);
+    }
+
+    private void paintChips(TextView[] chips, int[] hours) {
+        int current = SheinExtension.priceTrackHours();
+        for (int i = 0; i < chips.length; i++) {
+            boolean selected = hours[i] == current;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(selected ? 0xFF222222 : Color.WHITE);
+            bg.setCornerRadius(dp(18));
+            bg.setStroke(dp(1), selected ? 0xFF222222 : 0xFFE5E5E5);
+            chips[i].setBackground(bg);
+            chips[i].setTextColor(selected ? Color.WHITE : TEXT);
+            chips[i].setTypeface(selected
+                    ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        }
+    }
+
+    private void paintModes(TextView[] marks, String[][] modes) {
+        String current = SheinExtension.priceNotifyMode();
+        for (int i = 0; i < marks.length; i++) {
+            marks[i].setText(modes[i][0].equals(current) ? "\u2713" : "");
+        }
+    }
 
     /**
      * Editor over a real capture of the user's own home/profile

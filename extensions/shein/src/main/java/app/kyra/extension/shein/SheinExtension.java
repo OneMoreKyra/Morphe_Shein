@@ -139,6 +139,9 @@ public final class SheinExtension {
             ErrorLog.log("inicio", "mod iniciado, SHEIN "
                     + ErrorLog.appVersion() + ", funciones " + features);
             applyNoTelemetrySoon();
+            if (pref("priceTrackBg", false)) {
+                schedulePriceTracking();
+            }
             if (DOG_DISABLED) {
                 prefs.edit().putBoolean("dogNursery", false)
                         .putBoolean("dogBackground", false).apply();
@@ -420,6 +423,13 @@ public final class SheinExtension {
                 cancelDogBackground();
             }
         }
+        if ("priceTrackBg".equals(key)) {
+            if (value) {
+                schedulePriceTracking();
+            } else {
+                cancelPriceTracking();
+            }
+        }
     }
 
     // ---------- scheduled dog nursery ----------
@@ -569,6 +579,135 @@ public final class SheinExtension {
         } catch (Throwable t) {
             ErrorLog.log("guarderia",
                     "segundo plano: no se pudo notificar");
+        }
+    }
+
+    // ---------- scheduled cart price tracking ----------
+    // Same honest Android route as before: an alarm opens a small
+    // activity (overlay permission) or posts a notification to tap;
+    // the run opens the cart tab in SHEIN itself, records prices
+    // locally, notifies per the user's choice and goes back.
+
+    static int priceTrackHours() {
+        SharedPreferences p = prefs;
+        int h = p == null ? 6 : p.getInt("priceTrackHours", 6);
+        return h == 1 || h == 3 || h == 6 || h == 12 || h == 24 ? h : 6;
+    }
+
+    static String priceNotifyMode() {
+        SharedPreferences p = prefs;
+        String m = p == null ? "down"
+                : p.getString("priceNotifyMode", "down");
+        return m == null ? "down" : m;
+    }
+
+    static void savePriceTrackSettings(int hours, String mode) {
+        SharedPreferences p = prefs;
+        if (p != null) {
+            p.edit().putInt("priceTrackHours", hours)
+                    .putString("priceNotifyMode", mode).apply();
+        }
+        if (pref("priceTrackBg", false)) schedulePriceTracking();
+    }
+
+    private static PendingIntent priceAlarmIntent(Context c) {
+        Intent intent = new Intent(c, PriceTrackReceiver.class);
+        intent.setAction("app.kyra.shein.PRICE_ALARM");
+        return PendingIntent.getBroadcast(c, 7712410, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT
+                        | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void schedulePriceTracking() {
+        Context c = ctx;
+        if (c == null) return;
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (am == null) return;
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                    System.currentTimeMillis()
+                            + priceTrackHours() * 3600000L,
+                    priceAlarmIntent(c));
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "proxima revision en " + priceTrackHours() + " h");
+        } catch (Throwable t) {
+            ErrorLog.log("carrito",
+                    "rastreo en segundo plano: no se pudo programar");
+        }
+    }
+
+    static void cancelPriceTracking() {
+        Context c = ctx;
+        if (c == null) return;
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(
+                    Context.ALARM_SERVICE);
+            if (am != null) am.cancel(priceAlarmIntent(c));
+            ErrorLog.log("carrito",
+                    "rastreo en segundo plano: desactivado");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static void onPriceAlarm(Context context) {
+        Context c = context.getApplicationContext();
+        if (ctx == null) ctx = c;
+        if (prefs == null) {
+            prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        }
+        if (!pref("priceTrackBg", false)) return;
+        schedulePriceTracking();
+        boolean overlay = Build.VERSION.SDK_INT < 23
+                || Settings.canDrawOverlays(c);
+        if (overlay) {
+            try {
+                Intent intent = new Intent(c, PriceTrackActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(intent);
+                ErrorLog.log("carrito",
+                        "rastreo en segundo plano: revisando precios");
+                return;
+            } catch (Throwable t) {
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "Android bloqueo la apertura, se avisa");
+            }
+        }
+        notifyPriceRun(c);
+    }
+
+    private static void notifyPriceRun(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager)
+                    c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String channel = "morphe_shein_prices";
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        channel,
+                        t("Historial de precios", "Price history"),
+                        NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            Intent intent = new Intent(c, PriceTrackActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            PendingIntent tap = PendingIntent.getActivity(c, 7712411,
+                    intent, PendingIntent.FLAG_UPDATE_CURRENT
+                            | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, channel)
+                    : new Notification.Builder(c);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(t("Historial de precios",
+                            "Price history"))
+                    .setContentText(t(
+                            "Toca para revisar los precios de tu carrito",
+                            "Tap to check your cart prices"))
+                    .setContentIntent(tap)
+                    .setAutoCancel(true);
+            nm.notify(7712412, b.build());
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "notificacion enviada (sin permiso flotante)");
+        } catch (Throwable ignored) {
         }
     }
 

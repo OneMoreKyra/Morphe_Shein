@@ -134,13 +134,13 @@ The paid "refund if your parcel is lost or damaged" extra starts unchecked at ch
 
 📈 **Cart price history**
 
-Each item in your cart gets a small "History" link. It opens that product's own page with a chart and statistics (start, now, lowest, highest, change and percentage), styled like SHEIN itself. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and each product's history can be deleted from its page.
+Each item in your cart gets a small "History" link. It opens that product's own page with a chart and statistics (start, now, lowest, highest, change and percentage), styled like SHEIN itself. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and each product's history can be deleted from its page. You can also turn on **Background price tracking** in Settings > Automation and customize it: how often it checks (1, 3, 6, 12 or 24 hours) and whether it notifies price drops, rises, both, only a historic low, or nothing. Android does not allow checking invisibly, so allow SHEIN to display over other apps for it to check on its own, or each check arrives as a notification to tap; Samsung may delay checks if the app is in deep sleep.
 
 </td>
 </tr>
 </table>
 
-All patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
+Patches are enabled by default except the disabled dog nursery; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
 
 ### How to use
 
@@ -287,13 +287,13 @@ Ese extra pagado de «reembolso si tu paquete se pierde o daña» viene desmarca
 
 📈 **Cart price history** (historial de precios del carrito)
 
-Cada producto de tu carrito lleva un enlace pequeño de «Historial». Abre la página propia de ese producto, con gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) y el mismo aspecto de SHEIN. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial de cada producto se puede borrar desde su página.
+Cada producto de tu carrito lleva un enlace pequeño de «Historial». Abre la página propia de ese producto, con gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) y el mismo aspecto de SHEIN. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial de cada producto se puede borrar desde su página. También puedes activar el **Rastreo de precios en segundo plano** en Ajustes > Automatización y personalizarlo: cada cuánto revisa (1, 3, 6, 12 o 24 horas) y si avisa de bajadas, subidas, ambas, solo un precio histórico o nada. Android no deja revisar de forma invisible, así que concede a SHEIN mostrar sobre otras apps para que revise solo, o cada revisión llegará como notificación para tocar; Samsung puede retrasarla si la app está en suspensión profunda.
 
 </td>
 </tr>
 </table>
 
-Todos los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
+Los parches vienen activados por defecto, salvo la Guardería desactivada; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
 
 ### Cómo usarlo
 

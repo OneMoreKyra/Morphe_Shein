@@ -1,7 +1,12 @@
 package app.kyra.extension.shein;
 
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -53,12 +58,32 @@ final class CartCheckout {
     private static boolean historyCleaned;
     private static String lastCartDiag = "";
     private static long lastCartDiagAt;
+    private static volatile boolean priceRunActive;
+    private static volatile boolean priceRunDone;
+    private static long priceRunStartedAt;
+    private static long priceRunLastTapAt;
+    private static int priceRunTaps;
+
+    static void beginPriceTrackRun() {
+        priceRunActive = true;
+        priceRunDone = false;
+        priceRunStartedAt = System.currentTimeMillis();
+        priceRunLastTapAt = 0;
+        priceRunTaps = 0;
+    }
+
+    static boolean priceTrackRunDone() {
+        return priceRunDone;
+    }
 
     private CartCheckout() {
     }
 
     static void handle(Activity a, View decor, String decorText) {
         try {
+            if (priceRunActive) {
+                handlePriceTrackRun(a, decor, decorText);
+            }
             if (SheinExtension.featureOn(
                     SheinExtension.FEATURE_CHECKOUT_EXIT, "checkoutExitNoPopup")) {
                 handleRetentionPopup(decor, decorText);
@@ -83,7 +108,7 @@ final class CartCheckout {
                 if (decor.findViewWithTag(PAGE_TAG) == null) pageOpen = false;
             } else if (historyOn && isCart(decorText) && !checkout) {
                 java.util.List<CartItem> items = scanCartItems(decor);
-                recordCartItems(items);
+                recordCartItems(items, false, false);
                 int buttons = ensureHistoryButtons(a, decor, items);
                 String diag = "filas producto: " + items.size()
                         + ", botones historial: " + buttons
@@ -316,6 +341,123 @@ final class CartCheckout {
 
     // ---------- 3) cart price history ----------
 
+    /**
+     * One scheduled run: tap the cart tab, record every real
+     * product price, notify per the user's mode, go back. Never
+     * taps buy/checkout controls.
+     */
+    private static void handlePriceTrackRun(Activity a, View decor,
+                                            String decorText) {
+        long now = System.currentTimeMillis();
+        if (now - priceRunStartedAt > 75000) {
+            priceRunActive = false;
+            priceRunDone = true;
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "no se llego al carrito, sesion terminada");
+            return;
+        }
+        if (a instanceof PriceTrackActivity
+                || a instanceof SettingsActivity) return;
+        if (isCart(decorText) && !isCheckout(decorText)) {
+            java.util.List<CartItem> items = scanCartItems(decor);
+            if (!items.isEmpty()) {
+                recordCartItems(items, true, true);
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "precios revisados, productos: " + items.size());
+                priceRunActive = false;
+                priceRunDone = true;
+                try {
+                    a.moveTaskToBack(true);
+                } catch (Throwable ignored) {
+                }
+                return;
+            }
+        }
+        // Not on the cart yet: tap the bottom-nav cart tab.
+        if (now - priceRunStartedAt < 2500) return;
+        if (now - priceRunLastTapAt < 5000 || priceRunTaps >= 3) return;
+        List<View> all = new ArrayList<>();
+        SheinExtension.collectViews(decor, all, 0);
+        for (View x : all) {
+            if (!x.isShown() || !(x instanceof TextView)) continue;
+            String own = SheinExtension.norm(
+                    String.valueOf(((TextView) x).getText()));
+            if (!own.equals("cesta") && !own.equals("carrito")
+                    && !own.equals("cart") && !own.equals("bag")) continue;
+            int[] loc = new int[2];
+            x.getLocationOnScreen(loc);
+            if (loc[1] < decor.getHeight() * 0.82f) continue;
+            View target = x;
+            for (int i = 0; i < 4 && target != null
+                    && !target.isClickable(); i++) {
+                target = target.getParent() instanceof View
+                        ? (View) target.getParent() : null;
+            }
+            if (target != null && target.performClick()) {
+                priceRunLastTapAt = now;
+                priceRunTaps++;
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "abriendo la Cesta");
+                return;
+            }
+        }
+    }
+
+    private static void maybeNotifyPriceChange(CartItem item,
+                                               double oldPrice,
+                                               double prevMin) {
+        String mode = SheinExtension.priceNotifyMode();
+        boolean down = item.price < oldPrice;
+        boolean historic = item.price < prevMin - 0.005;
+        boolean send;
+        if ("none".equals(mode)) send = false;
+        else if ("up".equals(mode)) send = !down;
+        else if ("both".equals(mode)) send = true;
+        else if ("historic".equals(mode)) send = historic;
+        else send = down; // "down" default
+        double pct = oldPrice > 0
+                ? (item.price - oldPrice) * 100.0 / oldPrice : 0;
+        ErrorLog.log("carrito", "precio " + (down ? "bajo" : "subio")
+                + (historic ? " (minimo historico)" : "")
+                + ", cambio " + String.format(Locale.US, "%+.1f%%", pct)
+                + (send ? ", notificado" : ", sin notificacion"));
+        if (!send) return;
+        Context c = SheinExtension.appContext();
+        if (c == null) return;
+        try {
+            NotificationManager nm = (NotificationManager)
+                    c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String channel = "morphe_shein_prices";
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        channel,
+                        SheinExtension.t("Historial de precios",
+                                "Price history"),
+                        NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            String title = item.title.length() > 48
+                    ? item.title.substring(0, 48) + "\u2026" : item.title;
+            String text = money(oldPrice) + " \u2192 " + money(item.price)
+                    + " (" + String.format(Locale.US, "%+.1f%%", pct) + ")"
+                    + (historic ? SheinExtension.t(
+                            " \u00b7 m\u00ednimo hist\u00f3rico",
+                            " \u00b7 lowest ever") : "");
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(c, channel)
+                    : new Notification.Builder(c);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle()
+                            .bigText(text))
+                    .setAutoCancel(true);
+            nm.notify(7712420 + Math.abs(productId(item).hashCode() % 1000),
+                    b.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static boolean isCart(String t) {
         // The bottom nav says Cesta/Comprar on every tab, so those
         // alone never prove the cart is the visible page.
@@ -409,7 +551,9 @@ final class CartCheckout {
         p.edit().putString(HISTORY_KEY, sb.toString()).apply();
     }
 
-    private static void recordCartItems(List<CartItem> items) {
+    private static void recordCartItems(List<CartItem> items,
+                                        boolean force,
+                                        boolean notifyChanges) {
         if (items.isEmpty()) return;
         Map<String, Product> history = loadHistory();
         long now = System.currentTimeMillis();
@@ -427,13 +571,20 @@ final class CartCheckout {
             }
             Point last = pr.points.isEmpty() ? null
                     : pr.points.get(pr.points.size() - 1);
-            if (last == null || Math.abs(last.price - item.price) > 0.005
+            double prevMin = Double.MAX_VALUE;
+            for (Point pt : pr.points) prevMin = Math.min(prevMin, pt.price);
+            if (force || last == null
+                    || Math.abs(last.price - item.price) > 0.005
                     || now - last.ts > 6L * 60 * 60 * 1000) {
                 Point pt = new Point();
                 pt.ts = now;
                 pt.price = item.price;
                 pr.points.add(pt);
                 changed = true;
+                if (notifyChanges && last != null
+                        && Math.abs(last.price - item.price) > 0.005) {
+                    maybeNotifyPriceChange(item, last.price, prevMin);
+                }
             }
         }
         if (changed) {

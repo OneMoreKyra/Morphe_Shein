@@ -247,6 +247,47 @@ internal val settingsActivityPatch =
                 receiver.appendChild(filter)
                 application.appendChild(receiver)
 
+                // Scheduled cart price tracking: small activity and
+                // alarm/boot receiver, same permissions as above.
+                val priceActivity = document.createElement("activity")
+                priceActivity.setAttribute(
+                    "android:name",
+                    "app.kyra.extension.shein.PriceTrackActivity",
+                )
+                priceActivity.setAttribute("android:exported", "false")
+                priceActivity.setAttribute(
+                    "android:theme",
+                    "@android:style/Theme.Material.Light.NoActionBar",
+                )
+                priceActivity.setAttribute(
+                    "android:excludeFromRecents", "true",
+                )
+                priceActivity.setAttribute(
+                    "android:configChanges", "orientation|screenSize",
+                )
+                application.appendChild(priceActivity)
+
+                val priceReceiver = document.createElement("receiver")
+                priceReceiver.setAttribute(
+                    "android:name",
+                    "app.kyra.extension.shein.PriceTrackReceiver",
+                )
+                priceReceiver.setAttribute("android:exported", "false")
+                val priceFilter = document.createElement("intent-filter")
+                val priceBoot = document.createElement("action")
+                priceBoot.setAttribute(
+                    "android:name",
+                    "android.intent.action.BOOT_COMPLETED",
+                )
+                priceFilter.appendChild(priceBoot)
+                val priceAlarm = document.createElement("action")
+                priceAlarm.setAttribute(
+                    "android:name", "app.kyra.shein.PRICE_ALARM",
+                )
+                priceFilter.appendChild(priceAlarm)
+                priceReceiver.appendChild(priceFilter)
+                application.appendChild(priceReceiver)
+
                 val manifest = document.documentElement
                 for (permission in listOf(
                     "android.permission.RECEIVE_BOOT_COMPLETED",
