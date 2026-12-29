@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-29T04:39:31",
-  "description": "## [1.7.0-dev.21](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.20...v1.7.0-dev.21) (2026-12-29)\n\n### Bug Fixes\n\n* battery wording is neutral for every phone ([9b8927a](https://github.com/OneMoreKyra/Morphe_Shein/commit/9b8927a136d8427e28b6aadb05395a4b52f45e81))\n* cart products never disappear and history link stays glued to its row ([0c9fad5](https://github.com/OneMoreKyra/Morphe_Shein/commit/0c9fad5f3820aa90a2501ea55955ffb5de25cf89))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.21/patches-1.7.0-dev.21.mpp",
+  "created_at": "2026-12-29T04:52:22",
+  "description": "## [1.7.0-dev.22](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.21...v1.7.0-dev.22) (2026-12-29)\n\n### Features\n\n* patches are grouped into sections in the patcher ([273230e](https://github.com/OneMoreKyra/Morphe_Shein/commit/273230ea6f09ba9fc0788c53f0319566fe6f4752))\n\n### Bug Fixes\n\n* price history link shows on every cart product, national and international ([c5bee46](https://github.com/OneMoreKyra/Morphe_Shein/commit/c5bee4610160f92256c0035f09c3874ad2b3023d))\n* shipping protection is reliably off by default at checkout ([c03fa2f](https://github.com/OneMoreKyra/Morphe_Shein/commit/c03fa2f20fa74ea824906730df2bd2d6be0f09a8))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.22/patches-1.7.0-dev.22.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.21"
+  "version": "1.7.0-dev.22"
 }
