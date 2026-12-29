@@ -11,7 +11,7 @@ val disablePromoPopupsPatch =
         description = "Blocks promotional popups so they do not interrupt shopping.",
         default = true,
     ) {
-        category("01 \u00b7 Popups and cleanup")
+        category(SECTION_POPUPS)
 
         compatibleWith(COMPATIBILITY_SHEIN)
 

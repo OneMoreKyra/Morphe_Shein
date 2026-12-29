@@ -41,6 +41,17 @@ internal val sheinExtensionPatch =
         }
     }
 
+// Patcher sections. Every patch belongs to exactly one section,
+// and new features go in the section that matches what they do:
+// settings, popups, coupons/rewards, Personalización (how the
+// screens look), cart/checkout, or Privacidad (tracking).
+internal const val SECTION_SETTINGS = "00 \u00b7 Settings"
+internal const val SECTION_POPUPS = "01 \u00b7 Popups and cleanup"
+internal const val SECTION_COUPONS = "02 \u00b7 Coupons and rewards"
+internal const val SECTION_PERSONALIZACION = "03 \u00b7 Personalizaci\u00f3n"
+internal const val SECTION_CART = "04 \u00b7 Cart and checkout"
+internal const val SECTION_PRIVACIDAD = "05 \u00b7 Privacidad"
+
 /** A user-visible feature patch that only switches its feature on. */
 internal fun featurePatch(
     name: String,
@@ -76,7 +87,7 @@ val automaticCouponsPatch =
         name = "Automatic coupons",
         description = "Tries coupon codes from public pages at checkout and keeps the one that saves the most.",
         feature = FEATURE_COUPONS,
-        category = "02 \u00b7 Coupons and rewards",
+        category = SECTION_COUPONS,
     )
 
 @Suppress("unused")
@@ -85,7 +96,7 @@ val dailyRewardsPatch =
         name = "Daily rewards",
         description = "Claims the daily check-in, points and game rewards while you are on the rewards screen.",
         feature = FEATURE_DAILY_REWARDS,
-        category = "02 \u00b7 Coupons and rewards",
+        category = SECTION_COUPONS,
     )
 
 @Suppress("unused")
@@ -94,7 +105,7 @@ val hideRewardWidgetPopupsPatch =
         name = "Hide reward and widget popups",
         description = "Skips the \"you earned points\" and \"add our widget\" popups and the floating offers.",
         feature = FEATURE_REWARD_WIDGET_POPUPS,
-        category = "01 \u00b7 Popups and cleanup",
+        category = SECTION_POPUPS,
     )
 
 @Suppress("unused")
@@ -103,7 +114,7 @@ val cleanerHomePatch =
         name = "Cleaner home screen",
         description = "Hides promotional banners and floating offers on the home screen.",
         feature = FEATURE_CLEANER_HOME,
-        category = "01 \u00b7 Popups and cleanup",
+        category = SECTION_PERSONALIZACION,
     )
 
 @Suppress("unused")
@@ -114,7 +125,7 @@ val customizeHomeProfilePatch =
             "Hide and reorder the sections of your home and profile screens, or single buttons " +
                 "inside them, editing on a real capture of your own app.",
         feature = FEATURE_CUSTOMIZE,
-        category = "03 \u00b7 Customize",
+        category = SECTION_PERSONALIZACION,
     )
 
 @Suppress("unused")
@@ -123,7 +134,7 @@ val hideEmailBannerPatch =
         name = "Hide link-your-email banner",
         description = "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
         feature = FEATURE_HIDE_EMAIL_BANNER,
-        category = "01 \u00b7 Popups and cleanup",
+        category = SECTION_PERSONALIZACION,
     )
 
 @Suppress("unused")
@@ -134,7 +145,7 @@ val hidePromotedProductsPatch =
             "Hides the promoted products under your profile shortcuts and sponsored rows on the " +
                 "home screen. Your searches are not touched.",
         feature = FEATURE_HIDE_PROMOTED,
-        category = "01 \u00b7 Popups and cleanup",
+        category = SECTION_PERSONALIZACION,
     )
 
 @Suppress("unused")
@@ -146,7 +157,7 @@ val noTelemetryPatch =
                 "AppsFlyer statistics and advertising). Your account, " +
                 "orders and payment are not touched.",
         feature = FEATURE_NO_TELEMETRY,
-        category = "05 \u00b7 Privacy",
+        category = SECTION_PRIVACIDAD,
     )
 
 @Suppress("unused")
@@ -158,7 +169,7 @@ val checkoutExitPatch =
                 "free-shipping message asking you to confirm again: " +
                 "one back press and you are out, cart untouched.",
         feature = FEATURE_CHECKOUT_EXIT,
-        category = "04 \u00b7 Cart and checkout",
+        category = SECTION_CART,
     )
 
 @Suppress("unused")
@@ -170,7 +181,7 @@ val shippingInsuranceOffPatch =
                 "at checkout instead of pre-selected. Ticking it " +
                 "yourself is respected.",
         feature = FEATURE_SHIPPING_INSURANCE_OFF,
-        category = "04 \u00b7 Cart and checkout",
+        category = SECTION_CART,
     )
 
 @Suppress("unused")
@@ -182,7 +193,7 @@ val cartPriceHistoryPatch =
                 "and statistics for each item, stored only on " +
                 "your phone from the day you install it.",
         feature = FEATURE_CART_PRICE_HISTORY,
-        category = "04 \u00b7 Cart and checkout",
+        category = SECTION_CART,
     )
 
 // Internal patch, not shown in the patch list: declares the mod settings
@@ -316,7 +327,7 @@ val inAppSettingsPatch =
                 "to turn each feature on or off without re-patching.",
         default = true,
     ) {
-        category("00 \u00b7 Settings")
+        category(SECTION_SETTINGS)
 
         compatibleWith(COMPATIBILITY_SHEIN)
 
