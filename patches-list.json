@@ -1,12 +1,12 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.21",
+  "version": "1.7.0-dev.22",
   "patches": [
     {
       "name": "Automatic coupons",
       "description": "Tries coupon codes from public pages at checkout and keeps the one that saves the most.",
       "default": true,
-      "category": null,
+      "category": "02 · Coupons and rewards",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -35,7 +35,7 @@
       "name": "Cart price history",
       "description": "Adds a price-history section to your cart: a chart and statistics for each item, stored only on your phone from the day you install it.",
       "default": true,
-      "category": null,
+      "category": "04 · Cart and checkout",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -64,7 +64,7 @@
       "name": "Cleaner home screen",
       "description": "Hides promotional banners and floating offers on the home screen.",
       "default": true,
-      "category": null,
+      "category": "01 · Popups and cleanup",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -93,7 +93,7 @@
       "name": "Customize home and profile",
       "description": "Hide and reorder the sections of your home and profile screens, or single buttons inside them, editing on a real capture of your own app.",
       "default": true,
-      "category": null,
+      "category": "03 · Customize",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -122,7 +122,7 @@
       "name": "Daily rewards",
       "description": "Claims the daily check-in, points and game rewards while you are on the rewards screen.",
       "default": true,
-      "category": null,
+      "category": "02 · Coupons and rewards",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -151,7 +151,7 @@
       "name": "Disable promo popups",
       "description": "Blocks promotional popups so they do not interrupt shopping.",
       "default": true,
-      "category": null,
+      "category": "01 · Popups and cleanup",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -180,7 +180,7 @@
       "name": "Hide link-your-email banner",
       "description": "Hides the banner at the top that asks you to link or verify your email or phone for points and promotions.",
       "default": true,
-      "category": null,
+      "category": "01 · Popups and cleanup",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -209,7 +209,7 @@
       "name": "Hide promoted products",
       "description": "Hides the promoted products under your profile shortcuts and sponsored rows on the home screen. Your searches are not touched.",
       "default": true,
-      "category": null,
+      "category": "01 · Popups and cleanup",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -238,7 +238,7 @@
       "name": "Hide reward and widget popups",
       "description": "Skips the \"you earned points\" and \"add our widget\" popups and the floating offers.",
       "default": true,
-      "category": null,
+      "category": "01 · Popups and cleanup",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -267,7 +267,7 @@
       "name": "In-app settings",
       "description": "Adds a Morphe SHEIN entry on the settings screen that opens the mod settings to turn each feature on or off without re-patching.",
       "default": true,
-      "category": null,
+      "category": "00 · Settings",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -296,7 +296,7 @@
       "name": "Leave checkout without the popup",
       "description": "Leaving the checkout screen no longer pops up the free-shipping message asking you to confirm again: one back press and you are out, cart untouched.",
       "default": true,
-      "category": null,
+      "category": "04 · Cart and checkout",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -325,7 +325,7 @@
       "name": "No telemetry",
       "description": "Stops third-party tracking inside the app (Google, Meta and AppsFlyer statistics and advertising). Your account, orders and payment are not touched.",
       "default": true,
-      "category": null,
+      "category": "05 · Privacy",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",
@@ -354,7 +354,7 @@
       "name": "Shipping protection off by default",
       "description": "The paid shipping-protection extra starts unchecked at checkout instead of pre-selected. Ticking it yourself is respected.",
       "default": true,
-      "category": null,
+      "category": "04 · Cart and checkout",
       "compatiblePackages": [
         {
           "packageName": "com.zzkko",

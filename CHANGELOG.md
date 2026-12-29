@@ -1,3 +1,14 @@
+## [1.7.0-dev.22](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.21...v1.7.0-dev.22) (2026-12-29)
+
+### Features
+
+* patches are grouped into sections in the patcher ([273230e](https://github.com/OneMoreKyra/Morphe_Shein/commit/273230ea6f09ba9fc0788c53f0319566fe6f4752))
+
+### Bug Fixes
+
+* price history link shows on every cart product, national and international ([c5bee46](https://github.com/OneMoreKyra/Morphe_Shein/commit/c5bee4610160f92256c0035f09c3874ad2b3023d))
+* shipping protection is reliably off by default at checkout ([c03fa2f](https://github.com/OneMoreKyra/Morphe_Shein/commit/c03fa2f20fa74ea824906730df2bd2d6be0f09a8))
+
 ## [1.7.0-dev.21](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.20...v1.7.0-dev.21) (2026-12-29)
 
 ### Bug Fixes
