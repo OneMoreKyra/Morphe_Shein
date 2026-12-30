@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T16:38:31",
-  "description": "## [1.7.0-dev.34](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.33...v1.7.0-dev.34) (2026-12-30)\n\n### Features\n\n* the link sanitizer was optimized ([f07a920](https://github.com/OneMoreKyra/Morphe_Shein/commit/f07a920bd2ca74e897f92a9ecc8f4b67b754a5a6))\n\n### Bug Fixes\n\n* entering checkout opening the shipping protection explanation once before turning it off ([dccaae3](https://github.com/OneMoreKyra/Morphe_Shein/commit/dccaae378bea099e90b4eae636e8a79ee23991b1))\n* the coupon tester not showing over the checkout when entering it ([52f4147](https://github.com/OneMoreKyra/Morphe_Shein/commit/52f414716e32be5e259a068c88fc16026950d476))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.34/patches-1.7.0-dev.34.mpp",
+  "created_at": "2026-12-30T16:50:34",
+  "description": "## [1.7.0-dev.35](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.34...v1.7.0-dev.35) (2026-12-30)\n\n### Bug Fixes\n\n* copying a product leaving two links in the clipboard history, now only the general link stays ([a7439bf](https://github.com/OneMoreKyra/Morphe_Shein/commit/a7439bf583d0e10fd4f4cf847f27acaaed791940))\n* the coupon tester not showing live status in the checkout, now each code, its state and the final result are visible ([b283164](https://github.com/OneMoreKyra/Morphe_Shein/commit/b283164056ed54cf90ed9a635347b1bb9595aa70))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.35/patches-1.7.0-dev.35.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.34"
+  "version": "1.7.0-dev.35"
 }
