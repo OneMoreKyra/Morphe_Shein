@@ -15,7 +15,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Checkable;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -54,11 +53,6 @@ final class CartCheckout {
             Pattern.CASE_INSENSITIVE);
 
     private static boolean insuranceDoneThisCheckout;
-    private static boolean insuranceSeenThisCheckout;
-    private static boolean insuranceVerifiedOff;
-    private static int insuranceAttempts;
-    private static long insuranceLastClickAt;
-    private static double insuranceTotalBefore;
     private static String insuranceLastMotivo = "";
     private static int checkoutMissingScans;
     private static int lastCheckoutActivity;
@@ -219,12 +213,8 @@ final class CartCheckout {
 
     private static void resetInsuranceState() {
         insuranceDoneThisCheckout = false;
-        insuranceSeenThisCheckout = false;
-        insuranceVerifiedOff = false;
-        insuranceAttempts = 0;
-        insuranceLastClickAt = 0;
-        insuranceTotalBefore = 0;
         insuranceLastMotivo = "";
+        NetworkHook.resetInsuranceRewrite();
     }
 
     private static boolean hasInsuranceLabel(String t) {
@@ -243,211 +233,30 @@ final class CartCheckout {
         ErrorLog.log("checkout", motivo);
     }
 
-    private static void handleShippingInsurance(Activity a, final View decor) {
+    /**
+     * Shipping protection is removed in the checkout
+     * calculation request itself (use_insurance = "0" in the
+     * JSON body, see NetworkHook), before the app sends it.
+     * The screen is never tapped: that tap is what opened
+     * customer service / the explanation. This only reports
+     * whether the rewrite already happened for this checkout.
+     */
+    private static void handleShippingInsurance(Activity a,
+            View decor) {
         if (insuranceDoneThisCheckout) return;
-        // Network route already removed it in the checkout
-        // calculation request: never tap the screen as well,
-        // that tap is what opened customer service on re-entry.
         long rewrittenAt = NetworkHook.insuranceRewrittenAt();
         if (rewrittenAt > 0
                 && System.currentTimeMillis() - rewrittenAt
                         < 10 * 60 * 1000L) {
-            insuranceVerifiedOff = true;
             insuranceDoneThisCheckout = true;
             ErrorLog.log("checkout",
                     "responsabilidad desactivada por red, "
                             + "sin tocar la pantalla");
             return;
         }
-        View row = findInsuranceRow(decor);
-        if (row == null) {
-            // Row may render late or below the fold; keep trying on
-            // later scans instead of giving up for this checkout.
-            insuranceMotivo("proteccion de envio no vista todavia, "
-                    + "se sigue buscando");
-            return;
-        }
-        insuranceSeenThisCheckout = true;
-        List<View> toggles = findRowToggles(row);
-        if (toggles.isEmpty()) {
-            // No candidate aligned with the option price (the
-            // info icon on the title line is excluded on
-            // purpose): touch nothing instead of opening
-            // customer service / the explanation.
-            insuranceMotivo("responsabilidad de envio sin circulo "
-                    + "alineado con el importe, no se toca");
-            return;
-        }
-        Boolean checked = checkedState(toggles.get(0), row);
-        if (checked != null && !checked) {
-            if (!insuranceVerifiedOff) {
-                insuranceVerifiedOff = true;
-                ErrorLog.log("checkout", "responsabilidad de envio "
-                        + "ya estaba desactivada");
-            }
-            insuranceDoneThisCheckout = true;
-            return;
-        }
-        if (insuranceVerifiedOff) {
-            // We verified it off and it is on again in the same
-            // checkout: either the page re-rendered right after our
-            // tap (retry a couple of times) or the user turned it
-            // back on by hand (respect that).
-            long sinceClick = System.currentTimeMillis()
-                    - insuranceLastClickAt;
-            if (sinceClick > 20000 || insuranceAttempts >= 2) {
-                insuranceMotivo("responsabilidad de envio marcada "
-                        + "de nuevo, se respeta la eleccion manual");
-                insuranceDoneThisCheckout = true;
-                return;
-            }
-            insuranceVerifiedOff = false;
-        }
-        if (checked == null && insuranceAttempts > 0) {
-            // State is not exposed: only retry when the total proves
-            // the last tap did nothing, never toggle blindly.
-            double nowTotal = totalAmount(decor);
-            if (insuranceTotalBefore > 0 && nowTotal > 0
-                    && nowTotal < insuranceTotalBefore) {
-                insuranceVerifiedOff = true;
-                insuranceDoneThisCheckout = true;
-                ErrorLog.log("checkout", "total bajo tras desactivar "
-                        + "la responsabilidad");
-                return;
-            }
-            if (insuranceTotalBefore <= 0 || nowTotal <= 0) {
-                insuranceMotivo("responsabilidad de envio: estado y "
-                        + "total no verificables, no se toca mas");
-                insuranceDoneThisCheckout = true;
-                return;
-            }
-        }
-        if (System.currentTimeMillis() - insuranceLastClickAt < 1600) {
-            // Wait for the post-tap verification before tapping
-            // again; a second tap could turn it back on.
-            return;
-        }
-        if (insuranceAttempts >= 2) {
-            insuranceMotivo("responsabilidad de envio no se pudo "
-                    + "desactivar tras varios intentos");
-            insuranceDoneThisCheckout = true;
-            return;
-        }
-        // Alternate targets per attempt: the check circle first,
-        // then other small clickables at the row edges, row last.
-        View toggle = toggles.get(
-                Math.min(insuranceAttempts, toggles.size() - 1));
-        final double totalBefore = totalAmount(decor);
-        if (insuranceAttempts == 0) insuranceTotalBefore = totalBefore;
-        // Tap the check control itself: its own click handler if
-        // it has one, otherwise a real touch at its centre so
-        // hit-testing reaches it. Tapping a container or the
-        // title/info area is what opened the explanation.
-        boolean clicked = false;
-        try {
-            if (toggle.hasOnClickListeners()
-                    || toggle instanceof Checkable) {
-                clicked = toggle.performClick();
-            }
-        } catch (Throwable ignored) {
-            clicked = false;
-        }
-        if (!clicked) clicked = tapViewCentre(decor, toggle);
-        if (!clicked) {
-            try {
-                clicked = toggle.performClick();
-            } catch (Throwable ignored) {
-                clicked = false;
-            }
-        }
-        insuranceAttempts++;
-        insuranceLastClickAt = System.currentTimeMillis();
-        if (!clicked) {
-            insuranceMotivo("responsabilidad de envio: el toque no "
-                    + "fue aceptado, se reintenta con otro objetivo");
-            return;
-        }
-        // Not "desactivada" yet: only the verification below may
-        // say that. Logging it here hid the explanation-popup
-        // failures behind a success line.
-        ErrorLog.log("checkout",
-                "responsabilidad de envio: toque al circulo, "
-                        + "verificando");
-        decor.postDelayed(new Runnable() {
-            public void run() {
-                try {
-                    if (insuranceDoneThisCheckout) return;
-                    // Total first: if it already dropped, the
-                    // protection is off even if the explanation
-                    // also opened; never retry into customer
-                    // service after a proven drop.
-                    double afterFirst = totalAmount(decor);
-                    if (totalBefore > 0 && afterFirst > 0
-                            && afterFirst < totalBefore) {
-                        insuranceVerifiedOff = true;
-                        insuranceDoneThisCheckout = true;
-                        closeInsuranceExplanation(decor);
-                        ErrorLog.log("checkout",
-                                "total bajo tras desactivar la "
-                                        + "responsabilidad");
-                        return;
-                    }
-                    if (closeInsuranceExplanation(decor)) {
-                        insuranceMotivo("responsabilidad de envio: "
-                                + "se abrio la explicacion, "
-                                + "se reintenta con el circulo");
-                        // Retry on the next scan right away with
-                        // the next candidate, not after a wait.
-                        insuranceLastClickAt = 0;
-                        return;
-                    }
-                    View rowNow = findInsuranceRow(decor);
-                    Boolean state = rowNow == null ? null
-                            : checkedState(
-                                    findRowToggles(rowNow).isEmpty()
-                                            ? rowNow
-                                            : findRowToggles(rowNow).get(0),
-                                    rowNow);
-                    double after = totalAmount(decor);
-                    boolean totalDropped = totalBefore > 0 && after > 0
-                            && after < totalBefore;
-                    if (state != null && !state) {
-                        insuranceVerifiedOff = true;
-                        insuranceDoneThisCheckout = true;
-                        ErrorLog.log("checkout", totalDropped
-                                ? "total bajo tras desactivar la "
-                                        + "responsabilidad"
-                                : "responsabilidad verificada desactivada");
-                    } else if (state != null && state) {
-                        // The tap did not toggle (custom view, or it
-                        // opened the explanation): retry on the next
-                        // scan with the next candidate target.
-                        insuranceMotivo("responsabilidad de envio "
-                                + "sigue marcada tras el toque, "
-                                + "se reintenta");
-                    } else if (totalDropped) {
-                        insuranceVerifiedOff = true;
-                        insuranceDoneThisCheckout = true;
-                        ErrorLog.log("checkout",
-                                "total bajo tras desactivar la "
-                                        + "responsabilidad");
-                    } else if (insuranceAttempts >= 2) {
-                        // Total did not prove it and state is not
-                        // exposed: stop instead of tapping other
-                        // row icons (info/customer service) forever.
-                        insuranceDoneThisCheckout = true;
-                        insuranceMotivo("responsabilidad de envio: "
-                                + "sin verificacion tras 2 toques, "
-                                + "no se toca mas");
-                    } else {
-                        insuranceMotivo("responsabilidad desactivada, "
-                                + "estado no verificable; se revisa "
-                                + "en el siguiente escaneo");
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }, 900);
+        insuranceMotivo("responsabilidad de envio: aun no se "
+                + "ve el calculo del checkout, no se toca la "
+                + "pantalla");
     }
 
     static boolean tapViewCentre(View decor, View target) {
@@ -473,293 +282,6 @@ final class CartCheckout {
         } catch (Throwable ignored) {
             return false;
         }
-    }
-
-    /** If a tap still opened the explanation sheet, close it so the
-     *  next attempt can reach the check circle. */
-    private static boolean closeInsuranceExplanation(View decor) {
-        for (View root : SheinExtension.allWindowRoots()) {
-            String text = SheinExtension.visibleViewText(root);
-            if (!hasInsuranceLabel(text)) continue;
-            boolean explains = text.contains("reembolso")
-                    || text.contains("refund")
-                    || text.contains("perdida") || text.contains("lost")
-                    || text.contains("danado") || text.contains("damaged");
-            if (!explains) continue;
-            if (SheinExtension.clickExact(root, "entendido")
-                    || SheinExtension.clickExact(root, "lo entiendo")
-                    || SheinExtension.clickExact(root, "got it")
-                    || SheinExtension.clickExact(root, "cerrar")
-                    || SheinExtension.clickExact(root, "close")
-                    || SheinExtension.clickExact(root, "ok")
-                    || SheinExtension.clickExact(root, "\u00d7")
-                    || SheinExtension.clickExact(root, "\u2715")
-                    || clickSheetCloseX(root)) {
-                ErrorLog.log("checkout", "explicacion de la "
-                        + "responsabilidad cerrada, se reintenta");
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** The explanation sheet often closes only with a small X at
-     *  its top-right corner, with no text button at all. */
-    private static boolean clickSheetCloseX(View root) {
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(root, all, 0);
-        int[] rootLoc = new int[2];
-        root.getLocationOnScreen(rootLoc);
-        float density = root.getResources().getDisplayMetrics().density;
-        View best = null;
-        for (View x : all) {
-            if (x == root || !x.isShown() || !x.isClickable()) continue;
-            if (x.getWidth() == 0 || x.getWidth() > 56 * density
-                    || x.getHeight() > 56 * density) continue;
-            if (x instanceof TextView
-                    && ((TextView) x).getText() != null
-                    && ((TextView) x).getText().length() > 2) continue;
-            int[] loc = new int[2];
-            x.getLocationOnScreen(loc);
-            int cx = loc[0] + x.getWidth() / 2 - rootLoc[0];
-            int cy = loc[1] + x.getHeight() / 2 - rootLoc[1];
-            if (cx < root.getWidth() * 0.82f) continue;
-            if (cy > root.getHeight() * 0.30f) continue;
-            if (best == null || cy < best.getTop()) best = x;
-        }
-        if (best == null) return false;
-        try {
-            return best.performClick() || tapViewCentre(root, best);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static View findInsuranceRow(View decor) {
-        List<View> all = new ArrayList<>();
-        collectVisible(decor, decor, all, 0);
-        View best = null;
-        int bestScore = Integer.MIN_VALUE;
-        for (View x : all) {
-            if (!x.isShown() || !(x instanceof TextView)) continue;
-            String own = SheinExtension.norm(
-                    String.valueOf(((TextView) x).getText()));
-            if (!hasInsuranceLabel(own)) continue;
-            View cur = x;
-            for (int i = 0; i < 12 && cur != null; i++) {
-                if (cur.getWidth() >= decor.getWidth() * 0.6f
-                        && cur.getHeight() > 0
-                        && cur.getHeight() <= decor.getHeight() * 0.18f) {
-                    String curText =
-                            SheinExtension.visibleViewText(cur);
-                    if (curText.contains("metodo de envio")
-                            || curText.contains("entrega puntual")
-                            || curText.contains("forma de pago")
-                            || curText.contains("shipping method")
-                            || curText.contains("payment method")) {
-                        continue;
-                    }
-                    List<View> toggles = findRowToggles(cur);
-                    if (!toggles.isEmpty()) {
-                        // The option holder (checked circle + its
-                        // price) must beat the title holder (info
-                        // icon only): score by the best toggle in
-                        // the container, price present, then
-                        // smaller height.
-                        int score = toggleScore(cur, toggles.get(0));
-                        String text = SheinExtension.visibleViewText(cur);
-                        if (MONEY.matcher(text).find()) score += 15;
-                        score -= cur.getHeight() / 40;
-                        if (score > bestScore) {
-                            bestScore = score;
-                            best = cur;
-                        }
-                    }
-                }
-                cur = cur.getParent() instanceof View
-                        ? (View) cur.getParent() : null;
-            }
-        }
-        return best;
-    }
-
-    /** Toggle candidates in likelihood order, chosen by the
-     *  geometry of the option row. The check circle is a custom
-     *  view with no checked state to read, and the info icon on
-     *  the title line is clickable, small and at the right edge,
-     *  so size/edge ordering tapped the info icon first and
-     *  opened the explanation / customer service. The circle
-     *  sits on the same line as the option price, to its left;
-     *  the info icon sits on the title line. Candidates on the
-     *  title line are excluded, candidates aligned with the
-     *  price come first, and when none aligns the list is empty
-     *  so nothing is touched. A real checked control always
-     *  qualifies. */
-    private static List<View> findRowToggles(View row) {
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(row, all, 0);
-        int[] rowLoc = new int[2];
-        row.getLocationOnScreen(rowLoc);
-        float density = row.getResources().getDisplayMetrics().density;
-        // Title line and price line inside this row, if present.
-        int titleCy = -1;
-        int priceCy = -1;
-        int priceLeft = -1;
-        for (View x : all) {
-            if (!x.isShown() || !(x instanceof TextView)) continue;
-            CharSequence raw = ((TextView) x).getText();
-            if (raw == null) continue;
-            String own = SheinExtension.norm(String.valueOf(raw));
-            int[] loc = new int[2];
-            x.getLocationOnScreen(loc);
-            int cy = loc[1] + x.getHeight() / 2;
-            if (titleCy < 0 && hasInsuranceLabel(own)) titleCy = cy;
-            if (priceCy < 0 && MONEY.matcher(own).find()) {
-                priceCy = cy;
-                priceLeft = loc[0];
-            }
-        }
-        final int fTitleCy = titleCy;
-        final int fPriceCy = priceCy;
-        final List<View> candidates = new ArrayList<>();
-        for (View x : all) {
-            if (x == row || !x.isShown() || !x.isEnabled()) continue;
-            if (!x.isClickable() && !(x instanceof Checkable)) continue;
-            if (x.getWidth() == 0 || x.getHeight() == 0) continue;
-            if (x.getWidth() > row.getWidth() * 0.45f) continue;
-            if (x instanceof TextView
-                    && ((TextView) x).getText() != null
-                    && ((TextView) x).getText().length() > 0) continue;
-            if (x.getHeight() > row.getHeight()) continue;
-            boolean checkedControl = (x instanceof Checkable
-                    && ((Checkable) x).isChecked())
-                    || hasCheckedState(x);
-            boolean tiny = x.getWidth() < 14 * density
-                    && x.getHeight() < 14 * density;
-            if (tiny && !checkedControl
-                    && !(x instanceof Checkable)) continue;
-            int[] loc = new int[2];
-            x.getLocationOnScreen(loc);
-            int cx = loc[0] + x.getWidth() / 2;
-            int cy = loc[1] + x.getHeight() / 2;
-            // Strict fallback geometry (real row: text left in
-            // two lines, price and circle right on one line):
-            // small, near-square, at the far right edge and
-            // aligned with the price. No bypass for checked
-            // controls from other rows.
-            boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.88f;
-            if (!rightEdge) continue;
-            if (x.getWidth() > 64 * density
-                    || x.getHeight() > 64 * density) continue;
-            {
-                if (fPriceCy >= 0) {
-                    int band = (int) (12 * density);
-                    if (Math.abs(cy - fPriceCy) > band) continue;
-                    if (fTitleCy >= 0
-                            && Math.abs(cy - fTitleCy)
-                                    < Math.abs(cy - fPriceCy)) {
-                        continue;
-                    }
-                } else if (fTitleCy >= 0
-                        && Math.abs(cy - fTitleCy)
-                                <= 18 * density) {
-                    continue;
-                }
-            }
-            candidates.add(x);
-        }
-        java.util.Collections.sort(candidates,
-                new java.util.Comparator<View>() {
-                    public int compare(View p, View q) {
-                        int sp = toggleScore(row, p, fPriceCy);
-                        int sq = toggleScore(row, q, fPriceCy);
-                        if (sp != sq) return Integer.compare(sq, sp);
-                        int[] lp = new int[2];
-                        int[] lq = new int[2];
-                        p.getLocationOnScreen(lp);
-                        q.getLocationOnScreen(lq);
-                        int cxp = lp[0] + p.getWidth() / 2;
-                        int cxq = lq[0] + q.getWidth() / 2;
-                        if (cxp != cxq) return Integer.compare(cxq, cxp);
-                        return Integer.compare(
-                                p.getWidth() * p.getHeight(),
-                                q.getWidth() * q.getHeight());
-                    }
-                });
-        return candidates;
-    }
-
-    private static boolean hasCheckedState(View x) {
-        for (int st : x.getDrawableState()) {
-            if (st == android.R.attr.state_checked) return true;
-        }
-        String cd = SheinExtension.norm(
-                String.valueOf(x.getContentDescription()));
-        return cd.contains("seleccionado") && !cd.contains("no seleccionado")
-                || cd.contains("selected") && !cd.contains("not selected")
-                || cd.contains("checked") && !cd.contains("unchecked");
-    }
-
-    private static int toggleScore(View row, View x) {
-        return toggleScore(row, x, -1);
-    }
-
-    private static int toggleScore(View row, View x, int priceCy) {
-        int score = 0;
-        if (x instanceof Checkable) {
-            score += 40;
-            if (((Checkable) x).isChecked()) score += 40;
-        }
-        if (hasCheckedState(x)) score += 50;
-        if (x.hasOnClickListeners()) score += 10;
-        int[] rowLoc = new int[2];
-        int[] loc = new int[2];
-        row.getLocationOnScreen(rowLoc);
-        x.getLocationOnScreen(loc);
-        int cx = loc[0] + x.getWidth() / 2;
-        if (cx >= rowLoc[0] + row.getWidth() * 0.85f) score += 20;
-        else if (cx >= rowLoc[0] + row.getWidth() * 0.65f) score += 10;
-        if (priceCy >= 0) {
-            int cy = loc[1] + x.getHeight() / 2;
-            float density = row.getResources()
-                    .getDisplayMetrics().density;
-            int off = (int) (Math.abs(cy - priceCy) / density);
-            score += Math.max(0, 60 - off * 2);
-        }
-        return score;
-    }
-
-    private static Boolean checkedState(View toggle, View row) {
-        if (toggle instanceof Checkable) {
-            return ((Checkable) toggle).isChecked();
-        }
-        List<View> all = new ArrayList<>();
-        SheinExtension.collectViews(row, all, 0);
-        for (View x : all) {
-            if (x instanceof Checkable && x.isShown()) {
-                return ((Checkable) x).isChecked();
-            }
-        }
-        for (View x : all) {
-            if (!x.isShown()) continue;
-            for (int st : x.getDrawableState()) {
-                if (st == android.R.attr.state_checked) return true;
-            }
-            String cd = SheinExtension.norm(
-                    String.valueOf(x.getContentDescription()));
-            if (cd.contains("no seleccionado")
-                    || cd.contains("not selected")
-                    || cd.contains("unchecked")
-                    || cd.contains("desactivado")) {
-                return false;
-            }
-            if (cd.contains("seleccionado") || cd.contains("selected")
-                    || cd.contains("checked") || cd.contains("activado")) {
-                return true;
-            }
-        }
-        if (toggle.isSelected() || toggle.isActivated()) return true;
-        return null;
     }
 
     private static double totalAmount(View decor) {
