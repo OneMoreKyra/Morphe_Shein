@@ -1,3 +1,10 @@
+## [1.7.0-dev.29](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.28...v1.7.0-dev.29) (2026-12-30)
+
+### Bug Fixes
+
+* fixed a bug in the background price check that kept it from running ([68bb4ce](https://github.com/OneMoreKyra/Morphe_Shein/commit/68bb4ce3fc0d127dd37ee6894bba2087b90397c2))
+* minor interface fixes ([707f973](https://github.com/OneMoreKyra/Morphe_Shein/commit/707f9732b4d8419368820a995a66ec7563a54b42))
+
 ## [1.7.0-dev.28](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.27...v1.7.0-dev.28) (2026-12-29)
 
 ### Features
