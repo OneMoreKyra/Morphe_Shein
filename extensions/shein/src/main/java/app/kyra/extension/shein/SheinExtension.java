@@ -8,6 +8,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Application;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -82,6 +84,7 @@ public final class SheinExtension {
     public static final int FEATURE_CHECKOUT_EXIT = 2048;
     public static final int FEATURE_SHIPPING_INSURANCE_OFF = 4096;
     public static final int FEATURE_CART_PRICE_HISTORY = 8192;
+    public static final int FEATURE_LINK_CLEANUP = 16384;
 
     // Individual status-toast switches (Settings > Toasts). The master
     // "show toast as status" switch silences all of them at once.
@@ -140,6 +143,7 @@ public final class SheinExtension {
             ErrorLog.log("inicio", "mod iniciado, SHEIN "
                     + ErrorLog.appVersion() + ", funciones " + features);
             applyNoTelemetrySoon();
+            registerLinkCleanup();
             if (pref("priceTrackBg", false)) {
                 schedulePriceTracking();
             }
@@ -986,6 +990,7 @@ public final class SheinExtension {
         }
         if (featureOn(FEATURE_REWARD_WIDGET_POPUPS, "rewardWidgetPopups")
                 || featureOn(FEATURE_PROMO_POPUPS, "promoPopups")) scanWebPopups();
+        captureProductLink(a, decorText);
         CartCheckout.handle(a, decor, decorText);
         boolean rawDogScreen = isDogScreen(decorText);
         if (!rawDogScreen) { dogNoEffect = false; dogDoneEntry = false; }
@@ -2048,6 +2053,10 @@ public final class SheinExtension {
                 addToggle(a, layout, t("Perfil a tu gusto", "Profile your way"),
                         "profileCustom", true);
             }
+            if ((features & FEATURE_LINK_CLEANUP) != 0) {
+                addToggle(a, layout, t("Limpieza de links", "Link cleanup"),
+                        "linkCleanup", true);
+            }
             addToggle(a, layout, t("Mostrar toast como status", "Show toast as status"),
                     "showToastStatus", false);
             if ((features & FEATURE_PROMO_POPUPS) != 0) {
@@ -2157,6 +2166,198 @@ public final class SheinExtension {
                     .show();
         } catch (Throwable t) {
             Log.w(TAG, "settings fail", t);
+        }
+    }
+
+
+    // ---------- link cleanup ----------
+    // Copying/sharing a product puts the title, promo text and a
+    // shortened tracking link on the clipboard. With this on, only
+    // the general product link stays: no title, no promo text, no
+    // shortened link and no tracking parameters. Other copies are
+    // never touched, and no URL is ever written to the log.
+
+    private static volatile String lastProductUrl;
+    private static volatile long lastProductUrlAt;
+    private static volatile long lastProductCaptureAt;
+    private static volatile String lastCleanedClip;
+    private static volatile boolean linkCleanupRegistered;
+
+    private static final Pattern PRODUCT_URL = Pattern.compile(
+            "https?://(?:www\\.)?shein\\.[a-z.]+/[^\\s\"']*?-p-(\\d+)"
+                    + "(?:-cat-(\\d+))?\\.html[^\\s\"']*",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern ONELINK_URL = Pattern.compile(
+            "https?://onelink\\.shein\\.[a-z.]+/[^\\s\"']*",
+            Pattern.CASE_INSENSITIVE);
+
+    private static void registerLinkCleanup() {
+        if (linkCleanupRegistered || ctx == null) return;
+        linkCleanupRegistered = true;
+        try {
+            ClipboardManager cm = (ClipboardManager)
+                    ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return;
+            cm.addPrimaryClipChangedListener(
+                    new ClipboardManager.OnPrimaryClipChangedListener() {
+                        public void onPrimaryClipChanged() {
+                            cleanCopiedProductLink();
+                        }
+                    });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Strip query/fragment from a general product URL. */
+    private static String cleanProductUrl(String url) {
+        if (url == null) return null;
+        Matcher m = PRODUCT_URL.matcher(url);
+        if (!m.find()) return null;
+        String found = m.group();
+        int cut = found.length();
+        int q = found.indexOf('?');
+        if (q >= 0) cut = Math.min(cut, q);
+        int h = found.indexOf('#');
+        if (h >= 0) cut = Math.min(cut, h);
+        return found.substring(0, cut);
+    }
+
+    /**
+     * Remember the general link of the product being viewed, from
+     * the screen's own intent data, so a later copy can be cleaned
+     * even though the shortened link carries no product id. Only
+     * on a product screen (add-to-cart / buy-now anchors), never
+     * in the cart, checkout or settings.
+     */
+    private static void captureProductLink(Activity a, String decorText) {
+        try {
+            if (!featureOn(FEATURE_LINK_CLEANUP, "linkCleanup")) return;
+            if (a == null || a instanceof SettingsActivity) return;
+            long now = System.currentTimeMillis();
+            if (now - lastProductCaptureAt < 2000) return;
+            String t = decorText == null ? "" : decorText;
+            boolean detail = t.contains("anadir a la cesta")
+                    || t.contains("anadir al carrito")
+                    || t.contains("agregar al carrito")
+                    || t.contains("add to cart")
+                    || t.contains("comprar ahora")
+                    || t.contains("buy now");
+            boolean excluded = t.contains("realizar el pedido")
+                    || t.contains("forma de pago")
+                    || t.contains("ofertas del carrito")
+                    || t.contains("articulos seleccionados");
+            if (!detail || excluded) return;
+            lastProductCaptureAt = now;
+            Intent intent = a.getIntent();
+            if (intent == null) return;
+            List<String> texts = new ArrayList<>();
+            if (intent.getData() != null) {
+                texts.add(String.valueOf(intent.getData()));
+            }
+            collectBundleStrings(intent.getExtras(), texts, 0);
+            String goodsId = null;
+            String catId = null;
+            for (String text : texts) {
+                String url = cleanProductUrl(text);
+                if (url != null) {
+                    lastProductUrl = url;
+                    lastProductUrlAt = now;
+                    return;
+                }
+                Matcher gm = Pattern.compile(
+                        "(?:goods_id|goodsId|product_id|productId)"
+                                + "[\"'=: ]+(\\d{5,})").matcher(text);
+                if (goodsId == null && gm.find()) goodsId = gm.group(1);
+                Matcher cm = Pattern.compile(
+                        "(?:cat_id|catId|category_id)"
+                                + "[\"'=: ]+(\\d{2,})").matcher(text);
+                if (catId == null && cm.find()) catId = cm.group(1);
+            }
+            if (goodsId != null) {
+                lastProductUrl = "https://www.shein.com.mx/-p-"
+                        + goodsId
+                        + (catId != null ? "-cat-" + catId : "")
+                        + ".html";
+                lastProductUrlAt = now;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void collectBundleStrings(Bundle bundle,
+            List<String> out, int depth) {
+        if (bundle == null || depth > 3 || out.size() > 200) return;
+        try {
+            for (String key : bundle.keySet()) {
+                Object value = bundle.get(key);
+                if (value instanceof String) {
+                    out.add(key + "=" + value);
+                } else if (value instanceof Number) {
+                    out.add(key + "=" + value);
+                } else if (value instanceof Bundle) {
+                    collectBundleStrings((Bundle) value, out, depth + 1);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Slug from the shared title, like SHEIN's own general link. */
+    private static String slugFromTitle(String clipText) {
+        String first = clipText.split("\\n")[0].trim();
+        if (first.length() < 4 || first.contains("http")) return "";
+        String slug = Normalizer.normalize(first, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^A-Za-z0-9]+", "");
+        if (slug.length() > 120) slug = slug.substring(0, 120);
+        return slug;
+    }
+
+    private static void cleanCopiedProductLink() {
+        try {
+            if (!featureOn(FEATURE_LINK_CLEANUP, "linkCleanup")
+                    || ctx == null) return;
+            ClipboardManager cm = (ClipboardManager)
+                    ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return;
+            ClipData clip = cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence raw = clip.getItemAt(0).coerceToText(ctx);
+            if (raw == null) return;
+            String text = raw.toString();
+            if (text.equals(lastCleanedClip)) return;
+            boolean hasOnelink = ONELINK_URL.matcher(text).find();
+            String general = cleanProductUrl(text);
+            // Only SHEIN product shares: a shortened link, or a
+            // general link buried in extra share text. A plain
+            // link on its own and every other copy stay untouched.
+            boolean shareText = hasOnelink
+                    || (general != null && !text.trim().equals(general));
+            if (!shareText) return;
+            if (general == null && lastProductUrl != null
+                    && System.currentTimeMillis() - lastProductUrlAt
+                            < 10 * 60 * 1000L) {
+                general = lastProductUrl;
+                String slug = slugFromTitle(text);
+                if (!slug.isEmpty() && general.contains("/-p-")) {
+                    general = general.replace("/-p-", "/" + slug + "-p-");
+                }
+            }
+            if (general == null) {
+                // No general link known for this product: leave
+                // only the shortened link, without the title,
+                // promo text or tracking parameters.
+                Matcher m = ONELINK_URL.matcher(text);
+                if (!m.find()) return;
+                String found = m.group();
+                int q = found.indexOf('?');
+                general = q >= 0 ? found.substring(0, q) : found;
+            }
+            lastCleanedClip = general;
+            cm.setPrimaryClip(ClipData.newPlainText("", general));
+            ErrorLog.log("privacidad",
+                    "enlace de producto copiado limpio");
+        } catch (Throwable ignored) {
         }
     }
 

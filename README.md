@@ -108,6 +108,11 @@ Stops third-party tracking inside the app: Google and Meta statistics and advert
 
 </td>
 <td width="50%" valign="top">
+
+🔗 **Link cleanup**
+
+Copies only the product link, without all the extra information, and the link is the general product link, not the shortened link SHEIN generates to track you. It is on by default and can be turned off in the in-app settings.
+
 </td>
 </tr>
 <td width="50%" valign="top">
@@ -259,6 +264,15 @@ Oculta los productos promocionados de abajo en tu perfil y las filas patrocinada
 Detiene el rastreo de terceros dentro de la app: las estadísticas y la publicidad de Google y Meta, y la atribución de AppsFlyer. Viene activado y se puede apagar en los ajustes dentro de la app. No toca tu cuenta, tus pedidos ni el pago, y SHEIN aún puede ver tu actividad en sus propios servidores cuando usas tu cuenta.
 
 </td>
+<td width="50%" valign="top">
+
+🔗 **Link cleanup** (limpieza de links)
+
+Copia únicamente el link de un producto sin copiar toda la información, y el link es el link general del producto, no el link acortado que SHEIN genera para analizarte. Viene activado y se puede apagar en los ajustes dentro de la app.
+
+</td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 🚪 **Leave checkout without the popup** (salir del pago sin popup)

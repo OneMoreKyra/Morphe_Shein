@@ -24,6 +24,7 @@ internal const val FEATURE_NO_TELEMETRY = 1024
 internal const val FEATURE_CHECKOUT_EXIT = 2048
 internal const val FEATURE_SHIPPING_INSURANCE_OFF = 4096
 internal const val FEATURE_CART_PRICE_HISTORY = 8192
+internal const val FEATURE_LINK_CLEANUP = 16384
 
 // Internal patch, not shown in the patch list: merges the extension and
 // starts it from the app's Application.onCreate.
@@ -157,6 +158,19 @@ val noTelemetryPatch =
                 "AppsFlyer statistics and advertising). Your account, " +
                 "orders and payment are not touched.",
         feature = FEATURE_NO_TELEMETRY,
+        category = SECTION_PRIVACY,
+    )
+
+@Suppress("unused")
+val linkCleanupPatch =
+    featurePatch(
+        name = "Link cleanup",
+        description =
+            "Copies only the product link, without all the extra " +
+                "information, and the link is the general product " +
+                "link, not the shortened link SHEIN generates to " +
+                "track you.",
+        feature = FEATURE_LINK_CLEANUP,
         category = SECTION_PRIVACY,
     )
 

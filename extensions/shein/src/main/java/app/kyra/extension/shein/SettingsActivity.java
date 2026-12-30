@@ -218,6 +218,16 @@ public final class SettingsActivity extends Activity {
                     true,
                     "sui_icon_activity", "sui_icon_flashsale");
         }
+        if ((features & SheinExtension.FEATURE_LINK_CLEANUP) != 0) {
+            first = featureToggleRow(featuresCard, first,
+                    SheinExtension.t("Limpieza de links", "Link cleanup"),
+                    "linkCleanup",
+                    SheinExtension.t(
+                            "Al copiar un producto se copia \u00fanicamente el enlace general del producto, sin el t\u00edtulo, sin el texto promocional y sin el enlace acortado de rastreo. Viene activado.",
+                            "Copying a product copies only the general product link, without the title, the promotional text or the shortened tracking link. It is on by default."),
+                    true,
+                    "sui_icon_activity", "sui_icon_flashsale");
+        }
         featuresCard = cartCard;
         first = true;
         if ((features & SheinExtension.FEATURE_CHECKOUT_EXIT) != 0) {
