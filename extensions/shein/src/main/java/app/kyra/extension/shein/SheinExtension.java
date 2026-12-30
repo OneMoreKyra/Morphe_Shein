@@ -2514,7 +2514,7 @@ public final class SheinExtension {
                     return;
                 }
                 Matcher gm = Pattern.compile(
-                        "(?:goods_id|goodsId|product_id|productId)"
+                        "(?:goods_id|goodsId|goods_sn|goodsSn|product_id|productId)"
                                 + "[\"'=: ]+(\\d{5,})").matcher(text);
                 if (goodsId == null && gm.find()) goodsId = gm.group(1);
                 Matcher cm = Pattern.compile(
@@ -2545,7 +2545,7 @@ public final class SheinExtension {
 
     private static void collectBundleStrings(Bundle bundle,
             List<String> out, int depth) {
-        if (bundle == null || depth > 3 || out.size() > 200) return;
+        if (bundle == null || depth > 3 || out.size() > 800) return;
         try {
             java.util.Set<Object> seen = Collections.newSetFromMap(
                     new java.util.IdentityHashMap<Object, Boolean>());
@@ -2570,7 +2570,9 @@ public final class SheinExtension {
         return n.contains("goods") || n.contains("product")
                 || n.contains("catid") || n.contains("cat_id")
                 || n.contains("category") || n.contains("url")
-                || n.contains("link") || n.contains("share");
+                || n.contains("link") || n.contains("share")
+                || n.contains("viewmodel") || n.contains("presenter")
+                || n.contains("detail") || n.contains("model");
     }
 
     /**
@@ -2581,7 +2583,7 @@ public final class SheinExtension {
     private static void collectObjectStrings(Object obj,
             List<String> out, int depth,
             java.util.Set<Object> seen) {
-        if (obj == null || depth > 4 || out.size() > 200) return;
+        if (obj == null || depth > 6 || out.size() > 800) return;
         if (obj instanceof String || obj instanceof Number) return;
         if (!seen.add(obj)) return;
         try {
@@ -2637,7 +2639,7 @@ public final class SheinExtension {
                         continue;
                     }
                     boolean wanted = productFieldName(f.getName());
-                    if (!wanted && depth >= 2) continue;
+                    if (!wanted && depth >= 3) continue;
                     try {
                         f.setAccessible(true);
                         Object value = f.get(obj);
@@ -2656,7 +2658,7 @@ public final class SheinExtension {
                         }
                     } catch (Throwable ignored) {
                     }
-                    if (out.size() > 200) return;
+                    if (out.size() > 800) return;
                 }
             }
         } catch (Throwable ignored) {
@@ -2690,7 +2692,7 @@ public final class SheinExtension {
                 } catch (Throwable ignored) {
                 }
                 collectObjectStrings(fragment, out, 1, seen);
-                if (out.size() > 200) return;
+                if (out.size() > 800) return;
             }
         } catch (Throwable ignored) {
         }
@@ -2748,21 +2750,126 @@ public final class SheinExtension {
                     general = general.replace("/-p-", "/" + slug + "-p-");
                 }
             }
-            if (general == null) {
-                // No general link known: never leave the
-                // shortened tracking link as a fallback. The
-                // clipboard stays exactly as SHEIN copied it.
-                ErrorLog.log("privacidad",
-                        "sin id de producto, no se toco el "
-                                + "portapapeles");
-                return;
+            if (general == null && hasOnelink) {
+                // No id captured: resolve the shortened link
+                // (Kyra approved this) and meanwhile leave only
+                // the bare link, never the title/promo text.
+                Matcher om = ONELINK_URL.matcher(text);
+                String shortLink = om.find() ? om.group() : null;
+                if (shortLink != null) {
+                    int q = shortLink.indexOf('?');
+                    String bare = q >= 0
+                            ? shortLink.substring(0, q) : shortLink;
+                    lastCleanedClip = bare;
+                    cm.setPrimaryClip(
+                            ClipData.newPlainText("", bare));
+                    ErrorLog.log("privacidad",
+                            "solo enlace, sin publicidad");
+                    resolveOnelink(shortLink, bare, text);
+                    return;
+                }
             }
+            if (general == null) return;
             lastCleanedClip = general;
             cm.setPrimaryClip(ClipData.newPlainText("", general));
             ErrorLog.log("privacidad",
                     "enlace general copiado");
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Follow the shortened link's redirects (no cookies, no
+     * session, only the link the user just copied) until the
+     * general product URL, then swap it into the clipboard if
+     * it still holds our bare-link placeholder.
+     */
+    private static void resolveOnelink(final String shortLink,
+            final String bare, final String clipText) {
+        new Thread(new Runnable() {
+            public void run() {
+                String current = shortLink;
+                try {
+                    for (int hop = 0; hop < 8; hop++) {
+                        java.net.HttpURLConnection conn =
+                                (java.net.HttpURLConnection)
+                                        new java.net.URL(current)
+                                                .openConnection();
+                        conn.setInstanceFollowRedirects(false);
+                        conn.setConnectTimeout(6000);
+                        conn.setReadTimeout(6000);
+                        conn.setRequestProperty("User-Agent",
+                                "Mozilla/5.0 (Linux; Android) "
+                                        + "AppleWebKit/537.36");
+                        int code = conn.getResponseCode();
+                        String location =
+                                conn.getHeaderField("Location");
+                        conn.disconnect();
+                        if (location == null || location.isEmpty()) {
+                            break;
+                        }
+                        current = new java.net.URL(
+                                new java.net.URL(current), location)
+                                .toString();
+                        String general = cleanProductUrl(current);
+                        if (general == null) {
+                            Matcher gm = Pattern.compile(
+                                    "(?:goods_id|goodsId|goods_sn"
+                                            + "|goodsSn)[=](\\d{5,})")
+                                    .matcher(current);
+                            if (gm.find()) {
+                                general = "https://www.shein.com.mx"
+                                        + "/-p-" + gm.group(1)
+                                        + ".html";
+                            }
+                        }
+                        if (general != null) {
+                            if (general.contains("/-p-")) {
+                                String slug = slugFromTitle(clipText);
+                                if (!slug.isEmpty()) {
+                                    general = general.replace("/-p-",
+                                            "/" + slug + "-p-");
+                                }
+                            }
+                            final String resolved = general;
+                            main.post(new Runnable() {
+                                public void run() {
+                                    try {
+                                        ClipboardManager cm =
+                                                (ClipboardManager) ctx
+                                                .getSystemService(Context
+                                                .CLIPBOARD_SERVICE);
+                                        if (cm == null
+                                                || !cm.hasPrimaryClip()) {
+                                            return;
+                                        }
+                                        CharSequence now = cm
+                                                .getPrimaryClip()
+                                                .getItemAt(0)
+                                                .coerceToText(ctx);
+                                        if (now != null && bare.equals(
+                                                now.toString().trim())) {
+                                            lastCleanedClip = resolved;
+                                            cm.setPrimaryClip(ClipData
+                                                    .newPlainText("",
+                                                            resolved));
+                                            ErrorLog.log("privacidad",
+                                                    "enlace general "
+                                                            + "resuelto");
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            });
+                            return;
+                        }
+                        if (code < 300 || code >= 400) break;
+                    }
+                } catch (Throwable ignored) {
+                    // Bare link stays: no title, no promo text.
+                }
+            }
+        }).start();
     }
 
     // ---------- automatic coupons ----------
@@ -2952,7 +3059,6 @@ public final class SheinExtension {
                         }
                     }
                     if (!(sheet instanceof ViewGroup)) return;
-                    ViewGroup parent = (ViewGroup) sheet;
                     View existing = parent.findViewWithTag(COUPON_PANEL_TAG);
                     if (existing != null) {
                         couponPanel = existing;
