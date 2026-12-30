@@ -256,8 +256,12 @@ final class CartCheckout {
         insuranceSeenThisCheckout = true;
         List<View> toggles = findRowToggles(row);
         if (toggles.isEmpty()) {
-            insuranceMotivo("responsabilidad de envio vista sin "
-                    + "interruptor usable, se reintenta");
+            // No candidate aligned with the option price (the
+            // info icon on the title line is excluded on
+            // purpose): touch nothing instead of opening
+            // customer service / the explanation.
+            insuranceMotivo("responsabilidad de envio sin circulo "
+                    + "alineado con el importe, no se toca");
             return;
         }
         Boolean checked = checkedState(toggles.get(0), row);
@@ -541,22 +545,44 @@ final class CartCheckout {
         return best;
     }
 
-    /** Toggle candidates in likelihood order. The checkout
-     *  insurance block has a title holder with an info icon (that
-     *  opens the "what is it" explanation) plus one holder per
-     *  insurance option with its check circle. Smallest-first
-     *  picked the info icon, so the explanation kept opening.
-     *  Now: a checked checkable/state_checked control first, then
-     *  any checkable, then the rightmost small clickable (the
-     *  circle sits at the row's right edge, next to the price),
-     *  then other edge clickables; the row itself last. Tiny
-     *  info icons are excluded unless they carry checked state. */
+    /** Toggle candidates in likelihood order, chosen by the
+     *  geometry of the option row. The check circle is a custom
+     *  view with no checked state to read, and the info icon on
+     *  the title line is clickable, small and at the right edge,
+     *  so size/edge ordering tapped the info icon first and
+     *  opened the explanation / customer service. The circle
+     *  sits on the same line as the option price, to its left;
+     *  the info icon sits on the title line. Candidates on the
+     *  title line are excluded, candidates aligned with the
+     *  price come first, and when none aligns the list is empty
+     *  so nothing is touched. A real checked control always
+     *  qualifies. */
     private static List<View> findRowToggles(View row) {
         List<View> all = new ArrayList<>();
         SheinExtension.collectViews(row, all, 0);
         int[] rowLoc = new int[2];
         row.getLocationOnScreen(rowLoc);
         float density = row.getResources().getDisplayMetrics().density;
+        // Title line and price line inside this row, if present.
+        int titleCy = -1;
+        int priceCy = -1;
+        int priceLeft = -1;
+        for (View x : all) {
+            if (!x.isShown() || !(x instanceof TextView)) continue;
+            CharSequence raw = ((TextView) x).getText();
+            if (raw == null) continue;
+            String own = SheinExtension.norm(String.valueOf(raw));
+            int[] loc = new int[2];
+            x.getLocationOnScreen(loc);
+            int cy = loc[1] + x.getHeight() / 2;
+            if (titleCy < 0 && hasInsuranceLabel(own)) titleCy = cy;
+            if (priceCy < 0 && MONEY.matcher(own).find()) {
+                priceCy = cy;
+                priceLeft = loc[0];
+            }
+        }
+        final int fTitleCy = titleCy;
+        final int fPriceCy = priceCy;
         final List<View> candidates = new ArrayList<>();
         for (View x : all) {
             if (x == row || !x.isShown() || !x.isEnabled()) continue;
@@ -577,16 +603,39 @@ final class CartCheckout {
             int[] loc = new int[2];
             x.getLocationOnScreen(loc);
             int cx = loc[0] + x.getWidth() / 2;
+            int cy = loc[1] + x.getHeight() / 2;
             boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.65f;
             boolean leftEdge = cx <= rowLoc[0] + row.getWidth() * 0.18f;
             if (!rightEdge && !leftEdge && !checkedControl) continue;
+            if (!checkedControl && !(x instanceof Checkable)) {
+                // Geometry gate: never the title-line icon.
+                if (fPriceCy >= 0) {
+                    int band = (int) Math.max(24 * density,
+                            x.getHeight());
+                    if (Math.abs(cy - fPriceCy) > band) continue;
+                    if (fTitleCy >= 0
+                            && Math.abs(cy - fTitleCy)
+                                    < Math.abs(cy - fPriceCy)) {
+                        continue;
+                    }
+                    // The circle is left of its price, not past it.
+                    if (priceLeft > 0 && cx > priceLeft
+                            + row.getWidth() * 0.30f) {
+                        continue;
+                    }
+                } else if (fTitleCy >= 0
+                        && Math.abs(cy - fTitleCy)
+                                <= 18 * density) {
+                    continue;
+                }
+            }
             candidates.add(x);
         }
         java.util.Collections.sort(candidates,
                 new java.util.Comparator<View>() {
                     public int compare(View p, View q) {
-                        int sp = toggleScore(row, p);
-                        int sq = toggleScore(row, q);
+                        int sp = toggleScore(row, p, fPriceCy);
+                        int sq = toggleScore(row, q, fPriceCy);
                         if (sp != sq) return Integer.compare(sq, sp);
                         int[] lp = new int[2];
                         int[] lq = new int[2];
@@ -600,7 +649,6 @@ final class CartCheckout {
                                 q.getWidth() * q.getHeight());
                     }
                 });
-        if (row.isClickable()) candidates.add(row);
         return candidates;
     }
 
@@ -616,6 +664,10 @@ final class CartCheckout {
     }
 
     private static int toggleScore(View row, View x) {
+        return toggleScore(row, x, -1);
+    }
+
+    private static int toggleScore(View row, View x, int priceCy) {
         int score = 0;
         if (x instanceof Checkable) {
             score += 40;
@@ -630,6 +682,13 @@ final class CartCheckout {
         int cx = loc[0] + x.getWidth() / 2;
         if (cx >= rowLoc[0] + row.getWidth() * 0.85f) score += 20;
         else if (cx >= rowLoc[0] + row.getWidth() * 0.65f) score += 10;
+        if (priceCy >= 0) {
+            int cy = loc[1] + x.getHeight() / 2;
+            float density = row.getResources()
+                    .getDisplayMetrics().density;
+            int off = (int) (Math.abs(cy - priceCy) / density);
+            score += Math.max(0, 60 - off * 2);
+        }
         return score;
     }
 
