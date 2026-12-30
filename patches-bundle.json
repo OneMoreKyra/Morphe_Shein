@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T15:53:25",
-  "description": "## [1.7.0-dev.32](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.31...v1.7.0-dev.32) (2026-12-30)\n\n### Features\n\n* the coupon tester now shows the current state of the coupon batch it is trying for you ([4928150](https://github.com/OneMoreKyra/Morphe_Shein/commit/49281507715bdb0a51aa6e6aca6f76ec4df54b7e))\n\n### Bug Fixes\n\n* checkout loop that kept opening customer service after turning off shipping protection ([bf24009](https://github.com/OneMoreKyra/Morphe_Shein/commit/bf24009042a9736a91578265e636cefccb2a04c7))\n* general improvements to the link cleaner ([3cd6651](https://github.com/OneMoreKyra/Morphe_Shein/commit/3cd665156f9963948c2d6967fb2dc25bbab1786b))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.32/patches-1.7.0-dev.32.mpp",
+  "created_at": "2026-12-30T16:11:38",
+  "description": "## [1.7.0-dev.33](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.32...v1.7.0-dev.33) (2026-12-30)\n\n### Features\n\n* coupons are now tried directly in the checkout, without opening the coupon sheet: you see the state of each code right there while it is tried ([49cf5b0](https://github.com/OneMoreKyra/Morphe_Shein/commit/49cf5b0c28f094267af0f96ac1c8cba96c481835))\n\n### Bug Fixes\n\n* customer service no longer opens once when entering checkout while turning off shipping protection ([b905f63](https://github.com/OneMoreKyra/Morphe_Shein/commit/b905f638e3756910025c63e423f81885cfc3dbcb))\n* the double link that was copied to your clipboard when you had the link cleanup feature on ([db9c4eb](https://github.com/OneMoreKyra/Morphe_Shein/commit/db9c4eb4d1e10b36bdddf9899e595c5ceab66591))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.33/patches-1.7.0-dev.33.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.32"
+  "version": "1.7.0-dev.33"
 }
