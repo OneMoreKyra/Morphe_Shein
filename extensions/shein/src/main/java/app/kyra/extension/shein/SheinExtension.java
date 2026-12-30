@@ -426,6 +426,14 @@ public final class SheinExtension {
         }
         if ("priceTrackBg".equals(key)) {
             if (value) {
+                // First check soon after turning it on, then at
+                // the chosen interval; never a whole interval of
+                // silence before the first one.
+                if (p != null) {
+                    p.edit().putLong("priceTrackNextAt",
+                            System.currentTimeMillis() + 120000L)
+                            .apply();
+                }
                 schedulePriceTracking();
             } else {
                 cancelPriceTracking();
@@ -612,7 +620,12 @@ public final class SheinExtension {
             p.edit().putInt("priceTrackHours", hours)
                     .putString("priceNotifyMode", mode).apply();
         }
-        if (pref("priceTrackBg", false)) schedulePriceTracking();
+        if (pref("priceTrackBg", false)) {
+            // Interval may have changed: rebuild the periodic job,
+            // but never push an already-due check further away.
+            if (p != null) p.edit().remove("priceTrackJobHours").apply();
+            schedulePriceTracking();
+        }
     }
 
     private static PendingIntent priceAlarmIntent(Context c) {
@@ -623,22 +636,100 @@ public final class SheinExtension {
                         | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /**
+     * Keep the background price check scheduled. The next check
+     * time is persisted, so opening the app, rebooting or updating
+     * never pushes it a whole interval further away (that was why
+     * a whole day could pass with no check at all). A persisted
+     * periodic job is the main mechanism, like other apps that
+     * work in the background; an alarm at the same persisted time
+     * is the backup, and an overdue check runs at once, still
+     * with no UI and nothing to tap.
+     */
     static void schedulePriceTracking() {
         Context c = ctx;
-        if (c == null) return;
+        if (c == null || !pref("priceTrackBg", false)) return;
+        SharedPreferences p = prefs;
+        long now = System.currentTimeMillis();
+        long interval = priceTrackHours() * 3600000L;
+        long next = p == null ? 0 : p.getLong("priceTrackNextAt", 0);
+        boolean overdue = next > 0 && next <= now;
+        if (next <= 0) {
+            next = now + interval;
+            if (p != null) {
+                p.edit().putLong("priceTrackNextAt", next).apply();
+            }
+        }
+        schedulePeriodicPriceJob(c);
         try {
             AlarmManager am = (AlarmManager) c.getSystemService(
                     Context.ALARM_SERVICE);
-            if (am == null) return;
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis()
-                            + priceTrackHours() * 3600000L,
-                    priceAlarmIntent(c));
-            ErrorLog.log("carrito", "rastreo en segundo plano: "
-                    + "proxima revision en " + priceTrackHours() + " h");
+            if (am != null) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                        overdue ? now + 60000L : next,
+                        priceAlarmIntent(c));
+            }
         } catch (Throwable t) {
-            ErrorLog.log("carrito",
-                    "rastreo en segundo plano: no se pudo programar");
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "alarma no programada ("
+                    + t.getClass().getSimpleName() + ")");
+        }
+        if (overdue) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "revision vencida, se revisa ahora");
+            if (p != null) {
+                p.edit().putLong("priceTrackNextAt", now + interval)
+                        .apply();
+            }
+            enqueuePriceCheckJob(c);
+        } else {
+            long mins = Math.max(1, (next - now) / 60000L);
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "proxima revision en " + mins + " min");
+        }
+    }
+
+    /** Persisted periodic job: survives reboot and app updates. */
+    private static void schedulePeriodicPriceJob(Context c) {
+        try {
+            SharedPreferences p = prefs;
+            int hours = priceTrackHours();
+            android.app.job.JobScheduler scheduler =
+                    (android.app.job.JobScheduler) c.getSystemService(
+                            Context.JOB_SCHEDULER_SERVICE);
+            if (scheduler == null) return;
+            boolean already = scheduler.getPendingJob(7712415) != null
+                    && p != null
+                    && p.getInt("priceTrackJobHours", 0) == hours;
+            if (already) return;
+            long interval = hours * 3600000L;
+            long flex = Math.min(interval / 4, 15 * 60 * 1000L);
+            android.app.job.JobInfo job =
+                    new android.app.job.JobInfo.Builder(7712415,
+                            new android.content.ComponentName(c,
+                                    PriceTrackJobService.class))
+                            .setRequiredNetworkType(
+                                    android.app.job.JobInfo
+                                            .NETWORK_TYPE_ANY)
+                            .setPeriodic(interval, flex)
+                            .setPersisted(true)
+                            .build();
+            if (scheduler.schedule(job)
+                    == android.app.job.JobScheduler.RESULT_SUCCESS) {
+                if (p != null) {
+                    p.edit().putInt("priceTrackJobHours", hours)
+                            .apply();
+                }
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "trabajo periodico cada " + hours + " h");
+            } else {
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "trabajo periodico rechazado");
+            }
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "trabajo periodico no programado ("
+                    + t.getClass().getSimpleName() + ")");
         }
     }
 
@@ -649,6 +740,18 @@ public final class SheinExtension {
             AlarmManager am = (AlarmManager) c.getSystemService(
                     Context.ALARM_SERVICE);
             if (am != null) am.cancel(priceAlarmIntent(c));
+            android.app.job.JobScheduler scheduler =
+                    (android.app.job.JobScheduler) c.getSystemService(
+                            Context.JOB_SCHEDULER_SERVICE);
+            if (scheduler != null) {
+                scheduler.cancel(7712414);
+                scheduler.cancel(7712415);
+            }
+            SharedPreferences p = prefs;
+            if (p != null) {
+                p.edit().remove("priceTrackNextAt")
+                        .remove("priceTrackJobHours").apply();
+            }
             ErrorLog.log("carrito",
                     "rastreo en segundo plano: desactivado");
         } catch (Throwable ignored) {
@@ -662,6 +765,9 @@ public final class SheinExtension {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
         if (!pref("priceTrackBg", false)) return;
+        long now = System.currentTimeMillis();
+        prefs.edit().putLong("priceTrackNextAt",
+                now + priceTrackHours() * 3600000L).apply();
         schedulePriceTracking();
         enqueuePriceCheckJob(c);
     }
@@ -714,7 +820,9 @@ public final class SheinExtension {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
         if (fresh) {
-            prefs.edit().putInt("priceTrackRetries", 0).apply();
+            prefs.edit().putInt("priceTrackRetries", 0)
+                    .putLong("priceTrackLastAt",
+                            System.currentTimeMillis()).apply();
             return;
         }
         if (!pref("priceTrackBg", false)) return;

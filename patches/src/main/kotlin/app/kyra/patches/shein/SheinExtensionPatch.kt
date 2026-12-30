@@ -297,6 +297,12 @@ internal val settingsActivityPatch =
                     "android.intent.action.BOOT_COMPLETED",
                 )
                 priceFilter.appendChild(priceBoot)
+                val priceReplaced = document.createElement("action")
+                priceReplaced.setAttribute(
+                    "android:name",
+                    "android.intent.action.MY_PACKAGE_REPLACED",
+                )
+                priceFilter.appendChild(priceReplaced)
                 val priceAlarm = document.createElement("action")
                 priceAlarm.setAttribute(
                     "android:name", "app.kyra.shein.PRICE_ALARM",

@@ -376,8 +376,8 @@ public final class SettingsActivity extends Activity {
                             "Background price tracking"),
                     "priceTrackBg",
                     SheinExtension.t(
-                            "Revisa los precios de tu carrito solo, cada cierto tiempo, y te avisa seg\u00fan elijas. Android no deja hacerlo invisible: concede a SHEIN mostrar sobre otras apps para que revise solo, o te llegar\u00e1 una notificaci\u00f3n para tocar. Tu tel\u00e9fono puede retrasarlo si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
-                            "Checks your cart prices by itself, every so often, and notifies you as you choose. Android does not allow this invisibly: allow SHEIN to display over other apps so it checks on its own, or you will get a notification to tap. Your phone may delay it if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."),
+                            "Revisa los precios de tu carrito solo, cada cierto tiempo, en segundo plano y sin abrir la app, y te avisa seg\u00fan elijas. No necesitas conceder ning\u00fan permiso especial. Tu tel\u00e9fono puede retrasarlo si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
+                            "Checks your cart prices by itself, every so often, in the background without opening the app, and notifies you as you choose. You do not need to grant any special permission. Your phone may delay it if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."),
                     false);
             LinearLayout priceBtnRow = new LinearLayout(this);
             priceBtnRow.setOrientation(LinearLayout.HORIZONTAL);

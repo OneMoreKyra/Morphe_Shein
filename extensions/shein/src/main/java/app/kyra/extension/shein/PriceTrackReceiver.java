@@ -16,7 +16,9 @@ public final class PriceTrackReceiver extends BroadcastReceiver {
         try {
             SheinExtension.init(context);
             String action = intent == null ? "" : intent.getAction();
-            if ("android.intent.action.BOOT_COMPLETED".equals(action)) {
+            if ("android.intent.action.BOOT_COMPLETED".equals(action)
+                    || "android.intent.action.MY_PACKAGE_REPLACED"
+                            .equals(action)) {
                 if (SheinExtension.pref("priceTrackBg", false)) {
                     SheinExtension.schedulePriceTracking();
                 }
