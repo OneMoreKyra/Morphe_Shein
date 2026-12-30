@@ -2268,6 +2268,51 @@ final class CartCheckout {
         }
     }
 
+    /** Status bar height, so added pages never slide under it. */
+    private static int statusBarHeight(Activity a) {
+        try {
+            int id = a.getResources().getIdentifier(
+                    "status_bar_height", "dimen", "android");
+            if (id > 0) {
+                return a.getResources().getDimensionPixelSize(id);
+            }
+        } catch (Throwable ignored) {
+        }
+        return (int) (24 * a.getResources()
+                .getDisplayMetrics().density);
+    }
+
+    /** Gear at the top right: mod settings, cart section. */
+    private static TextView settingsGear(final Activity a,
+                                         float density) {
+        TextView gear = new TextView(a);
+        gear.setText("\u2699");
+        gear.setTextSize(22);
+        gear.setTextColor(0xFF222222);
+        gear.setGravity(Gravity.CENTER);
+        int pad = (int) (16 * density);
+        gear.setPadding(pad, (int) (6 * density), pad,
+                (int) (6 * density));
+        gear.setClickable(true);
+        gear.setContentDescription(SheinExtension.t(
+                "Ajustes del carrito", "Cart settings"));
+        gear.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    android.content.Intent intent =
+                            new android.content.Intent(
+                                    a, SettingsActivity.class);
+                    // 04 Cart and checkout, where price
+                    // tracking lives.
+                    intent.putExtra("initialTab", 4);
+                    a.startActivity(intent);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+        return gear;
+    }
+
     /** Product list: selected first, then the rest. */
     private static void openHistoryList(final Activity a,
                                         final View decor) {
@@ -2306,6 +2351,7 @@ final class CartCheckout {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
         page.setClickable(true);
+        page.setPadding(0, statusBarHeight(a), 0, 0);
 
         LinearLayout header = new LinearLayout(a);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -2330,7 +2376,9 @@ final class CartCheckout {
         headerTitle.setTextSize(17);
         headerTitle.setTextColor(0xFF222222);
         headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        header.addView(headerTitle);
+        header.addView(headerTitle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(settingsGear(a, density));
         page.addView(header);
         page.addView(divider(a, density));
 
@@ -2558,6 +2606,7 @@ final class CartCheckout {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
         page.setClickable(true);
+        page.setPadding(0, statusBarHeight(a), 0, 0);
 
         LinearLayout header = new LinearLayout(a);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -2580,7 +2629,9 @@ final class CartCheckout {
         headerTitle.setTextSize(17);
         headerTitle.setTextColor(0xFF222222);
         headerTitle.setTypeface(null, android.graphics.Typeface.BOLD);
-        header.addView(headerTitle);
+        header.addView(headerTitle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(settingsGear(a, density));
         page.addView(header);
         page.addView(divider(a, density));
 

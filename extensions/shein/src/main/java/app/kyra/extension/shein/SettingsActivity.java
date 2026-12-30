@@ -627,7 +627,10 @@ public final class SettingsActivity extends Activity {
         footer.setPadding(dp(16), dp(4), dp(16), 0);
         content.addView(footer);
 
-        selectTab(0);
+        int initialTab = getIntent() != null
+                ? getIntent().getIntExtra("initialTab", 0) : 0;
+        selectTab(Math.max(0,
+                Math.min(sections.size() - 1, initialTab)));
         setContentView(root);
     }
 
