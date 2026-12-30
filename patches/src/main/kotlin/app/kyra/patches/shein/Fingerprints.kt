@@ -99,3 +99,32 @@ object CopyTxtToClipboardFingerprint : Fingerprint(
             "Ljava/lang/String;",
         ),
 )
+
+// Verified against SHEIN 15.0.1 (2851) classes3.dex:
+// RequestBuilder.h/g are the send entry points every request
+// built by the app goes through (f delegates to g). Hooking
+// here sees the route and parameters before the app sends,
+// like rewriting request data at the setter in other bundles.
+object RequestSendClassFingerprint : Fingerprint(
+    definingClass = "Lcom/zzkko/base/network/base/RequestBuilder;",
+    name = "h",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Lio/reactivex/internal/operators/observable/ObservableSubscribeOn;",
+    parameters =
+        listOf(
+            "Ljava/lang/Class;",
+            "Lcom/zzkko/base/network/api/NetworkResultHandler;",
+        ),
+)
+
+object RequestSendTypeFingerprint : Fingerprint(
+    definingClass = "Lcom/zzkko/base/network/base/RequestBuilder;",
+    name = "g",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters =
+        listOf(
+            "Ljava/lang/reflect/Type;",
+            "Lcom/zzkko/base/network/api/NetworkResultHandler;",
+        ),
+)

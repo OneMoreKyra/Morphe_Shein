@@ -39,6 +39,23 @@ internal val sheinExtensionPatch =
                 0,
                 "invoke-static { p0 }, $EXTENSION_CLASS->init(Landroid/content/Context;)V",
             )
+
+            // Network route: every request SHEIN builds passes
+            // through here before it is sent, so checkout and
+            // coupon parameters can be read/rewritten without
+            // touching the screen. Route and parameter names
+            // only are logged; session values never are.
+            val networkHook =
+                "invoke-static { p0, p1, p2 }, " +
+                    "Lapp/kyra/extension/shein/NetworkHook;" +
+                    "->onRequest(Ljava/lang/Object;" +
+                    "Ljava/lang/Object;Ljava/lang/Object;)V"
+            RequestSendClassFingerprint.method.addInstructions(
+                0, networkHook,
+            )
+            RequestSendTypeFingerprint.method.addInstructions(
+                0, networkHook,
+            )
         }
     }
 
