@@ -245,6 +245,20 @@ final class CartCheckout {
 
     private static void handleShippingInsurance(Activity a, final View decor) {
         if (insuranceDoneThisCheckout) return;
+        // Network route already removed it in the checkout
+        // calculation request: never tap the screen as well,
+        // that tap is what opened customer service on re-entry.
+        long rewrittenAt = NetworkHook.insuranceRewrittenAt();
+        if (rewrittenAt > 0
+                && System.currentTimeMillis() - rewrittenAt
+                        < 10 * 60 * 1000L) {
+            insuranceVerifiedOff = true;
+            insuranceDoneThisCheckout = true;
+            ErrorLog.log("checkout",
+                    "responsabilidad desactivada por red, "
+                            + "sin tocar la pantalla");
+            return;
+        }
         View row = findInsuranceRow(decor);
         if (row == null) {
             // Row may render late or below the fold; keep trying on
@@ -363,6 +377,21 @@ final class CartCheckout {
             public void run() {
                 try {
                     if (insuranceDoneThisCheckout) return;
+                    // Total first: if it already dropped, the
+                    // protection is off even if the explanation
+                    // also opened; never retry into customer
+                    // service after a proven drop.
+                    double afterFirst = totalAmount(decor);
+                    if (totalBefore > 0 && afterFirst > 0
+                            && afterFirst < totalBefore) {
+                        insuranceVerifiedOff = true;
+                        insuranceDoneThisCheckout = true;
+                        closeInsuranceExplanation(decor);
+                        ErrorLog.log("checkout",
+                                "total bajo tras desactivar la "
+                                        + "responsabilidad");
+                        return;
+                    }
                     if (closeInsuranceExplanation(decor)) {
                         insuranceMotivo("responsabilidad de envio: "
                                 + "se abrio la explicacion, "

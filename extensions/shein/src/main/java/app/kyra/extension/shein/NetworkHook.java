@@ -39,6 +39,9 @@ public final class NetworkHook {
     private static volatile Object checkoutParseClass;
     private static volatile Map<String, Object> checkoutParams;
     private static volatile boolean insuranceRewrittenLogged;
+    private static volatile long insuranceRewrittenAt;
+    private static volatile boolean aliveLogged;
+    private static volatile boolean unknownRouteLogged;
     private static volatile boolean replaying;
 
     private static final String[] POP_ROUTES = {
@@ -53,8 +56,23 @@ public final class NetworkHook {
             Object handler) {
         try {
             if (builder == null || replaying) return;
+            if (!aliveLogged) {
+                aliveLogged = true;
+                ErrorLog.log("red",
+                        "interceptor de red activo");
+            }
             String path = pathOf(builder);
-            if (path == null) return;
+            if (path == null) {
+                if (!unknownRouteLogged) {
+                    unknownRouteLogged = true;
+                    ErrorLog.log("red",
+                            "interceptor activo, ruta no "
+                                    + "reconocida en "
+                                    + builder.getClass()
+                                            .getSimpleName());
+                }
+                return;
+            }
             Map<String, Object> params = paramsOf(builder);
             boolean checkout = path.contains("/checkout/");
             boolean coupon = path.contains("coupon");
@@ -62,7 +80,7 @@ public final class NetworkHook {
             if (checkout || coupon || pop) {
                 logRoute(path, params);
             }
-            if (path.endsWith("/checkout/checkout")) {
+            if (path.contains("/checkout/checkout")) {
                 checkoutBuilder = builder;
                 checkoutHandler = handler;
                 checkoutParseClass = parseType;
@@ -82,6 +100,10 @@ public final class NetworkHook {
                             changed = true;
                         }
                     }
+                    if (changed) {
+                        insuranceRewrittenAt =
+                                System.currentTimeMillis();
+                    }
                     if (changed && !insuranceRewrittenLogged) {
                         insuranceRewrittenLogged = true;
                         ErrorLog.log("checkout",
@@ -91,7 +113,7 @@ public final class NetworkHook {
                     }
                 }
             }
-            if (path.endsWith("/checkout/choose_coupon")
+            if (path.contains("/checkout/choose_coupon")
                     && params != null) {
                 couponBuilder = builder;
                 couponHandler = handler;
@@ -126,42 +148,129 @@ public final class NetworkHook {
         ErrorLog.log("red", "peticion " + line);
     }
 
+    static long insuranceRewrittenAt() {
+        return insuranceRewrittenAt;
+    }
+
+    /** All non-static fields, walking the class hierarchy. */
+    private static List<Field> allFields(Class<?> cls) {
+        List<Field> out = new ArrayList<>();
+        for (Class<?> c = cls; c != null
+                && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers())) {
+                    out.add(f);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Normalise a route: full URL, no leading slash, query. */
+    private static String normalisePath(String s) {
+        if (s == null) return null;
+        String v = s.trim();
+        if (v.isEmpty() || v.contains(" ")
+                || v.length() > 300) {
+            return null;
+        }
+        int scheme = v.indexOf("://");
+        if (scheme >= 0) {
+            int slash = v.indexOf('/', scheme + 3);
+            if (slash < 0) return null;
+            v = v.substring(slash);
+        }
+        int q = v.indexOf('?');
+        if (q >= 0) v = v.substring(0, q);
+        int h = v.indexOf('#');
+        if (h >= 0) v = v.substring(0, h);
+        if (!v.startsWith("/")) v = "/" + v;
+        if (v.length() < 4 || !v.contains("/")) return null;
+        // Route-shaped only: word chars, slash, dash, dot.
+        if (!v.matches("/[A-Za-z0-9_\\-./]+")) return null;
+        return v;
+    }
+
+    private static int pathScore(String path) {
+        int score = 0;
+        String[] known = {"/checkout/", "coupon", "/cart",
+                "/order/", "popup", "/pop/", "/user/",
+                "/trade/", "/event/", "/common/"};
+        for (String k : known) {
+            if (path.contains(k)) score += 10;
+        }
+        if (path.contains("/checkout/checkout")) score += 20;
+        if (path.contains("choose_coupon")) score += 20;
+        // Prefer a real route over a long asset/file string.
+        if (path.endsWith(".html") || path.endsWith(".png")
+                || path.endsWith(".jpg")
+                || path.endsWith(".js")) {
+            score -= 20;
+        }
+        return score;
+    }
+
     /** Path from whichever String field holds it (dynamic). */
     private static String pathOf(Object builder) {
         String best = null;
-        for (Field f : builder.getClass().getDeclaredFields()) {
+        int bestScore = Integer.MIN_VALUE;
+        for (Field f : allFields(builder.getClass())) {
             if (f.getType() != String.class) continue;
             try {
                 f.setAccessible(true);
                 Object v = f.get(builder);
                 if (!(v instanceof String)) continue;
-                String s = (String) v;
-                if (s.startsWith("/") && s.length() > 3
-                        && !s.contains(" ")) {
-                    if (best == null || s.length() > best.length()) {
-                        best = s;
-                    }
+                String path = normalisePath((String) v);
+                if (path == null) continue;
+                int score = pathScore(path);
+                if (score > bestScore
+                        || (score == bestScore && best != null
+                                && path.length()
+                                        < best.length())) {
+                    best = path;
+                    bestScore = score;
                 }
             } catch (Throwable ignored) {
             }
         }
-        return best;
+        return bestScore > 0 ? best : null;
     }
 
-    /** Parameter map: the HashMap field (headers are concurrent). */
+    /** Parameter map: scored by known parameter names. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> paramsOf(Object builder) {
         Map<String, Object> best = null;
-        for (Field f : builder.getClass().getDeclaredFields()) {
-            if (f.getType() != HashMap.class) continue;
+        int bestScore = Integer.MIN_VALUE;
+        for (Field f : allFields(builder.getClass())) {
+            if (!Map.class.isAssignableFrom(f.getType())) {
+                continue;
+            }
             try {
                 f.setAccessible(true);
                 Object v = f.get(builder);
-                if (v instanceof Map) {
-                    Map<String, Object> m = (Map<String, Object>) v;
-                    if (best == null || m.size() > best.size()) {
-                        best = m;
+                if (!(v instanceof Map)) continue;
+                Map<String, Object> m =
+                        (Map<String, Object>) v;
+                int score = m.size();
+                for (Object k : m.keySet()) {
+                    String key = String.valueOf(k);
+                    if (key.equals("coupon_code")
+                            || key.equals("is_use_insurance")
+                            || key.equals(
+                                    "use_insurance_for_param")) {
+                        score += 100;
+                    } else if (key.matches("[a-z][a-z0-9_]*")) {
+                        score += 2;
+                    } else {
+                        // Header-shaped keys (X-..., Camel-Case)
+                        // are not the parameter map.
+                        score -= 5;
                     }
+                }
+                if (score > bestScore) {
+                    best = m;
+                    bestScore = score;
                 }
             } catch (Throwable ignored) {
             }
@@ -261,11 +370,7 @@ public final class NetworkHook {
             if (ctor == null) return null;
             ctor.setAccessible(true);
             Object copy = ctor.newInstance(0);
-            for (Field f : cls.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(
-                        f.getModifiers())) {
-                    continue;
-                }
+            for (Field f : allFields(cls)) {
                 try {
                     f.setAccessible(true);
                     Object v = f.get(template);
@@ -285,15 +390,19 @@ public final class NetworkHook {
     }
 
     private static void setPath(Object builder, String path) {
-        for (Field f : builder.getClass().getDeclaredFields()) {
+        for (Field f : allFields(builder.getClass())) {
             if (f.getType() != String.class) continue;
             try {
                 f.setAccessible(true);
                 Object v = f.get(builder);
-                if (v instanceof String
-                        && ((String) v).startsWith("/checkout/")) {
-                    f.set(builder, path);
-                    return;
+                if (v instanceof String) {
+                    String current =
+                            normalisePath((String) v);
+                    if (current != null
+                            && current.contains("/checkout/")) {
+                        f.set(builder, path);
+                        return;
+                    }
                 }
             } catch (Throwable ignored) {
             }
