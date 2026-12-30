@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
 // Pure Java (no Android/Xposed deps): usable from module app and from SHEIN process.
-// Only public pages verified fetchable without login/captcha; blocked sources are skipped, never bypassed.
+// Only pages verified fetchable without login/captcha; blocked sources are skipped, never bypassed.
 public final class CouponFetcher {
  public static final String[][] SOURCES={
   {"promocupon.com.mx","https://www.promocupon.com.mx/cupones-descuento/shein"},

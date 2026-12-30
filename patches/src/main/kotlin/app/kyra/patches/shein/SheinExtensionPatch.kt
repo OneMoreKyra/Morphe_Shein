@@ -86,7 +86,11 @@ internal fun featurePatch(
 val automaticCouponsPatch =
     featurePatch(
         name = "Automatic coupons",
-        description = "Tries coupon codes from public pages at checkout and keeps the one that saves the most.",
+        description =
+            "When you open checkout, the available codes are tried " +
+                "for you, each one shown live in the coupon sheet " +
+                "with its result, and the one that saves you the " +
+                "most is kept. You can also add your own codes.",
         feature = FEATURE_COUPONS,
         category = SECTION_COUPONS,
     )
@@ -104,7 +108,12 @@ val dailyRewardsPatch =
 val hideRewardWidgetPopupsPatch =
     featurePatch(
         name = "Hide reward and widget popups",
-        description = "Skips the \"you earned points\" and \"add our widget\" popups and the floating offers.",
+        description =
+            "Skips the \"you earned points\" and \"add our widget\" " +
+                "popups and the floating offers. Same as the " +
+                "previous one: SHEIN actively adds new popups and " +
+                "I have not found a way to block only the " +
+                "advertising globally yet.",
         feature = FEATURE_REWARD_WIDGET_POPUPS,
         category = SECTION_POPUPS,
     )
@@ -127,6 +136,7 @@ val customizeHomeProfilePatch =
                 "inside them, editing on a real capture of your own app.",
         feature = FEATURE_CUSTOMIZE,
         category = SECTION_CUSTOMIZATION,
+        default = false,
     )
 
 @Suppress("unused")

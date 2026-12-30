@@ -30,12 +30,14 @@ Shop without popups interrupting you, with automatic coupons and daily rewards.
 
 Promotional popups no longer interrupt your shopping: gift and credit offers, prize wheels, club and saver invitations, timed campaigns and the offer sheets that pop up over your cart and checkout are closed for you, wherever they appear. Login, payment and other dialogs you actually need are left alone.
 
+Some popups still show up because of how SHEIN handles them; I am actively working on them.
+
 </td>
 <td width="50%" valign="top">
 
 🎟️ **Automatic coupons**
 
-When you open the coupon sheet at checkout, available coupon codes from public pages are tried for you, each one shown live in the sheet with its result, and the one that saves you the most is kept. You can also add your own codes.
+When you open checkout, the available codes are tried for you, each one shown live in the coupon sheet with its result, and the one that saves you the most is kept. You can also add your own codes.
 
 </td>
 </tr>
@@ -52,6 +54,8 @@ Claim the daily check-in, points and game rewards automatically while you are on
 🙈 **Hide reward and widget popups**
 
 Skip the "you earned points" and "add our widget" popups, plus the floating offers that follow you around the app.
+
+Same as the previous one: SHEIN actively adds new popups and I have not found a way to block only the advertising globally yet.
 
 </td>
 </tr>
@@ -76,7 +80,7 @@ A "Morphe SHEIN" entry on SHEIN's settings screen opens the mod settings, where 
 
 🎨 **Customize home and profile**
 
-Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel. You can also hide single buttons inside a section, like just Customer service, without removing the whole row. **Unstable:** the profile part is still being tested and may look odd depending on your account or SHEIN version; you can turn it off in the in-app settings.
+Hide and reorder the sections of your home and profile screens, editing them on a real capture of your own app, just like rearranging your phone's quick panel. You can also hide single buttons inside a section, like just Customer service, without removing the whole row. **Unstable:** the profile part is still being tested and may look odd depending on your account or SHEIN version; you can turn it off in the in-app settings. It is not enabled by default when patching; turn it on only if you want it.
 
 </td>
 <td width="50%" valign="top">
@@ -135,13 +139,13 @@ The paid "refund if your parcel is lost or damaged" extra starts unchecked at ch
 
 📈 **Cart price history**
 
-A "History" button at the top of your cart opens the list of your items, with the selected ones first. Each item opens its own page with a chart and statistics (start, now, lowest, highest, change and percentage), styled like SHEIN itself. It is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and each product's history can be deleted from its page. You can also turn on **Background price tracking** in the Cart and checkout section of the in-app settings and customize it: how often it checks (1, 3, 6, 12 or 24 hours) and whether it notifies price drops, rises, both, only a historic low, or nothing. Checks run in the background without opening the app or your cart, and you are only notified when a price changes, as chosen above. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens.
+A "History" button at the top of your cart opens the list of your items, with the selected ones first. Each item opens its own page with a chart and statistics (start, now, lowest, highest, change and percentage) is stored only on your phone, nothing is sent anywhere, and recording starts the day you install this version. It is on by default, can be turned off in the in-app settings, and each product's history can be deleted from its page. You can also turn on **Background price tracking** in the Cart and checkout section of the in-app settings and customize it: how often it checks (1, 3, 6, 12 or 24 hours) and whether it notifies price drops, rises, both, only a historic low, or nothing. Checks run in the background without opening the app or your cart, and you are only notified when a price changes, as chosen above. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens.
 
 </td>
 </tr>
 </table>
 
-Patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
+Most patches are enabled by default; pick only the ones you want when patching, and fine-tune them later from the in-app settings.
 
 ### How to use
 
@@ -187,12 +191,14 @@ This project is not affiliated with SHEIN or Morphe. Use it at your own risk.
 
 Las promociones ya no interrumpen tus compras: ofertas de regalo y crédito, ruletas de premios, invitaciones a clubes, campañas con cuenta atrás y las hojas de oferta que saltan sobre tu carrito y al pagar se cierran solas, salgan donde salgan. Los diálogos que sí necesitas, como iniciar sesión o pagar, no se tocan.
 
+Algunos popups siguen apareciendo por la forma en la que shein los maneja, estoy trabajando activamente en ellos
+
 </td>
 <td width="50%" valign="top">
 
 🎟️ **Automatic coupons** (cupones automáticos)
 
-Al abrir la hoja de cupones al pagar, se prueban por ti los códigos disponibles en páginas públicas, cada uno visible en la hoja con su resultado en vivo, y se queda el que más te ahorre. También puedes añadir tus propios códigos.
+Al abrir el checkout se prueban por ti los códigos disponibles, cada uno visible en la hoja con su resultado en vivo, y se queda el que más te ahorre. También puedes añadir tus propios códigos.
 
 </td>
 </tr>
@@ -209,6 +215,8 @@ Reclama automáticamente el check-in diario, los puntos y las recompensas de los
 🙈 **Hide reward and widget popups** (sin popups de recompensas ni de widget)
 
 Salta los popups de "ganaste puntos" y "agrega nuestro widget", además de las ofertas flotantes que te siguen por la app.
+
+Lo mismo que con el anterior, shein activamente añade popups nuevos y aun no encuentro forma de bloquear globalmente solo a la publicidad
 
 </td>
 </tr>
@@ -233,7 +241,7 @@ Una entrada "Morphe SHEIN" en la pantalla de ajustes de SHEIN abre los ajustes d
 
 🎨 **Customize home and profile** (inicio y perfil a tu gusto)
 
-Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono. También puedes ocultar botones sueltos dentro de una sección, como solo Servicio al cliente, sin quitar toda la fila. **Inestable:** la parte del perfil todavía está en pruebas y puede verse rara según tu cuenta o la versión de SHEIN; puedes apagarla en los ajustes dentro de la app.
+Oculta y reordena las secciones de tu inicio y tu perfil, editándolas sobre una captura real de tu propia app, como cuando acomodas el panel rápido de tu teléfono. También puedes ocultar botones sueltos dentro de una sección, como solo Servicio al cliente, sin quitar toda la fila. **Inestable:** la parte del perfil todavía está en pruebas y puede verse rara según tu cuenta o la versión de SHEIN; puedes apagarla en los ajustes dentro de la app. No viene activado por defecto al parchear; actívalo solo si lo quieres.
 
 </td>
 <td width="50%" valign="top">
@@ -293,13 +301,13 @@ Ese extra pagado de «reembolso si tu paquete se pierde o daña» viene desmarca
 
 📈 **Cart price history** (historial de precios del carrito)
 
-Arriba en tu carrito aparece un botón «Historial» que abre la lista de tus productos, con los seleccionados arriba. Cada producto abre su página propia, con gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) y el mismo aspecto de SHEIN. Se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial de cada producto se puede borrar desde su página. También puedes activar el **Rastreo de precios en segundo plano** en la sección Carrito y pago de los ajustes dentro de la app y personalizarlo: cada cuánto revisa (1, 3, 6, 12 o 24 horas) y si avisa de bajadas, subidas, ambas, solo un precio histórico o nada. La revisión se hace en segundo plano sin abrir la app ni el carrito, y solo te avisa si un precio cambia, según lo que elegiste. Tu teléfono puede retrasar la revisión si SHEIN está restringida en batería; revisa los ajustes de batería de tu teléfono si pasa.
+Arriba en tu carrito aparece un botón «Historial» que abre la lista de tus productos, con los seleccionados arriba. Cada producto abre su página propia, con gráfica y estadísticas (inicio, ahora, mínimo, máximo, cambio y porcentaje) se guarda solo en tu teléfono, no se envía a ningún sitio y empieza a registrar desde el día que instalas esta versión. Viene activado, se puede apagar en los ajustes dentro de la app y el historial de cada producto se puede borrar desde su página. También puedes activar el **Rastreo de precios en segundo plano** en la sección Carrito y pago de los ajustes dentro de la app y personalizarlo: cada cuánto revisa (1, 3, 6, 12 o 24 horas) y si avisa de bajadas, subidas, ambas, solo un precio histórico o nada. La revisión se hace en segundo plano sin abrir la app ni el carrito, y solo te avisa si un precio cambia, según lo que elegiste. Tu teléfono puede retrasar la revisión si SHEIN está restringida en batería; revisa los ajustes de batería de tu teléfono si pasa.
 
 </td>
 </tr>
 </table>
 
-Los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
+La mayoría de los parches vienen activados por defecto; elige solo los que quieras al parchear y ajústalos después desde los ajustes dentro de la app.
 
 ### Cómo usarlo
 

@@ -306,8 +306,8 @@ public final class SettingsActivity extends Activity {
                     SheinExtension.t("Cupones automáticos", "Automatic coupons"),
                     "coupons",
                     SheinExtension.t(
-                            "Afecta a la hoja «Mis cupones» al pagar: prueba códigos y deja aplicado el mejor.",
-                            "Affects the \u201cMy coupons\u201d sheet at checkout: it tries codes and keeps the best one applied."),
+                            "Al entrar al checkout se prueban los códigos por ti, sin que tengas que abrir la página de cupones, y se queda el que más te ahorre.",
+                            "When you open checkout, codes are tried for you, without you having to open the coupon page, and the one that saves you the most is kept."),
                     "sui_icon_coupon_discount", "sui_icon_coupon_orange",
                     "sui_icon_me_coupon");
         }
@@ -534,8 +534,8 @@ public final class SettingsActivity extends Activity {
             });
             codesCard.addView(save);
             codesCard.addView(note(SheinExtension.t(
-                    "Se prueban junto con los de fuentes públicas al abrir Mis cupones.",
-                    "They are tried together with the public ones when you open My coupons.")));
+                    "Se prueban junto con los demás al entrar al checkout.",
+                    "They are tried together with the rest when you open checkout.")));
 
             // Cooldown between automatic coupon runs, with its warning
             // shown before the controls, not hidden behind them.

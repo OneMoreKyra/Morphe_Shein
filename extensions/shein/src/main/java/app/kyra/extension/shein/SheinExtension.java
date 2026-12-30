@@ -60,7 +60,7 @@ import java.util.regex.Pattern;
  * Runtime logic for the Morphe SHEIN patches, ported from the tested
  * SHEIN Helper module. Everything runs in the foreground only, while the
  * user is using the app: no background farming, no captcha/payment bypass,
- * coupons come only from public pages, with pauses and limits.
+ * coupons are tried with pauses and limits.
  *
  * Each patch enables its feature bit; the in-app settings screen can then
  * turn features on/off without re-patching (saved in app preferences).
@@ -124,6 +124,11 @@ public final class SheinExtension {
     private static volatile boolean dogNoEffect;
     private static volatile boolean dogDoneEntry;
     private static volatile long lastRewardClaimToastAt;
+    private static volatile int couponCheckoutActivity;
+    private static volatile int couponCheckoutScans;
+    private static volatile int couponCheckoutMissing;
+    private static volatile int couponAutoOpenAttempts;
+    private static volatile boolean couponAutoOpenDone;
 
     private SheinExtension() {
     }
@@ -963,6 +968,7 @@ public final class SheinExtension {
                 couponPanelMissingScans = 0;
             }
         }
+        maybeAutoOpenCoupons(a, decor, decorText, couponSheetOpen);
         // Cleaner-home must never run on the profile tab: it hid
         // profile sections without registering them, so the layout
         // reconciler lost their identity and could not restore them.
@@ -2170,6 +2176,145 @@ public final class SheinExtension {
     }
 
 
+
+    // ---------- coupons straight at checkout ----------
+    // Entering checkout opens the coupon sheet by itself and the
+    // tester runs there, so nobody has to open the coupon page by
+    // hand. Once per checkout entry, only after the screen has
+    // settled, never during the cooldown, never over another
+    // sheet or dialog, and only the coupon entry itself is tapped:
+    // never pay, buy or confirm controls. If the sheet is already
+    // open (opened by hand), the tester just runs as before.
+
+    private static boolean isCheckoutText(String t) {
+        return (t.contains("forma de pago") || t.contains("payment method")
+                || t.contains("realizar el pedido")
+                || t.contains("place order")
+                || t.contains("confirmar pedido")
+                || t.contains("confirm order")
+                || t.contains("resumen del pedido")
+                || t.contains("order summary"))
+                && (t.contains("envio") || t.contains("shipping")
+                || t.contains("pedido") || t.contains("order"));
+    }
+
+    private static void maybeAutoOpenCoupons(Activity a, View decor,
+            String decorText, boolean couponSheetOpen) {
+        try {
+            if (!featureOn(FEATURE_COUPONS, "coupons")) return;
+            if (a == null || a instanceof SettingsActivity) return;
+            if (!isCheckoutText(decorText)) {
+                if (++couponCheckoutMissing >= 2) {
+                    couponCheckoutActivity = 0;
+                    couponCheckoutScans = 0;
+                    couponAutoOpenAttempts = 0;
+                    couponAutoOpenDone = false;
+                }
+                return;
+            }
+            couponCheckoutMissing = 0;
+            int act = System.identityHashCode(a);
+            if (act != couponCheckoutActivity) {
+                couponCheckoutActivity = act;
+                couponCheckoutScans = 0;
+                couponAutoOpenAttempts = 0;
+                couponAutoOpenDone = false;
+            }
+            couponCheckoutScans++;
+            if (couponSheetOpen) {
+                couponAutoOpenDone = true;
+                return;
+            }
+            if (couponAutoOpenDone || couponCheckoutScans < 2) return;
+            if (couponCheckoutScans > 25) {
+                couponAutoOpenDone = true;
+                return;
+            }
+            // Another sheet/dialog is up (address, payment, a promo
+            // being handled): wait, never stack the coupon sheet
+            // over something the user is using.
+            if (allWindowRoots().size() > 1) return;
+            SharedPreferences p = prefs;
+            if (p != null) {
+                long cooldownMs = couponCooldownMinutes() * 60L * 1000L;
+                long lastRun = p.getLong("lastCouponRun", 0);
+                if (cooldownMs > 0 && lastRun > 0
+                        && System.currentTimeMillis() - lastRun
+                                < cooldownMs) {
+                    couponAutoOpenDone = true;
+                    ErrorLog.log("cupones",
+                            "en enfriamiento al entrar al checkout, "
+                                    + "no se abre la hoja");
+                    return;
+                }
+            }
+            View entry = findCouponEntry(decor);
+            if (entry == null) return;
+            couponAutoOpenAttempts++;
+            boolean clicked = false;
+            try {
+                clicked = entry.performClick();
+            } catch (Throwable ignored) {
+            }
+            if (clicked) {
+                couponAutoOpenDone = true;
+                ErrorLog.log("cupones",
+                        "hoja de cupones abierta al entrar al checkout");
+            } else if (couponAutoOpenAttempts >= 3) {
+                couponAutoOpenDone = true;
+                ErrorLog.log("cupones",
+                        "no se pudo abrir la hoja de cupones "
+                                + "al entrar al checkout");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** The coupon row/entry on the checkout screen itself. */
+    private static View findCouponEntry(View decor) {
+        String[] exact = {"cupon", "cupones", "codigo de cupon",
+                "cupon de producto", "mis cupones", "coupon",
+                "coupons", "coupon code", "my coupons"};
+        List<View> all = new ArrayList<>();
+        collectViews(decor, all, 0);
+        View fallback = null;
+        for (View x : all) {
+            if (x.getVisibility() != View.VISIBLE || !x.isShown()) {
+                continue;
+            }
+            String t = "";
+            if (x instanceof TextView) {
+                t = norm(String.valueOf(((TextView) x).getText()));
+            }
+            if (t.isEmpty()) {
+                t = norm(String.valueOf(x.getContentDescription()));
+            }
+            if (t.isEmpty() || t.length() > 40) continue;
+            if (t.contains("aplicar") || t.contains("apply")
+                    || t.contains("recomendado")
+                    || t.contains("pagar") || t.contains("pay")
+                    || t.contains("pedido") || t.contains("order")) {
+                continue;
+            }
+            boolean isExact = false;
+            for (String e : exact) if (t.equals(e)) isExact = true;
+            boolean mentions = t.contains("cupon")
+                    || t.contains("coupon");
+            if (!isExact && !mentions) continue;
+            View cur = x;
+            for (int i = 0; i < 6 && cur != null; i++) {
+                if (cur.isClickable() && cur.isEnabled()) {
+                    if (isExact) return cur;
+                    if (fallback == null) fallback = cur;
+                    break;
+                }
+                cur = cur.getParent() instanceof View
+                        ? (View) cur.getParent() : null;
+            }
+        }
+        return fallback;
+    }
+
     // ---------- link cleanup ----------
     // Copying/sharing a product puts the title, promo text and a
     // shortened tracking link on the clipboard. With this on, only
@@ -2732,14 +2877,14 @@ public final class SheinExtension {
             return;
         }
 
-        // Public sources only, refreshed at most every 6 hours.
+        // Codes refreshed at most every 6 hours.
         String extracted = p.getString("extractedCodes", "");
         long lastFetch = p.getLong("lastCouponFetch", 0);
         if (lastFetch == 0 || now - lastFetch > 6 * 60 * 60 * 1000) {
-            panelMessage(t("Buscando cupones en fuentes públicas…",
-                    "Looking for coupons on public pages…"));
-            toast(t("Buscando cupones en fuentes públicas…",
-                    "Looking for coupons on public pages…"), false, TOAST_COUPON_TRYING);
+            panelMessage(t("Buscando cupones…",
+                    "Looking for coupons…"));
+            toast(t("Buscando cupones…",
+                    "Looking for coupons…"), false, TOAST_COUPON_TRYING);
             try {
                 CouponFetcher.Result r = CouponFetcher.fetchAll();
                 StringBuilder sb = new StringBuilder();

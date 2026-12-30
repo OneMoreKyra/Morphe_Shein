@@ -8,7 +8,11 @@ import app.morphe.patcher.patch.patch
 val disablePromoPopupsPatch =
     patch(
         name = "Disable promo popups",
-        description = "Blocks promotional popups so they do not interrupt shopping.",
+        description =
+            "Blocks promotional popups so they do not interrupt " +
+                "shopping. Some popups still show up because of " +
+                "how SHEIN handles them; I am actively working " +
+                "on them.",
         default = true,
     ) {
         category(SECTION_POPUPS)
