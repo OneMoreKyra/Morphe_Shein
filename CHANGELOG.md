@@ -1,3 +1,13 @@
+## [1.7.0-dev.37](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.36...v1.7.0-dev.37) (2026-12-30)
+
+### Features
+
+* the home popup is cut off before it is requested, without loading ([50e2100](https://github.com/OneMoreKyra/Morphe_Shein/commit/50e2100274a462cfb3217c58d49dd66280d7504e))
+
+### Bug Fixes
+
+* customer service opening when turning off shipping protection, now it is turned off in the request itself without touching the screen ([6aa8f36](https://github.com/OneMoreKyra/Morphe_Shein/commit/6aa8f36ce30a3855f1219e15919c02bcd64382ea))
+
 ## [1.7.0-dev.36](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.35...v1.7.0-dev.36) (2026-12-30)
 
 ### Bug Fixes
