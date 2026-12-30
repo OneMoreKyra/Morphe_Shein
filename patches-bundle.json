@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T15:38:19",
-  "description": "## [1.7.0-dev.31](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.30...v1.7.0-dev.31) (2026-12-30)\n\n### Bug Fixes\n\n* automatic coupons were not tried on their own when entering checkout ([e27bcd4](https://github.com/OneMoreKyra/Morphe_Shein/commit/e27bcd44efdd6e475dd4f1bc20c827e750d8ee55))\n* link cleanup now copies the general product link, no longer the shortened link ([0a26a14](https://github.com/OneMoreKyra/Morphe_Shein/commit/0a26a142c7d14504b119a52cad4fe1e4cb4af6a0))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.31/patches-1.7.0-dev.31.mpp",
+  "created_at": "2026-12-30T15:53:25",
+  "description": "## [1.7.0-dev.32](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.31...v1.7.0-dev.32) (2026-12-30)\n\n### Features\n\n* the coupon tester now shows the current state of the coupon batch it is trying for you ([4928150](https://github.com/OneMoreKyra/Morphe_Shein/commit/49281507715bdb0a51aa6e6aca6f76ec4df54b7e))\n\n### Bug Fixes\n\n* checkout loop that kept opening customer service after turning off shipping protection ([bf24009](https://github.com/OneMoreKyra/Morphe_Shein/commit/bf24009042a9736a91578265e636cefccb2a04c7))\n* general improvements to the link cleaner ([3cd6651](https://github.com/OneMoreKyra/Morphe_Shein/commit/3cd665156f9963948c2d6967fb2dc25bbab1786b))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.32/patches-1.7.0-dev.32.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.31"
+  "version": "1.7.0-dev.32"
 }
