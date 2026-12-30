@@ -1,3 +1,14 @@
+## [1.7.0-dev.32](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.31...v1.7.0-dev.32) (2026-12-30)
+
+### Features
+
+* the coupon tester now shows the current state of the coupon batch it is trying for you ([4928150](https://github.com/OneMoreKyra/Morphe_Shein/commit/49281507715bdb0a51aa6e6aca6f76ec4df54b7e))
+
+### Bug Fixes
+
+* checkout loop that kept opening customer service after turning off shipping protection ([bf24009](https://github.com/OneMoreKyra/Morphe_Shein/commit/bf24009042a9736a91578265e636cefccb2a04c7))
+* general improvements to the link cleaner ([3cd6651](https://github.com/OneMoreKyra/Morphe_Shein/commit/3cd665156f9963948c2d6967fb2dc25bbab1786b))
+
 ## [1.7.0-dev.31](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.30...v1.7.0-dev.31) (2026-12-30)
 
 ### Bug Fixes
