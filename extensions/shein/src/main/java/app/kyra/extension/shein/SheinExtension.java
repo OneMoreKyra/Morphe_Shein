@@ -2376,6 +2376,8 @@ public final class SheinExtension {
                 couponAutoPending = true;
                 couponManualOpen = false;
                 couponSheetHidden = true;
+                panelReset(t("Cupones automáticos",
+                        "Automatic coupons"));
                 showCouponPanel(decor,
                         t("Cupones automáticos",
                                 "Automatic coupons"));
@@ -2392,6 +2394,8 @@ public final class SheinExtension {
             // sheet exists: it no longer depends on detecting
             // the sheet or on the tester thread starting.
             couponSheetHidden = true;
+            panelReset(t("Cupones automáticos",
+                    "Automatic coupons"));
             showCouponPanel(decor,
                     t("Cupones automáticos",
                             "Automatic coupons"));
@@ -3566,6 +3570,9 @@ public final class SheinExtension {
     private static final List<String> panelCodes = new ArrayList<>();
     private static final List<String> panelStatus = new ArrayList<>();
     private static final List<Integer> panelColors = new ArrayList<>();
+    // Panel state lives outside the views: recreating or
+    // re-finding the panel never loses codes, states or title.
+    private static volatile String panelTitleText;
 
     /**
      * Small card pinned to the bottom of the "Mis cupones" sheet showing
@@ -3601,10 +3608,8 @@ public final class SheinExtension {
                         View existing = parent.findViewWithTag(
                                 COUPON_PANEL_TAG);
                         if (existing != null) {
-                            couponPanel = existing;
-                            if (couponPanelTitle != null) {
-                                couponPanelTitle.setText(title);
-                            }
+                            bindExistingPanel(existing, title);
+                            existing.bringToFront();
                             ensureCouponPayShield(decor);
                             return;
                         }
@@ -3667,8 +3672,8 @@ public final class SheinExtension {
                     }
                     View existing = parent.findViewWithTag(COUPON_PANEL_TAG);
                     if (existing != null) {
-                        couponPanel = existing;
-                        if (couponPanelTitle != null) couponPanelTitle.setText(title);
+                        bindExistingPanel(existing, title);
+                        existing.bringToFront();
                         return;
                     }
                     removeCouponPanel();
@@ -3776,7 +3781,8 @@ public final class SheinExtension {
         panel.setBackground(bg);
         panel.setElevation(24 * density);
         TextView titleView = new TextView(parent.getContext());
-        titleView.setText(title);
+        titleView.setText(panelTitleText != null
+                ? panelTitleText : title);
         titleView.setTextSize(14);
         titleView.setTypeface(
                 android.graphics.Typeface.DEFAULT_BOLD);
@@ -3798,6 +3804,57 @@ public final class SheinExtension {
         couponPanelTitle = titleView;
         rebuildCouponPanelRows();
         return panel;
+    }
+
+    /** Clear panel state for a new run. */
+    private static void panelReset(String title) {
+        synchronized (panelCodes) {
+            panelCodes.clear();
+            panelStatus.clear();
+            panelColors.clear();
+        }
+        panelTitleText = title;
+        main.post(new Runnable() {
+            public void run() {
+                if (couponPanelTitle != null) {
+                    couponPanelTitle.setText(panelTitleText);
+                }
+                rebuildCouponPanelRows();
+            }
+        });
+    }
+
+    /** Re-attach state refs to a panel found in the hierarchy. */
+    private static void bindExistingPanel(View existing,
+            String title) {
+        couponPanel = existing;
+        if (existing instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) existing;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View child = g.getChildAt(i);
+                if (child instanceof LinearLayout) {
+                    couponPanelRows = (LinearLayout) child;
+                } else if (child instanceof TextView
+                        && couponPanelTitle == null) {
+                    couponPanelTitle = (TextView) child;
+                }
+            }
+            // Title is the first text child; rows the last
+            // linear child. Rebind both unconditionally so a
+            // recreated panel never keeps stale refs.
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View child = g.getChildAt(i);
+                if (child instanceof TextView) {
+                    couponPanelTitle = (TextView) child;
+                    break;
+                }
+            }
+        }
+        if (panelTitleText == null) panelTitleText = title;
+        if (couponPanelTitle != null) {
+            couponPanelTitle.setText(panelTitleText);
+        }
+        rebuildCouponPanelRows();
     }
 
     private static void rebuildCouponPanelRows() {
@@ -3861,9 +3918,12 @@ public final class SheinExtension {
     }
 
     private static void panelTitle(final String title) {
+        panelTitleText = title;
         main.post(new Runnable() {
             public void run() {
-                if (couponPanelTitle != null) couponPanelTitle.setText(title);
+                if (couponPanelTitle != null) {
+                    couponPanelTitle.setText(panelTitleText);
+                }
             }
         });
     }
@@ -3907,7 +3967,7 @@ public final class SheinExtension {
                 } finally {
                     runningSheets.remove(root);
                     couponPanelKeepUntil =
-                            System.currentTimeMillis() + 6000;
+                            System.currentTimeMillis() + 10000;
                     closeHiddenCouponSheet();
                 }
             }
@@ -3993,6 +4053,10 @@ public final class SheinExtension {
         final boolean networkMode =
                 NetworkHook.hasCouponTemplate()
                         || NetworkHook.hasCheckoutTemplate();
+        ErrorLog.log("cupones", networkMode
+                ? "probador por red, codigos: " + codes.size()
+                : "probador en hoja oculta, codigos: "
+                        + codes.size());
         panelSetCodes(codes);
         panelTitle(t("Probando cupones (0/" + codes.size() + ")",
                 "Trying coupons (0/" + codes.size() + ")"));
@@ -4017,6 +4081,8 @@ public final class SheinExtension {
             panelTitle(t("Probando cupones (" + (i + 1) + "/" + codes.size() + ")",
                     "Trying coupons (" + (i + 1) + "/" + codes.size() + ")"));
             panelUpdate(i, t("Probando…", "Trying…"), 0xFFE91E63);
+            ErrorLog.log("cupones", "probando cupon "
+                    + (i + 1) + "/" + codes.size());
             toast(t("Probando cupón " + code + " (" + (i + 1) + "/" + codes.size() + ")",
                     "Trying coupon " + code + " (" + (i + 1) + "/" + codes.size() + ")"), false, TOAST_COUPON_TRYING);
             // Saving in place right before this code: the code is only
