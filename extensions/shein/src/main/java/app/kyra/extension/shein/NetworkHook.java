@@ -43,12 +43,15 @@ public final class NetworkHook {
     private static volatile boolean aliveLogged;
     private static volatile boolean unknownRouteLogged;
     private static volatile boolean replaying;
+    private static volatile String couponPath;
+    private static volatile String checkoutPath;
 
     private static final String[] POP_ROUTES = {
             "/ccc/pop/list", "/user/marketing/popup",
             "/user/lure_popup", "/trade/retention/popup",
             "/guidemarket/popup", "/common/pop_preview",
             "/event/bottom_popup_data", "/cart-api/banner/list-banner",
+            "/user/setting/home_popup",
     };
 
     /** Called from RequestBuilder send entry points (h/g). */
@@ -74,13 +77,14 @@ public final class NetworkHook {
                 return;
             }
             Map<String, Object> params = paramsOf(builder);
-            boolean checkout = path.contains("/checkout/");
+            boolean checkout = path.contains("checkout");
             boolean coupon = path.contains("coupon");
             boolean pop = isPopRoute(path);
             if (checkout || coupon || pop) {
                 logRoute(path, params);
             }
-            if (path.contains("/checkout/checkout")) {
+            if (isCheckoutCalc(path)) {
+                checkoutPath = path;
                 checkoutBuilder = builder;
                 checkoutHandler = handler;
                 checkoutParseClass = parseType;
@@ -113,8 +117,9 @@ public final class NetworkHook {
                     }
                 }
             }
-            if (path.contains("/checkout/choose_coupon")
+            if (isChooseCoupon(path)
                     && params != null) {
+                couponPath = path;
                 couponBuilder = builder;
                 couponHandler = handler;
                 couponParseClass = parseType;
@@ -122,6 +127,31 @@ public final class NetworkHook {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Checkout calculation routes, including the variants the
+     * app actually uses. Never the order-creation route: the
+     * protection is removed from the calculation, so the total
+     * shown is the total charged.
+     */
+    static boolean isCheckoutCalc(String path) {
+        if (path == null || path.contains("add_order")) {
+            return false;
+        }
+        return path.contains("/checkout/checkout")
+                || path.contains("/cashier_checkout/checkout")
+                || path.contains("/ocb_checkout/checkout");
+    }
+
+    /** Apply-a-code routes. combine_coupon (combining promo
+     *  coupons) and cart/coupon/list (the list) are not this
+     *  and are never captured as an apply template. */
+    static boolean isChooseCoupon(String path) {
+        if (path == null) return false;
+        return path.contains("/checkout/choose_coupon")
+                || path.contains("/checkout_v2/choose_coupon")
+                || path.contains("/pay/choose_coupon");
     }
 
     private static boolean isPopRoute(String path) {
@@ -200,8 +230,8 @@ public final class NetworkHook {
         for (String k : known) {
             if (path.contains(k)) score += 10;
         }
-        if (path.contains("/checkout/checkout")) score += 20;
-        if (path.contains("choose_coupon")) score += 20;
+        if (isCheckoutCalc(path)) score += 20;
+        if (isChooseCoupon(path)) score += 20;
         // Prefer a real route over a long asset/file string.
         if (path.endsWith(".html") || path.endsWith(".png")
                 || path.endsWith(".jpg")
@@ -314,7 +344,14 @@ public final class NetworkHook {
             Object builder = cloneBuilder(template);
             if (builder == null) return false;
             if (!hasCouponTemplate()) {
-                setPath(builder, "/checkout/choose_coupon");
+                // Build the apply route from the checkout
+                // variant the app itself used.
+                String cp = checkoutPath;
+                String apply = cp != null
+                        && cp.contains("checkout_v2")
+                        ? "/checkout_v2/choose_coupon"
+                        : "/checkout/choose_coupon";
+                setPath(builder, apply);
             }
             Map<String, Object> params = paramsOf(builder);
             if (params == null) return false;
@@ -399,7 +436,7 @@ public final class NetworkHook {
                     String current =
                             normalisePath((String) v);
                     if (current != null
-                            && current.contains("/checkout/")) {
+                            && current.contains("checkout")) {
                         f.set(builder, path);
                         return;
                     }
