@@ -140,6 +140,11 @@ public final class SheinExtension {
     private static volatile boolean couponAutoPending;
     private static volatile boolean couponSheetHidden;
     private static volatile boolean couponManualOpen;
+    // One batch at a time, however it was started (directly
+    // after our click, by network, or by the scan finding a
+    // sheet opened by hand): the scan must never start a
+    // second tester over the direct one.
+    private static volatile boolean couponBatchRunning;
     private static volatile WeakReference<View> couponHiddenRoot =
             new WeakReference<>(null);
     private static volatile View couponPayShield;
@@ -1021,6 +1026,7 @@ public final class SheinExtension {
             // The sheet can flicker while it re-renders after applying a
             // code; only drop the panel once the sheet is really gone.
             if (couponSheetOpen || !runningSheets.isEmpty()
+                    || couponAutoPending || couponBatchRunning
                     || System.currentTimeMillis()
                             < couponPanelKeepUntil) {
                 couponPanelMissingScans = 0;
@@ -2399,20 +2405,20 @@ public final class SheinExtension {
             showCouponPanel(decor,
                     t("Cupones automáticos",
                             "Automatic coupons"));
-            boolean clicked = false;
-            try {
-                clicked = entry.performClick();
-            } catch (Throwable ignored) {
-            }
-            if (!clicked) {
-                clicked = CartCheckout.tapViewCentre(decor, entry);
-            }
+            boolean clicked = clickCouponEntry(decor, entry);
             if (clicked) {
                 couponAutoOpenDone = true;
+                ErrorLog.log("cupones",
+                        "clic en la fila de cupones");
                 ErrorLog.log("cupones",
                         "cupones probandose en el checkout, "
                                 + "sin mostrar la hoja");
                 armCouponEntryManualTouch(entry);
+                // Start directly: waiting for the scan to
+                // recognise the sheet by exact phrases is
+                // what left the panel empty and the tester
+                // never started.
+                startCouponTesterDirect(decor, entry);
             } else if (couponAutoOpenAttempts >= 3) {
                 couponAutoPending = false;
                 couponAutoOpenDone = true;
@@ -2422,6 +2428,148 @@ public final class SheinExtension {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static boolean clickCouponEntry(View decor,
+            View entry) {
+        boolean clicked = false;
+        try {
+            clicked = entry != null && entry.performClick();
+        } catch (Throwable ignored) {
+        }
+        if (!clicked && entry != null) {
+            clicked = CartCheckout.tapViewCentre(decor, entry);
+        }
+        return clicked;
+    }
+
+    /**
+     * Direct start after our own click on the coupon row:
+     * wait for the code field itself (controls, not exact
+     * sheet phrases), retry the click once with the sheet
+     * shown if it never appears, and say why in the panel
+     * and the log instead of vanishing silently.
+     */
+    private static void startCouponTesterDirect(
+            final View decor, final View entry) {
+        if (couponBatchRunning) {
+            ErrorLog.log("cupones",
+                    "probador ya en curso, no se duplica");
+            return;
+        }
+        couponBatchRunning = true;
+        couponPanelKeepUntil = Long.MAX_VALUE;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    View sheet = waitCouponControls(decor, 6000);
+                    if (sheet == null) {
+                        ErrorLog.log("cupones",
+                                "hoja de cupones no detectada: "
+                                        + "el campo no aparecio, "
+                                        + "se muestra la hoja y se "
+                                        + "reintenta el clic");
+                        panelMessage(t(
+                                "No apareció la hoja de cupones, reintentando…",
+                                "The coupon sheet did not appear, retrying…"));
+                        unhideCouponSheet();
+                        couponAutoPending = true;
+                        couponSheetHidden = true;
+                        final boolean[] retried = {false};
+                        final java.util.concurrent.CountDownLatch latch =
+                                new java.util.concurrent.CountDownLatch(1);
+                        main.post(new Runnable() {
+                            public void run() {
+                                try {
+                                    View e = findCouponEntry(decor);
+                                    retried[0] = clickCouponEntry(
+                                            decor,
+                                            e != null ? e : entry);
+                                } catch (Throwable ignored) {
+                                }
+                                latch.countDown();
+                            }
+                        });
+                        latch.await(3,
+                                java.util.concurrent.TimeUnit.SECONDS);
+                        ErrorLog.log("cupones",
+                                retried[0]
+                                        ? "clic en la fila de cupones reintentado"
+                                        : "no se pudo reintentar el clic en la fila de cupones");
+                        sheet = waitCouponControls(decor, 6000);
+                    }
+                    if (sheet == null) {
+                        ErrorLog.log("cupones",
+                                "hoja de cupones no detectada tras "
+                                        + "reintentar: probador no "
+                                        + "arrancado");
+                        panelTitle(t("Cupones automáticos",
+                                "Automatic coupons"));
+                        panelMessage(t(
+                                "No se pudo abrir la hoja de cupones",
+                                "Could not open the coupon sheet"));
+                        couponPanelKeepUntil =
+                                System.currentTimeMillis() + 10000;
+                        couponAutoPending = false;
+                        unhideCouponSheet();
+                        removeCouponPayShield();
+                        return;
+                    }
+                    ErrorLog.log("cupones",
+                            "hoja de cupones detectada, campo listo");
+                    runCouponTester(sheet);
+                } catch (Throwable t) {
+                    Log.w(TAG, "coupon direct fail", t);
+                    ErrorLog.log("cupones",
+                            "probador detenido: "
+                                    + t.getClass().getSimpleName());
+                    panelMessage(t(
+                            "No se pudo probar los cupones",
+                            "Could not try the coupons"));
+                } finally {
+                    couponBatchRunning = false;
+                    couponPanelKeepUntil =
+                            System.currentTimeMillis() + 10000;
+                    closeHiddenCouponSheet();
+                }
+            }
+        }).start();
+    }
+
+    /** Wait for a window holding a code field + Apply. */
+    private static View waitCouponControls(View decor,
+            long timeoutMs) throws Exception {
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < end) {
+            final View[] found = {null};
+            final java.util.concurrent.CountDownLatch latch =
+                    new java.util.concurrent.CountDownLatch(1);
+            main.post(new Runnable() {
+                public void run() {
+                    try {
+                        for (View r : allWindowRoots()) {
+                            if (hasCouponControls(r)) {
+                                found[0] = r;
+                                break;
+                            }
+                        }
+                        if (found[0] != null
+                                && found[0] != decor
+                                && couponAutoPending
+                                && !couponManualOpen) {
+                            hideCouponSheet(found[0]);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    latch.countDown();
+                }
+            });
+            latch.await(3,
+                    java.util.concurrent.TimeUnit.SECONDS);
+            if (found[0] != null) return found[0];
+            Thread.sleep(300);
+        }
+        return null;
     }
 
     /** The coupon row/entry on the checkout screen itself. */
@@ -3236,6 +3384,28 @@ public final class SheinExtension {
         return null;
     }
 
+    /**
+     * Code field + Apply button in this window, with no
+     * exact-phrase requirement: the tester drives controls,
+     * and phrase matching is what stopped it starting.
+     */
+    static boolean hasCouponControls(View root) {
+        if (root == null) return false;
+        if (findApplyButton(root) == null) return false;
+        String text = viewText(root);
+        if (findCouponField(root, text) != null) return true;
+        List<View> all = new ArrayList<>();
+        collectViews(root, all, 0);
+        for (View x : all) {
+            if (x instanceof EditText
+                    && x.getVisibility() == View.VISIBLE
+                    && x.isShown()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean isCouponSheet(View root, String text) {
         if (findCouponField(root, text) == null || findApplyButton(root) == null) return false;
         return text.contains("mis cupones") || text.contains("aplicar cupon")
@@ -3475,6 +3645,7 @@ public final class SheinExtension {
     }
 
     private static void onCouponSheetFound(View root) {
+        if (couponBatchRunning) return;
         synchronized (handledSheets) {
             Long at = handledSheets.get(root);
             long now = System.currentTimeMillis();
@@ -3488,7 +3659,13 @@ public final class SheinExtension {
     }
 
     static boolean sheetAlive(View root) {
-        if (root == null || !root.isAttachedToWindow()) return false;
+        if (root != null && root.isAttachedToWindow()
+                && hasCouponControls(root)) {
+            return true;
+        }
+        for (View r : allWindowRoots()) {
+            if (hasCouponControls(r)) return true;
+        }
         String t = screenText();
         return t.contains("mis cupones") || t.contains("aplicar cupon")
                 || t.contains("my coupons") || t.contains("apply coupon");
@@ -3525,14 +3702,26 @@ public final class SheinExtension {
                     // The sheet may live in its own window; re-find it there.
                     View sheet = root;
                     for (View r : allWindowRoots()) {
-                        String text = viewText(r);
-                        if (isCouponSheet(r, text)) {
+                        if (hasCouponControls(r)) {
                             sheet = r;
                             break;
                         }
                     }
                     String text = viewText(sheet);
                     EditText field = findCouponField(sheet, text);
+                    if (field == null) {
+                        List<View> all = new ArrayList<>();
+                        collectViews(sheet, all, 0);
+                        for (View x : all) {
+                            if (x instanceof EditText
+                                    && x.getVisibility()
+                                            == View.VISIBLE
+                                    && x.isShown()) {
+                                field = (EditText) x;
+                                break;
+                            }
+                        }
+                    }
                     View apply = findApplyButton(sheet);
                     if (field != null && apply != null) {
                         field.setText(code);
@@ -3957,15 +4146,22 @@ public final class SheinExtension {
     }
 
     private static void startCouponTester(final View root) {
+        if (couponBatchRunning) return;
         if (!runningSheets.add(root)) return;
+        couponBatchRunning = true;
+        couponPanelKeepUntil = Long.MAX_VALUE;
         new Thread(new Runnable() {
             public void run() {
                 try {
                     runCouponTester(root);
                 } catch (Throwable t) {
                     Log.w(TAG, "coupon tester fail", t);
+                    ErrorLog.log("cupones",
+                            "probador detenido: "
+                                    + t.getClass().getSimpleName());
                 } finally {
                     runningSheets.remove(root);
+                    couponBatchRunning = false;
                     couponPanelKeepUntil =
                             System.currentTimeMillis() + 10000;
                     closeHiddenCouponSheet();
@@ -3976,7 +4172,12 @@ public final class SheinExtension {
 
     private static void runCouponTester(View root) throws Exception {
         SharedPreferences p = prefs;
-        if (p == null) return;
+        if (p == null) {
+            ErrorLog.log("cupones",
+                    "probador no arrancado: sin ajustes");
+            return;
+        }
+        ErrorLog.log("cupones", "probador arrancado");
         long now = System.currentTimeMillis();
         showCouponPanel(root, t("Cupones automáticos", "Automatic coupons"));
         panelMessage(t("Preparando…", "Getting ready…"));
@@ -3984,6 +4185,8 @@ public final class SheinExtension {
         long cooldownMs = couponCooldownMinutes() * 60L * 1000L;
         if (cooldownMs > 0 && lastRun > 0 && now - lastRun < cooldownMs) {
             long mins = Math.max(1, (cooldownMs - (now - lastRun) + 59999) / 60000);
+            ErrorLog.log("cupones",
+                    "resultado de la tanda: en enfriamiento");
             panelMessage(t("En enfriamiento: faltan ~" + mins + " min para volver a probar",
                     "Cooling down: ~" + mins + " min before trying again"));
             toast(t("Cupones en enfriamiento: faltan ~" + mins + " min",
@@ -4045,6 +4248,8 @@ public final class SheinExtension {
         }
         if (codes.size() > 8) codes = new ArrayList<>(codes.subList(0, 8));
         if (codes.isEmpty()) {
+            ErrorLog.log("cupones",
+                    "resultado de la tanda: sin codigos");
             panelMessage(t("Sin códigos para probar", "No codes to try"));
             toast(t("Sin códigos para probar", "No codes to try"), false, TOAST_COUPON_TRYING);
             return;
@@ -4174,7 +4379,7 @@ public final class SheinExtension {
                             "★ Best applied · extra saving $"
                                     + String.format(Locale.US, "%.2f", saving)),
                     0xFF2E7D32);
-            ErrorLog.log("cupones", "un cupon mejoro el ahorro y quedo aplicado");
+            ErrorLog.log("cupones", "resultado de la tanda: un cupon mejoro el ahorro y quedo aplicado");
             panelTitle(t("Mejor cupón aplicado: " + best,
                     "Best coupon applied: " + best));
             if (!best.equals(lastApplied) && (networkMode || sheetAlive(root))) {
@@ -4204,8 +4409,8 @@ public final class SheinExtension {
                 Thread.sleep(1500);
             }
             ErrorLog.log("cupones", baseline > 0
-                    ? "ningun cupon supero al recomendado"
-                    : "ningun cupon funciono en esta corrida");
+                    ? "resultado de la tanda: ningun cupon supero al recomendado"
+                    : "resultado de la tanda: ningun cupon funciono en esta corrida");
             panelTitle(baseline > 0
                     ? t("Ningún cupón superó al recomendado",
                             "No coupon beat the recommended one")
