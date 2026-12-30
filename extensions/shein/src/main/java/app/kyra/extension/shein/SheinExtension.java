@@ -267,6 +267,10 @@ public final class SheinExtension {
                 "shippingInsuranceOff");
     }
 
+    static boolean promoPopupsOn() {
+        return featureOn(FEATURE_PROMO_POPUPS, "promoPopups");
+    }
+
     private static void applyNoTelemetrySoon() {
         if (!telemetryBlocked()) return;
         for (long delay : new long[]{0, 3000, 15000}) {
@@ -2361,23 +2365,11 @@ public final class SheinExtension {
                     return;
                 }
             }
-            View entry = findCouponEntry(decor);
-            if (entry == null) {
-                if (couponCheckoutScans == 25
-                        && !couponAutoOpenLogged) {
-                    couponAutoOpenLogged = true;
-                    ErrorLog.log("cupones",
-                            "hoja de cupones no abierta al entrar "
-                                    + "al checkout: fila de cupones "
-                                    + "no encontrada");
-                }
-                return;
-            }
-            // Network route first: with a captured checkout or
-            // coupon request, codes are tried through SHEIN's
-            // own stack and the sheet never opens at all.
-            if (NetworkHook.hasCouponTemplate()
-                    || NetworkHook.hasCheckoutTemplate()) {
+            // Network route first: with the checkout calculation
+            // captured, codes are tried by calling SHEIN's own
+            // function and reading its response. No coupon row,
+            // no sheet, no screen.
+            if (NetworkHook.hasCheckoutApi()) {
                 couponAutoOpenDone = true;
                 couponAutoPending = true;
                 couponManualOpen = false;
@@ -2391,6 +2383,20 @@ public final class SheinExtension {
                         "cupones por red en el checkout, sin "
                                 + "abrir la hoja");
                 startCouponTester(decor);
+                return;
+            }
+            // Fallback only when the calculation was never
+            // captured (old checkout): the hidden-sheet route.
+            View entry = findCouponEntry(decor);
+            if (entry == null) {
+                if (couponCheckoutScans == 25
+                        && !couponAutoOpenLogged) {
+                    couponAutoOpenLogged = true;
+                    ErrorLog.log("cupones",
+                            "hoja de cupones no abierta al entrar "
+                                    + "al checkout: fila de cupones "
+                                    + "no encontrada");
+                }
                 return;
             }
             couponAutoOpenAttempts++;
@@ -4256,8 +4262,11 @@ public final class SheinExtension {
         }
 
         final boolean networkMode =
-                NetworkHook.hasCouponTemplate()
-                        || NetworkHook.hasCheckoutTemplate();
+                NetworkHook.hasCheckoutApi();
+        // Recommended coupon in place before the batch, to
+        // restore it if no code beats it (memory only).
+        final List<String> restoreCouponList =
+                NetworkHook.lastCouponList();
         ErrorLog.log("cupones", networkMode
                 ? "probador por red, codigos: " + codes.size()
                 : "probador en hoja oculta, codigos: "
@@ -4268,11 +4277,20 @@ public final class SheinExtension {
         // Saving already in place before trying anything (the recommended
         // coupon). A code only counts as applied if it beats this; the
         // recommended saving must never be credited to a tried code.
-        double baseline = savingAmount(screenText());
+        // Baseline from the calculation response when we have
+        // it; the screen is only the old-checkout fallback.
+        double baseline = networkMode
+                ? NetworkHook.lastCheckoutSaving() : -1;
+        if (baseline < 0) baseline = savingAmount(screenText());
         for (int retry = 0; baseline <= 0 && retry < 3 && (networkMode || sheetAlive(root)); retry++) {
             Thread.sleep(700);
-            baseline = savingAmount(screenText());
+            baseline = networkMode
+                    ? NetworkHook.lastCheckoutSaving() : -1;
+            if (baseline < 0) {
+                baseline = savingAmount(screenText());
+            }
         }
+        if (baseline < 0) baseline = 0;
         boolean baselineKnown = baseline > 0;
         double prevAmt = baseline;
         String best = null;
@@ -4294,8 +4312,10 @@ public final class SheinExtension {
             // credited with what it improves over this, not with a saving
             // that was already there from the recommended/previous coupon.
             double beforeAmt = prevAmt;
-            double readBefore = savingAmount(screenText());
-            if (readBefore > 0) beforeAmt = readBefore;
+            if (!networkMode) {
+                double readBefore = savingAmount(screenText());
+                if (readBefore > 0) beforeAmt = readBefore;
+            }
             if (!(networkMode
                     ? NetworkHook.tryCouponByNetwork(code)
                     : applyCode(root, code))) {
@@ -4313,16 +4333,32 @@ public final class SheinExtension {
             }
             lastApplied = code;
             double amt = beforeAmt;
-            long[] waits = {500, 1000, 1500};
-            for (long w : waits) {
-                Thread.sleep(w);
-                double a = savingAmount(screenText());
-                if (a > 0) amt = a;
+            boolean answered = true;
+            if (networkMode) {
+                // Saving read from the calculation response
+                // itself, never from the screen. No answer (or
+                // an error) credits the code with nothing.
+                Double responseSaving =
+                        NetworkHook.awaitCouponSaving(12000);
+                if (responseSaving == null) {
+                    answered = false;
+                } else {
+                    amt = responseSaving;
+                }
+                // Same pacing as before between codes.
+                Thread.sleep(800 + rnd.nextInt(2000));
+            } else {
+                long[] waits = {500, 1000, 1500};
+                for (long w : waits) {
+                    Thread.sleep(w);
+                    double a = savingAmount(screenText());
+                    if (a > 0) amt = a;
+                }
+                Thread.sleep(rnd.nextInt(2000));
+                double fa = savingAmount(screenText());
+                if (fa > 0) amt = fa;
             }
-            Thread.sleep(rnd.nextInt(2000));
             String text = screenText();
-            double fa = savingAmount(text);
-            if (fa > 0) amt = fa;
             if (text.contains("captcha") || text.contains("verificacion de seguridad")
                     || text.contains("demasiados intentos") || text.contains("bloquead")) {
                 panelUpdate(i, t("Detenido", "Stopped"), 0xFFD32F2F);
@@ -4349,7 +4385,7 @@ public final class SheinExtension {
                         "Applied · extra saving $"
                                 + String.format(Locale.US, "%.2f", amt - baseline)),
                         0xFF2E7D32);
-            } else if (amt < beforeAmt - 0.01) {
+            } else if (!answered || amt < beforeAmt - 0.01) {
                 panelUpdate(i, t("Rechazado", "Rejected"), 0xFF999999);
             } else {
                 // Same saving as before trying it: the code did not add
@@ -4384,18 +4420,35 @@ public final class SheinExtension {
                     "Best coupon applied: " + best));
             if (!best.equals(lastApplied) && (networkMode || sheetAlive(root))) {
                 if (networkMode) {
-                    NetworkHook.tryCouponByNetwork(best);
+                    if (NetworkHook.tryCouponByNetwork(best)) {
+                        NetworkHook.awaitCouponSaving(12000);
+                    }
                 } else {
                     applyCode(root, best);
+                    Thread.sleep(2500);
                 }
-                Thread.sleep(2500);
             }
             toast(t("Mejor cupón aplicado: " + best
                             + " (ahorro extra $" + String.format(Locale.US, "%.2f", saving) + ")",
                     "Best coupon applied: " + best
                             + " (extra saving $" + String.format(Locale.US, "%.2f", saving) + ")"), false, TOAST_COUPON_BEST);
         } else if (started) {
-            if ((networkMode || sheetAlive(root)) && baseline > 0 && savingAmount(screenText()) < baseline - 0.01) {
+            if (networkMode && baseline > 0
+                    && prevAmt < baseline - 0.01
+                    && restoreCouponList != null
+                    && !restoreCouponList.isEmpty()) {
+                // Put the recommended coupon back through the
+                // same calculation call, without any screen.
+                String last = restoreCouponList.get(
+                        restoreCouponList.size() - 1);
+                if (NetworkHook.tryCouponListByNetwork(
+                        restoreCouponList, last, false)) {
+                    NetworkHook.awaitCouponSaving(12000);
+                }
+            } else if (!networkMode && sheetAlive(root)
+                    && baseline > 0
+                    && savingAmount(screenText())
+                            < baseline - 0.01) {
                 final String amtStr = String.format(Locale.US, "%.2f", baseline);
                 final View sheet = root;
                 main.post(new Runnable() {
