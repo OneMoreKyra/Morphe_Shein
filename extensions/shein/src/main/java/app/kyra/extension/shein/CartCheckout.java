@@ -520,7 +520,16 @@ final class CartCheckout {
             for (int i = 0; i < 12 && cur != null; i++) {
                 if (cur.getWidth() >= decor.getWidth() * 0.6f
                         && cur.getHeight() > 0
-                        && cur.getHeight() <= decor.getHeight() * 0.45f) {
+                        && cur.getHeight() <= decor.getHeight() * 0.18f) {
+                    String curText =
+                            SheinExtension.visibleViewText(cur);
+                    if (curText.contains("metodo de envio")
+                            || curText.contains("entrega puntual")
+                            || curText.contains("forma de pago")
+                            || curText.contains("shipping method")
+                            || curText.contains("payment method")) {
+                        continue;
+                    }
                     List<View> toggles = findRowToggles(cur);
                     if (!toggles.isEmpty()) {
                         // The option holder (checked circle + its
@@ -604,23 +613,22 @@ final class CartCheckout {
             x.getLocationOnScreen(loc);
             int cx = loc[0] + x.getWidth() / 2;
             int cy = loc[1] + x.getHeight() / 2;
-            boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.65f;
-            boolean leftEdge = cx <= rowLoc[0] + row.getWidth() * 0.18f;
-            if (!rightEdge && !leftEdge && !checkedControl) continue;
-            if (!checkedControl && !(x instanceof Checkable)) {
-                // Geometry gate: never the title-line icon.
+            // Strict fallback geometry (real row: text left in
+            // two lines, price and circle right on one line):
+            // small, near-square, at the far right edge and
+            // aligned with the price. No bypass for checked
+            // controls from other rows.
+            boolean rightEdge = cx >= rowLoc[0] + row.getWidth() * 0.88f;
+            if (!rightEdge) continue;
+            if (x.getWidth() > 64 * density
+                    || x.getHeight() > 64 * density) continue;
+            {
                 if (fPriceCy >= 0) {
-                    int band = (int) Math.max(24 * density,
-                            x.getHeight());
+                    int band = (int) (12 * density);
                     if (Math.abs(cy - fPriceCy) > band) continue;
                     if (fTitleCy >= 0
                             && Math.abs(cy - fTitleCy)
                                     < Math.abs(cy - fPriceCy)) {
-                        continue;
-                    }
-                    // The circle is left of its price, not past it.
-                    if (priceLeft > 0 && cx > priceLeft
-                            + row.getWidth() * 0.30f) {
                         continue;
                     }
                 } else if (fTitleCy >= 0
