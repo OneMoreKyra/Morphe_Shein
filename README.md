@@ -37,7 +37,7 @@ Some popups still show up because of how SHEIN handles them; I am actively worki
 
 🎟️ **Automatic coupons**
 
-When you open checkout, the available codes are tried for you, each one shown live in the coupon sheet with its result, and the one that saves you the most is kept. You can also add your own codes.
+When you open checkout, the available codes are tried for you right there in the checkout, each one shown live with its result, and the one that saves you the most is kept. You can also add your own codes.
 
 </td>
 </tr>
@@ -198,7 +198,7 @@ Algunos popups siguen apareciendo por la forma en la que shein los maneja, estoy
 
 🎟️ **Automatic coupons** (cupones automáticos)
 
-Al abrir el checkout se prueban por ti los códigos disponibles, cada uno visible en la hoja con su resultado en vivo, y se queda el que más te ahorre. También puedes añadir tus propios códigos.
+Al abrir el checkout se prueban por ti los códigos disponibles ahí mismo en el checkout, cada uno visible con su resultado en vivo, y se queda el que más te ahorre. También puedes añadir tus propios códigos.
 
 </td>
 </tr>
