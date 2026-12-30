@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T16:50:34",
-  "description": "## [1.7.0-dev.35](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.34...v1.7.0-dev.35) (2026-12-30)\n\n### Bug Fixes\n\n* copying a product leaving two links in the clipboard history, now only the general link stays ([a7439bf](https://github.com/OneMoreKyra/Morphe_Shein/commit/a7439bf583d0e10fd4f4cf847f27acaaed791940))\n* the coupon tester not showing live status in the checkout, now each code, its state and the final result are visible ([b283164](https://github.com/OneMoreKyra/Morphe_Shein/commit/b283164056ed54cf90ed9a635347b1bb9595aa70))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.35/patches-1.7.0-dev.35.mpp",
+  "created_at": "2026-12-30T17:01:40",
+  "description": "## [1.7.0-dev.36](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.35...v1.7.0-dev.36) (2026-12-30)\n\n### Bug Fixes\n\n* the coupon tester not starting when entering checkout and the panel disappearing without showing status, now each code being tried and the final result are visible ([457229c](https://github.com/OneMoreKyra/Morphe_Shein/commit/457229c91501eeb9b9a1d842e42c08cfcaf9d0d0))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.36/patches-1.7.0-dev.36.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.35"
+  "version": "1.7.0-dev.36"
 }
