@@ -1,3 +1,14 @@
+## [1.7.0-dev.34](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.33...v1.7.0-dev.34) (2026-12-30)
+
+### Features
+
+* the link sanitizer was optimized ([f07a920](https://github.com/OneMoreKyra/Morphe_Shein/commit/f07a920bd2ca74e897f92a9ecc8f4b67b754a5a6))
+
+### Bug Fixes
+
+* entering checkout opening the shipping protection explanation once before turning it off ([dccaae3](https://github.com/OneMoreKyra/Morphe_Shein/commit/dccaae378bea099e90b4eae636e8a79ee23991b1))
+* the coupon tester not showing over the checkout when entering it ([52f4147](https://github.com/OneMoreKyra/Morphe_Shein/commit/52f414716e32be5e259a068c88fc16026950d476))
+
 ## [1.7.0-dev.33](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.32...v1.7.0-dev.33) (2026-12-30)
 
 ### Features
