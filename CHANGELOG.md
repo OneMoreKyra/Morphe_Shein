@@ -1,3 +1,9 @@
+## [1.7.0-dev.36](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.35...v1.7.0-dev.36) (2026-12-30)
+
+### Bug Fixes
+
+* the coupon tester not starting when entering checkout and the panel disappearing without showing status, now each code being tried and the final result are visible ([457229c](https://github.com/OneMoreKyra/Morphe_Shein/commit/457229c91501eeb9b9a1d842e42c08cfcaf9d0d0))
+
 ## [1.7.0-dev.35](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.34...v1.7.0-dev.35) (2026-12-30)
 
 ### Bug Fixes
