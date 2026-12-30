@@ -113,8 +113,11 @@ public final class SheinExtension {
     private static volatile long lastGamesStart;
     private static volatile boolean gamesToastShown;
     private static volatile boolean gamesNoButtonsToastShown;
-    private static final Set<Object> handledSheets =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    // Per-run guard, not per-window forever: SHEIN reuses the
+    // sheet root between openings, and remembering it forever
+    // meant the tester (and its panel) never started again.
+    private static final Map<Object, Long> handledSheets =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Object> runningSheets =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile long lastGiftBoxClickAt;
@@ -252,6 +255,11 @@ public final class SheinExtension {
 
     public static boolean telemetryBlocked() {
         return featureOn(FEATURE_NO_TELEMETRY, "noTelemetry");
+    }
+
+    static boolean networkInsuranceOn() {
+        return featureOn(FEATURE_SHIPPING_INSURANCE_OFF,
+                "shippingInsuranceOff");
     }
 
     private static void applyNoTelemetrySoon() {
@@ -2359,9 +2367,34 @@ public final class SheinExtension {
                 }
                 return;
             }
+            // Network route first: with a captured checkout or
+            // coupon request, codes are tried through SHEIN's
+            // own stack and the sheet never opens at all.
+            if (NetworkHook.hasCouponTemplate()
+                    || NetworkHook.hasCheckoutTemplate()) {
+                couponAutoOpenDone = true;
+                couponAutoPending = true;
+                couponManualOpen = false;
+                couponSheetHidden = true;
+                showCouponPanel(decor,
+                        t("Cupones automáticos",
+                                "Automatic coupons"));
+                ErrorLog.log("cupones",
+                        "cupones por red en el checkout, sin "
+                                + "abrir la hoja");
+                startCouponTester(decor);
+                return;
+            }
             couponAutoOpenAttempts++;
             couponAutoPending = true;
             couponManualOpen = false;
+            // Panel first, on the checkout itself, before the
+            // sheet exists: it no longer depends on detecting
+            // the sheet or on the tester thread starting.
+            couponSheetHidden = true;
+            showCouponPanel(decor,
+                    t("Cupones automáticos",
+                            "Automatic coupons"));
             boolean clicked = false;
             try {
                 clicked = entry.performClick();
@@ -2938,8 +2971,10 @@ public final class SheinExtension {
         new Thread(new Runnable() {
             public void run() {
                 String current = shortLink;
+                String general = null;
                 try {
-                    for (int hop = 0; hop < 8; hop++) {
+                    for (int hop = 0; hop < 8 && general == null;
+                            hop++) {
                         java.net.HttpURLConnection conn =
                                 (java.net.HttpURLConnection)
                                         new java.net.URL(current)
@@ -2953,72 +2988,140 @@ public final class SheinExtension {
                         int code = conn.getResponseCode();
                         String location =
                                 conn.getHeaderField("Location");
+                        // The onelink answer is a 200 HTML page
+                        // with a script, not an HTTP redirect:
+                        // the product id lives in the body
+                        // (goods_id in the deeplink, shareId and
+                        // catId in the appjump page). Read it.
+                        String body = readBodyCapped(conn);
                         conn.disconnect();
+                        general = generalFromText(current);
+                        if (general == null && body != null) {
+                            general = generalFromText(body);
+                        }
+                        if (general != null) break;
                         if (location == null || location.isEmpty()) {
-                            break;
+                            // Script jump target inside the page.
+                            String jump = firstMatch(body,
+                                    "https://api-shein\\.shein\\.com"
+                                            + "/h5/sharejump/appjump"
+                                            + "[^\"'<> ]*");
+                            if (jump == null) break;
+                            location = jump.replace("&amp;", "&");
                         }
                         current = new java.net.URL(
                                 new java.net.URL(current), location)
                                 .toString();
-                        String general = cleanProductUrl(current);
-                        if (general == null) {
-                            Matcher gm = Pattern.compile(
-                                    "(?:goods_id|goodsId|goods_sn"
-                                            + "|goodsSn)[=](\\d{5,})")
-                                    .matcher(current);
-                            if (gm.find()) {
-                                general = "https://www.shein.com.mx"
-                                        + "/-p-" + gm.group(1)
-                                        + ".html";
-                            }
+                        if (code < 300 || code >= 400
+                                && location == null) {
+                            break;
                         }
-                        if (general != null) {
-                            if (general.contains("/-p-")) {
-                                String slug = slugFromTitle(clipText);
-                                if (!slug.isEmpty()) {
-                                    general = general.replace("/-p-",
-                                            "/" + slug + "-p-");
-                                }
-                            }
-                            final String resolved = general;
-                            main.post(new Runnable() {
-                                public void run() {
-                                    try {
-                                        ClipboardManager cm =
-                                                (ClipboardManager) ctx
-                                                .getSystemService(Context
-                                                .CLIPBOARD_SERVICE);
-                                        if (cm == null
-                                                || !cm.hasPrimaryClip()) {
-                                            return;
-                                        }
-                                        CharSequence now = cm
-                                                .getPrimaryClip()
-                                                .getItemAt(0)
-                                                .coerceToText(ctx);
-                                        if (now != null && bare.equals(
-                                                now.toString().trim())) {
-                                            lastCleanedClip = resolved;
-                                            cm.setPrimaryClip(ClipData
-                                                    .newPlainText("",
-                                                            resolved));
-                                            ErrorLog.log("privacidad",
-                                                    "enlace general "
-                                                            + "resuelto");
-                                        }
-                                    } catch (Throwable ignored) {
-                                    }
-                                }
-                            });
-                            return;
-                        }
-                        if (code < 300 || code >= 400) break;
                     }
                 } catch (Throwable ignored) {
                     // Bare link stays: no title, no promo text.
                 }
+                if (general == null) {
+                    ErrorLog.log("privacidad",
+                            "no se pudo resolver: sin id en la "
+                                    + "respuesta, queda solo el "
+                                    + "enlace");
+                    return;
+                }
+                if (general.contains("/-p-")) {
+                    String slug = slugFromTitle(clipText);
+                    if (!slug.isEmpty()) {
+                        general = general.replace("/-p-",
+                                "/" + slug + "-p-");
+                    }
+                }
+                final String resolved = general;
+                main.post(new Runnable() {
+                    public void run() {
+                        try {
+                            ClipboardManager cm =
+                                    (ClipboardManager) ctx
+                                    .getSystemService(Context
+                                    .CLIPBOARD_SERVICE);
+                            if (cm == null
+                                    || !cm.hasPrimaryClip()) {
+                                return;
+                            }
+                            CharSequence now = cm
+                                    .getPrimaryClip()
+                                    .getItemAt(0)
+                                    .coerceToText(ctx);
+                            if (now != null && bare.equals(
+                                    now.toString().trim())) {
+                                lastCleanedClip = resolved;
+                                cm.setPrimaryClip(ClipData
+                                        .newPlainText("",
+                                                resolved));
+                                ErrorLog.log("privacidad",
+                                        "enlace general "
+                                                + "resuelto");
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
             }
         }).start();
+    }
+
+    private static String readBodyCapped(
+            java.net.HttpURLConnection conn) {
+        try {
+            java.io.InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream out =
+                    new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0
+                    && out.size() < 512 * 1024) {
+                out.write(buf, 0, Math.min(n,
+                        512 * 1024 - out.size()));
+            }
+            in.close();
+            return out.toString("UTF-8");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String firstMatch(String text, String regex) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile(regex).matcher(text);
+        return m.find() ? m.group() : null;
+    }
+
+    /** General product URL from a URL or page body, or null. */
+    private static String generalFromText(String text) {
+        if (text == null) return null;
+        String decoded = text.replace("%22", "\"")
+                .replace("%3A", ":").replace("\\u0026", "&");
+        String url = firstMatch(decoded,
+                "https://www\\.shein\\.com\\.mx/[^\"'<> ]*"
+                        + "-p-\\d+(?:-cat-\\d+)?\\.html");
+        if (url != null) return url;
+        String id = null;
+        for (String key : new String[]{"goods_id", "goodsId",
+                "goods_sn", "goodsSn", "shareId"}) {
+            Matcher m = Pattern.compile(
+                    key + "\"?\\s*[:=]\\s*\"?(\\d{5,})")
+                    .matcher(decoded);
+            if (m.find()) {
+                id = m.group(1);
+                break;
+            }
+        }
+        if (id == null) return null;
+        String cat = null;
+        Matcher cm = Pattern.compile(
+                "(?:cat_id|catId)\"?\\s*[:=]\\s*\"?(\\d+)")
+                .matcher(decoded);
+        if (cm.find()) cat = cm.group(1);
+        return "https://www.shein.com.mx/-p-" + id
+                + (cat == null ? "" : "-cat-" + cat) + ".html";
     }
 
     // ---------- automatic coupons ----------
@@ -3329,8 +3432,12 @@ public final class SheinExtension {
 
     private static void onCouponSheetFound(View root) {
         synchronized (handledSheets) {
-            if (handledSheets.contains(root) || runningSheets.contains(root)) return;
-            handledSheets.add(root);
+            Long at = handledSheets.get(root);
+            long now = System.currentTimeMillis();
+            if (runningSheets.contains(root)) return;
+            if (at != null && now - at < 60000
+                    && !couponAutoPending) return;
+            handledSheets.put(root, now);
         }
         toast(t("Hoja de cupones detectada", "Coupon sheet detected"), false, TOAST_COUPON_TRYING);
         startCouponTester(root);
@@ -3843,6 +3950,9 @@ public final class SheinExtension {
             return;
         }
 
+        final boolean networkMode =
+                NetworkHook.hasCouponTemplate()
+                        || NetworkHook.hasCheckoutTemplate();
         panelSetCodes(codes);
         panelTitle(t("Probando cupones (0/" + codes.size() + ")",
                 "Trying coupons (0/" + codes.size() + ")"));
@@ -3850,7 +3960,7 @@ public final class SheinExtension {
         // coupon). A code only counts as applied if it beats this; the
         // recommended saving must never be credited to a tried code.
         double baseline = savingAmount(screenText());
-        for (int retry = 0; baseline <= 0 && retry < 3 && sheetAlive(root); retry++) {
+        for (int retry = 0; baseline <= 0 && retry < 3 && (networkMode || sheetAlive(root)); retry++) {
             Thread.sleep(700);
             baseline = savingAmount(screenText());
         }
@@ -3862,7 +3972,7 @@ public final class SheinExtension {
         boolean started = false;
         Random rnd = new Random();
         for (int i = 0; i < codes.size(); i++) {
-            if (!sheetAlive(root)) break;
+            if (!(networkMode || sheetAlive(root))) break;
             String code = codes.get(i);
             panelTitle(t("Probando cupones (" + (i + 1) + "/" + codes.size() + ")",
                     "Trying coupons (" + (i + 1) + "/" + codes.size() + ")"));
@@ -3875,7 +3985,9 @@ public final class SheinExtension {
             double beforeAmt = prevAmt;
             double readBefore = savingAmount(screenText());
             if (readBefore > 0) beforeAmt = readBefore;
-            if (!applyCode(root, code)) {
+            if (!(networkMode
+                    ? NetworkHook.tryCouponByNetwork(code)
+                    : applyCode(root, code))) {
                 panelUpdate(i, t("No se pudo aplicar", "Could not apply"), 0xFFD32F2F);
                 panelTitle(t("Cupones automáticos: detenido",
                         "Automatic coupons: stopped"));
@@ -3909,7 +4021,7 @@ public final class SheinExtension {
                         "Coupons: stopped by an anti-fraud signal"), false, TOAST_COUPON_TRYING);
                 return;
             }
-            if (!sheetAlive(root)) break;
+            if (!(networkMode || sheetAlive(root))) break;
             if (!baselineKnown && amt > 0) {
                 // The recommended saving only became readable after the
                 // first try, so it cannot be credited to this code: it
@@ -3959,8 +4071,12 @@ public final class SheinExtension {
             ErrorLog.log("cupones", "un cupon mejoro el ahorro y quedo aplicado");
             panelTitle(t("Mejor cupón aplicado: " + best,
                     "Best coupon applied: " + best));
-            if (!best.equals(lastApplied) && sheetAlive(root)) {
-                applyCode(root, best);
+            if (!best.equals(lastApplied) && (networkMode || sheetAlive(root))) {
+                if (networkMode) {
+                    NetworkHook.tryCouponByNetwork(best);
+                } else {
+                    applyCode(root, best);
+                }
                 Thread.sleep(2500);
             }
             toast(t("Mejor cupón aplicado: " + best
@@ -3968,7 +4084,7 @@ public final class SheinExtension {
                     "Best coupon applied: " + best
                             + " (extra saving $" + String.format(Locale.US, "%.2f", saving) + ")"), false, TOAST_COUPON_BEST);
         } else if (started) {
-            if (sheetAlive(root) && baseline > 0 && savingAmount(screenText()) < baseline - 0.01) {
+            if ((networkMode || sheetAlive(root)) && baseline > 0 && savingAmount(screenText()) < baseline - 0.01) {
                 final String amtStr = String.format(Locale.US, "%.2f", baseline);
                 final View sheet = root;
                 main.post(new Runnable() {
