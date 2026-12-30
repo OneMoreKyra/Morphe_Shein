@@ -999,7 +999,9 @@ public final class SheinExtension {
         if (couponPanel != null) {
             // The sheet can flicker while it re-renders after applying a
             // code; only drop the panel once the sheet is really gone.
-            if (couponSheetOpen) {
+            if (couponSheetOpen || !runningSheets.isEmpty()
+                    || System.currentTimeMillis()
+                            < couponPanelKeepUntil) {
                 couponPanelMissingScans = 0;
             } else if (!couponPanel.isAttachedToWindow()
                     || ++couponPanelMissingScans >= 3) {
@@ -1271,7 +1273,9 @@ public final class SheinExtension {
                 "anadir al carrito", "add to bag", "add to cart",
                 "comprar ahora", "buy now", "selecciona talla",
                 "select size", "guia de tallas", "size guide",
-                "order confirmed", "actualizar la app", "update the app"};
+                "order confirmed", "actualizar la app", "update the app",
+                "atencion al cliente", "servicio al cliente",
+                "customer service", "customer support"};
         for (String k : ok) if (t.contains(k)) return true;
         return false;
     }
@@ -3033,6 +3037,7 @@ public final class SheinExtension {
 
     static final int COUPON_PANEL_TAG = 7712403;
     private static volatile View couponPanel;
+    private static volatile long couponPanelKeepUntil;
     private static int couponPanelMissingScans;
     private static volatile LinearLayout couponPanelRows;
     private static volatile TextView couponPanelTitle;
@@ -3059,6 +3064,28 @@ public final class SheinExtension {
                         }
                     }
                     if (!(sheet instanceof ViewGroup)) return;
+                    // The sheet's own container, climbed from the
+                    // coupon field: adding to the checkout decor
+                    // left the panel behind the sheet itself.
+                    ViewGroup parent = (ViewGroup) sheet;
+                    EditText field = findCouponField(sheet,
+                            viewText(sheet));
+                    if (field != null) {
+                        View cur = field;
+                        while (cur != null && cur != sheet) {
+                            if (cur instanceof ViewGroup
+                                    && cur.getWidth()
+                                            >= sheet.getWidth() * 0.8f
+                                    && cur.getHeight()
+                                            >= sheet.getHeight() * 0.2f
+                                    && cur.getHeight()
+                                            < sheet.getHeight() * 0.95f) {
+                                parent = (ViewGroup) cur;
+                            }
+                            cur = cur.getParent() instanceof View
+                                    ? (View) cur.getParent() : null;
+                        }
+                    }
                     View existing = parent.findViewWithTag(COUPON_PANEL_TAG);
                     if (existing != null) {
                         couponPanel = existing;
@@ -3080,7 +3107,7 @@ public final class SheinExtension {
                     bg.setCornerRadius(16 * density);
                     bg.setStroke((int) Math.max(1, density), 0xFFF3C6D8);
                     panel.setBackground(bg);
-                    panel.setElevation(6 * density);
+                    panel.setElevation(24 * density);
 
                     TextView titleView = new TextView(parent.getContext());
                     titleView.setText(title);
@@ -3103,8 +3130,18 @@ public final class SheinExtension {
                         lp.setMargins(m, 0, m, (int) (28 * density));
                         panel.setLayoutParams(lp);
                     }
-                    parent.addView(panel);
+                    if (parent instanceof FrameLayout) {
+                        parent.addView(panel);
+                    } else {
+                        // Linear sheet: insert near the top so it
+                        // is visible instead of below the fold.
+                        parent.addView(panel,
+                                Math.min(1, parent.getChildCount()));
+                    }
+                    panel.bringToFront();
                     couponPanel = panel;
+                    ErrorLog.log("cupones",
+                            "panel de cupones mostrado");
                     couponPanelRows = rows;
                     couponPanelTitle = titleView;
                     rebuildCouponPanelRows();
@@ -3220,6 +3257,8 @@ public final class SheinExtension {
                     Log.w(TAG, "coupon tester fail", t);
                 } finally {
                     runningSheets.remove(root);
+                    couponPanelKeepUntil =
+                            System.currentTimeMillis() + 6000;
                 }
             }
         }).start();
