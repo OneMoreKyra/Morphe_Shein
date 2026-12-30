@@ -131,6 +131,16 @@ public final class SheinExtension {
     private static volatile boolean couponAutoOpenDone;
     private static volatile boolean couponAutoOpenLogged;
     private static volatile boolean backgroundEntry;
+    // Coupons run in the checkout itself: the sheet is opened
+    // by us, hidden (alpha 0, no dim, no touches) while the
+    // tester drives it, and the panel lives on the checkout.
+    private static volatile boolean couponAutoPending;
+    private static volatile boolean couponSheetHidden;
+    private static volatile boolean couponManualOpen;
+    private static volatile WeakReference<View> couponHiddenRoot =
+            new WeakReference<>(null);
+    private static volatile View couponPayShield;
+    private static final int COUPON_SHIELD_TAG = 7712404;
 
     private SheinExtension() {
     }
@@ -977,6 +987,9 @@ public final class SheinExtension {
             String text = viewText(root);
             if (isCouponSheet(root, text)) couponSheetOpen = true;
             if (featureOn(FEATURE_COUPONS, "coupons") && isCouponSheet(root, text)) {
+                if (couponAutoPending && !couponManualOpen) {
+                    hideCouponSheet(root);
+                }
                 onCouponSheetFound(root);
                 continue;
             }
@@ -2253,6 +2266,8 @@ public final class SheinExtension {
             int dh = decor == null ? 0 : decor.getHeight();
             for (View root : allWindowRoots()) {
                 if (root == decor || !root.isShown()) continue;
+                if (couponSheetHidden
+                        && root == couponHiddenRoot.get()) continue;
                 int w = root.getWidth();
                 int h = root.getHeight();
                 if (w <= 0 || h <= 0) continue;
@@ -2276,6 +2291,8 @@ public final class SheinExtension {
             if (a == null || a instanceof SettingsActivity) return;
             if (!isCheckoutText(decorText)) {
                 if (++couponCheckoutMissing >= 2) {
+                    couponAutoPending = false;
+                    couponManualOpen = false;
                     couponCheckoutActivity = 0;
                     couponCheckoutScans = 0;
                     couponAutoOpenAttempts = 0;
@@ -2343,6 +2360,8 @@ public final class SheinExtension {
                 return;
             }
             couponAutoOpenAttempts++;
+            couponAutoPending = true;
+            couponManualOpen = false;
             boolean clicked = false;
             try {
                 clicked = entry.performClick();
@@ -2354,8 +2373,11 @@ public final class SheinExtension {
             if (clicked) {
                 couponAutoOpenDone = true;
                 ErrorLog.log("cupones",
-                        "hoja de cupones abierta al entrar al checkout");
+                        "cupones probandose en el checkout, "
+                                + "sin mostrar la hoja");
+                armCouponEntryManualTouch(entry);
             } else if (couponAutoOpenAttempts >= 3) {
+                couponAutoPending = false;
                 couponAutoOpenDone = true;
                 ErrorLog.log("cupones",
                         "no se pudo abrir la hoja de cupones "
@@ -2713,6 +2735,129 @@ public final class SheinExtension {
         return slug;
     }
 
+    /**
+     * Entry point patched into SHEIN's own product-copy method
+     * (SUIShareDialog.G8, verified in 15.0.1): the patch owns
+     * the copy from the start, so the clipboard history only
+     * ever receives the clean link, never the title/promo text
+     * first. Returns true when handled (the original method
+     * must not run); false leaves SHEIN's copy untouched.
+     */
+    public static boolean handleShareCopy(Object info, String url,
+            String extra) {
+        try {
+            if (!featureOn(FEATURE_LINK_CLEANUP, "linkCleanup")
+                    || ctx == null) return false;
+            String title = null;
+            String shareUrl = url;
+            if (info != null) {
+                try {
+                    Object t = info.getClass()
+                            .getMethod("getTitle").invoke(info);
+                    if (t != null) title = String.valueOf(t);
+                } catch (Throwable ignored) {
+                }
+                if (shareUrl == null || shareUrl.trim().isEmpty()) {
+                    try {
+                        Object u = info.getClass()
+                                .getMethod("getShareUrl")
+                                .invoke(info);
+                        if (u != null) shareUrl = String.valueOf(u);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (shareUrl == null || shareUrl.trim().isEmpty()) {
+                return false;
+            }
+            // Only product links; any other share stays SHEIN's.
+            if (!ONELINK_URL.matcher(shareUrl).find()
+                    && cleanProductUrl(shareUrl) == null) {
+                return false;
+            }
+            return writeCleanProductLink(title, shareUrl.trim());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Safety net patched into SHEIN's generic copy util
+     * (PhoneUtil.copyTxtToClipboard, verified in 15.0.1): only
+     * a product share text (shortened link buried in promo
+     * text) is taken over; every other copy passes untouched.
+     */
+    public static boolean handleClipboardCopy(Context context,
+            String text) {
+        try {
+            if (!featureOn(FEATURE_LINK_CLEANUP, "linkCleanup")
+                    || ctx == null || text == null) return false;
+            Matcher om = ONELINK_URL.matcher(text);
+            if (!om.find()) return false;
+            String link = om.group();
+            // A bare link on its own is already clean.
+            if (text.trim().equals(link)) return false;
+            String title = text.split("\\n")[0].trim();
+            return writeCleanProductLink(title, link);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Write only the clean link, once. */
+    private static boolean writeCleanProductLink(String title,
+            String link) {
+        try {
+            ClipboardManager cm = (ClipboardManager)
+                    ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            String general = cleanProductUrl(link);
+            if (general == null) {
+                String known = lastProductUrl;
+                long knownAt = lastProductUrlAt;
+                SharedPreferences p = prefs;
+                if (known == null && p != null) {
+                    known = p.getString("lastProductUrl", null);
+                    knownAt = p.getLong("lastProductUrlAt", 0);
+                }
+                if (known != null
+                        && System.currentTimeMillis() - knownAt
+                                < 10 * 60 * 1000L) {
+                    general = known;
+                }
+            }
+            if (general != null) {
+                if (general.contains("/-p-") && title != null) {
+                    String slug = slugFromTitle(title);
+                    if (!slug.isEmpty()) {
+                        general = general.replace("/-p-",
+                                "/" + slug + "-p-");
+                    }
+                }
+                lastCleanedClip = general;
+                cm.setPrimaryClip(
+                        ClipData.newPlainText("", general));
+                ErrorLog.log("privacidad",
+                        "enlace general copiado");
+                return true;
+            }
+            // No id captured: bare link now (never the promo
+            // text), resolved to the general link in the
+            // background and swapped in if still current.
+            int q = link.indexOf('?');
+            String bare = q >= 0 ? link.substring(0, q) : link;
+            lastCleanedClip = bare;
+            cm.setPrimaryClip(ClipData.newPlainText("", bare));
+            ErrorLog.log("privacidad",
+                    "solo enlace, sin publicidad");
+            resolveOnelink(link, bare,
+                    title == null ? "" : title);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void cleanCopiedProductLink() {
         try {
             if (!featureOn(FEATURE_LINK_CLEANUP, "linkCleanup")
@@ -2952,6 +3097,236 @@ public final class SheinExtension {
                 || text.contains("apply coupon");
     }
 
+
+    /** Hide the coupon sheet we opened: invisible, no dim, no
+     *  touches, so the checkout stays usable while the tester
+     *  drives the sheet's own field and Apply button. */
+    private static void hideCouponSheet(View root) {
+        try {
+            couponHiddenRoot = new WeakReference<>(root);
+            couponSheetHidden = true;
+            root.setAlpha(0f);
+            android.view.ViewGroup.LayoutParams lp =
+                    root.getLayoutParams();
+            if (lp instanceof android.view.WindowManager.LayoutParams) {
+                android.view.WindowManager.LayoutParams wlp =
+                        (android.view.WindowManager.LayoutParams) lp;
+                wlp.flags |= android.view.WindowManager.LayoutParams
+                        .FLAG_NOT_TOUCHABLE
+                        | android.view.WindowManager.LayoutParams
+                        .FLAG_NOT_FOCUSABLE;
+                wlp.dimAmount = 0f;
+                android.view.WindowManager wm =
+                        (android.view.WindowManager) root.getContext()
+                                .getSystemService(
+                                        Context.WINDOW_SERVICE);
+                if (wm != null) wm.updateViewLayout(root, wlp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void unhideCouponSheet() {
+        try {
+            View root = couponHiddenRoot.get();
+            couponSheetHidden = false;
+            couponAutoPending = false;
+            if (root == null) return;
+            root.setAlpha(1f);
+            android.view.ViewGroup.LayoutParams lp =
+                    root.getLayoutParams();
+            if (lp instanceof android.view.WindowManager.LayoutParams) {
+                android.view.WindowManager.LayoutParams wlp =
+                        (android.view.WindowManager.LayoutParams) lp;
+                wlp.flags &= ~android.view.WindowManager.LayoutParams
+                        .FLAG_NOT_TOUCHABLE;
+                wlp.flags &= ~android.view.WindowManager.LayoutParams
+                        .FLAG_NOT_FOCUSABLE;
+                android.view.WindowManager wm =
+                        (android.view.WindowManager) root.getContext()
+                                .getSystemService(
+                                        Context.WINDOW_SERVICE);
+                if (wm != null) wm.updateViewLayout(root, wlp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** If the user taps the coupon row herself during the run,
+     *  show the sheet again and hand it back to her. */
+    private static void armCouponEntryManualTouch(final View entry) {
+        try {
+            entry.postDelayed(new Runnable() {
+                public void run() {
+                    try {
+                        entry.setOnTouchListener(
+                                new View.OnTouchListener() {
+                                    public boolean onTouch(View v,
+                                            android.view.MotionEvent e) {
+                                        if (e.getAction()
+                                                == android.view.MotionEvent
+                                                .ACTION_UP
+                                                && couponSheetHidden) {
+                                            couponManualOpen = true;
+                                            unhideCouponSheet();
+                                            removeCouponPayShield();
+                                            ErrorLog.log("cupones",
+                                                    "hoja de cupones "
+                                                            + "mostrada a "
+                                                            + "peticion del "
+                                                            + "usuario");
+                                        }
+                                        return false;
+                                    }
+                                });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 1200);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Close the hidden sheet when the run ends; if it cannot
+     *  be closed, unhide it instead of leaving an invisible
+     *  modal over the checkout. */
+    private static void closeHiddenCouponSheet() {
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    if (!couponSheetHidden) return;
+                    View root = couponHiddenRoot.get();
+                    removeCouponPayShield();
+                    if (root == null || !root.isAttachedToWindow()) {
+                        couponSheetHidden = false;
+                        couponAutoPending = false;
+                        return;
+                    }
+                    boolean closed = clickExact(root, "cerrar")
+                            || clickExact(root, "close")
+                            || clickExact(root, "\u00d7")
+                            || clickExact(root, "\u2715")
+                            || clickExact(root, "x");
+                    if (!closed) {
+                        long now = android.os.SystemClock
+                                .uptimeMillis();
+                        android.view.KeyEvent down =
+                                new android.view.KeyEvent(now, now,
+                                        android.view.KeyEvent.ACTION_DOWN,
+                                        android.view.KeyEvent.KEYCODE_BACK,
+                                        0);
+                        android.view.KeyEvent up =
+                                new android.view.KeyEvent(now, now,
+                                        android.view.KeyEvent.ACTION_UP,
+                                        android.view.KeyEvent.KEYCODE_BACK,
+                                        0);
+                        closed = root.dispatchKeyEvent(down);
+                        root.dispatchKeyEvent(up);
+                    }
+                    final View sheet = root;
+                    main.postDelayed(new Runnable() {
+                        public void run() {
+                            if (sheet.isAttachedToWindow()
+                                    && isCouponSheet(sheet,
+                                            viewText(sheet))) {
+                                // Still there: give it back
+                                // visible rather than trapping
+                                // the checkout.
+                                unhideCouponSheet();
+                                ErrorLog.log("cupones",
+                                        "hoja de cupones no se "
+                                                + "pudo cerrar, se "
+                                                + "muestra");
+                            } else {
+                                couponSheetHidden = false;
+                                couponAutoPending = false;
+                            }
+                        }
+                    }, 700);
+                } catch (Throwable ignored) {
+                    unhideCouponSheet();
+                }
+            }
+        });
+    }
+
+    /** Transparent shield over the pay button while codes are
+     *  being tried, so an order is never placed mid-batch with
+     *  an intermediate coupon applied. */
+    private static void ensureCouponPayShield(View decor) {
+        try {
+            if (!(decor instanceof ViewGroup)) return;
+            ViewGroup parent = (ViewGroup) decor;
+            if (parent.findViewWithTag(COUPON_SHIELD_TAG) != null) {
+                return;
+            }
+            View pay = null;
+            List<View> all = new ArrayList<>();
+            collectViews(decor, all, 0);
+            for (View x : all) {
+                if (!x.isShown() || !(x instanceof TextView)) continue;
+                String t = norm(String.valueOf(
+                        ((TextView) x).getText()));
+                if (t.contains("realizar el pedido")
+                        || t.contains("place order")
+                        || t.contains("confirmar pedido")) {
+                    View cur = x;
+                    for (int i = 0; i < 6 && cur != null; i++) {
+                        if (cur.isClickable()
+                                && cur.getWidth()
+                                        > decor.getWidth() * 0.3f) {
+                            pay = cur;
+                            break;
+                        }
+                        cur = cur.getParent() instanceof View
+                                ? (View) cur.getParent() : null;
+                    }
+                    if (pay == null) pay = x;
+                    break;
+                }
+            }
+            if (pay == null) return;
+            int[] loc = new int[2];
+            int[] dloc = new int[2];
+            pay.getLocationOnScreen(loc);
+            decor.getLocationOnScreen(dloc);
+            View shield = new View(decor.getContext());
+            shield.setTag(COUPON_SHIELD_TAG);
+            shield.setClickable(true);
+            shield.setFocusable(false);
+            FrameLayout.LayoutParams lp =
+                    new FrameLayout.LayoutParams(
+                            pay.getWidth(), pay.getHeight());
+            lp.leftMargin = loc[0] - dloc[0];
+            lp.topMargin = loc[1] - dloc[1];
+            shield.setLayoutParams(lp);
+            shield.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    toast(t("Probando cupones, espera para pagar",
+                            "Trying coupons, wait to pay"),
+                            true, TOAST_COUPON_TRYING);
+                }
+            });
+            parent.addView(shield);
+            shield.bringToFront();
+            couponPayShield = shield;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void removeCouponPayShield() {
+        try {
+            View shield = couponPayShield;
+            couponPayShield = null;
+            if (shield != null
+                    && shield.getParent() instanceof ViewGroup) {
+                ((ViewGroup) shield.getParent())
+                        .removeView(shield);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void onCouponSheetFound(View root) {
         synchronized (handledSheets) {
             if (handledSheets.contains(root) || runningSheets.contains(root)) return;
@@ -3064,9 +3439,66 @@ public final class SheinExtension {
                         }
                     }
                     if (!(sheet instanceof ViewGroup)) return;
-                    // The sheet's own container, climbed from the
-                    // coupon field: adding to the checkout decor
-                    // left the panel behind the sheet itself.
+                    // Hidden-sheet mode: the panel lives on the
+                    // checkout itself, above the pay bar, with a
+                    // shield over the pay button. Manual mode:
+                    // inside the sheet's own container, climbed
+                    // from the coupon field.
+                    boolean onCheckout = couponSheetHidden
+                            && !couponManualOpen;
+                    Activity act = current.get();
+                    View decor = act != null && act.getWindow() != null
+                            ? act.getWindow().getDecorView() : null;
+                    if (onCheckout && decor instanceof ViewGroup) {
+                        ViewGroup parent = (ViewGroup) decor;
+                        View existing = parent.findViewWithTag(
+                                COUPON_PANEL_TAG);
+                        if (existing != null) {
+                            couponPanel = existing;
+                            if (couponPanelTitle != null) {
+                                couponPanelTitle.setText(title);
+                            }
+                            ensureCouponPayShield(decor);
+                            return;
+                        }
+                        removeCouponPanel();
+                        float density = parent.getResources()
+                                .getDisplayMetrics().density;
+                        LinearLayout panel = buildCouponPanel(
+                                parent, title, density, true);
+                        int bottom = (int) (16 * density);
+                        View pay = findPayButton(decor);
+                        if (pay != null) {
+                            int[] loc = new int[2];
+                            int[] dloc = new int[2];
+                            pay.getLocationOnScreen(loc);
+                            decor.getLocationOnScreen(dloc);
+                            int payTop = loc[1] - dloc[1];
+                            if (payTop > 0
+                                    && payTop < decor.getHeight()) {
+                                bottom = decor.getHeight() - payTop
+                                        + (int) (12 * density);
+                            }
+                        }
+                        FrameLayout.LayoutParams lp =
+                                new FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams
+                                                .MATCH_PARENT,
+                                        ViewGroup.LayoutParams
+                                                .WRAP_CONTENT);
+                        lp.gravity = Gravity.BOTTOM;
+                        int m = (int) (16 * density);
+                        lp.setMargins(m, 0, m, bottom);
+                        panel.setLayoutParams(lp);
+                        parent.addView(panel);
+                        panel.bringToFront();
+                        couponPanel = panel;
+                        ErrorLog.log("cupones",
+                                "panel de cupones mostrado en el "
+                                        + "checkout");
+                        ensureCouponPayShield(decor);
+                        return;
+                    }
                     ViewGroup parent = (ViewGroup) sheet;
                     EditText field = findCouponField(sheet,
                             viewText(sheet));
@@ -3150,6 +3582,75 @@ public final class SheinExtension {
                 }
             }
         });
+    }
+
+
+    private static View findPayButton(View decor) {
+        List<View> all = new ArrayList<>();
+        collectViews(decor, all, 0);
+        for (View x : all) {
+            if (!x.isShown() || !(x instanceof TextView)) continue;
+            String t = norm(String.valueOf(
+                    ((TextView) x).getText()));
+            if (t.contains("realizar el pedido")
+                    || t.contains("place order")
+                    || t.contains("confirmar pedido")) {
+                View cur = x;
+                for (int i = 0; i < 6 && cur != null; i++) {
+                    if (cur.isClickable()
+                            && cur.getWidth()
+                                    > decor.getWidth() * 0.3f) {
+                        return cur;
+                    }
+                    cur = cur.getParent() instanceof View
+                            ? (View) cur.getParent() : null;
+                }
+                return x;
+            }
+        }
+        return null;
+    }
+
+    /** SHEIN-styled coupon card used on the checkout. */
+    private static LinearLayout buildCouponPanel(ViewGroup parent,
+            String title, float density, boolean waitLine) {
+        LinearLayout panel = new LinearLayout(parent.getContext());
+        panel.setTag(COUPON_PANEL_TAG);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setClickable(false);
+        panel.setFocusable(false);
+        int padH = (int) (14 * density);
+        int padV = (int) (10 * density);
+        panel.setPadding(padH, padV, padH, padV);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(16 * density);
+        bg.setStroke((int) Math.max(1, density), 0xFFF3C6D8);
+        panel.setBackground(bg);
+        panel.setElevation(24 * density);
+        TextView titleView = new TextView(parent.getContext());
+        titleView.setText(title);
+        titleView.setTextSize(14);
+        titleView.setTypeface(
+                android.graphics.Typeface.DEFAULT_BOLD);
+        titleView.setTextColor(0xFF222222);
+        panel.addView(titleView);
+        if (waitLine) {
+            TextView wait = new TextView(parent.getContext());
+            wait.setText(t("Probando cupones, espera para pagar",
+                    "Trying coupons, wait to pay"));
+            wait.setTextSize(12);
+            wait.setTextColor(0xFF888888);
+            panel.addView(wait);
+        }
+        LinearLayout rows = new LinearLayout(parent.getContext());
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, (int) (6 * density), 0, 0);
+        panel.addView(rows);
+        couponPanelRows = rows;
+        couponPanelTitle = titleView;
+        rebuildCouponPanelRows();
+        return panel;
     }
 
     private static void rebuildCouponPanelRows() {
@@ -3245,6 +3746,7 @@ public final class SheinExtension {
         if (panel != null && panel.getParent() instanceof ViewGroup) {
             ((ViewGroup) panel.getParent()).removeView(panel);
         }
+        removeCouponPayShield();
     }
 
     private static void startCouponTester(final View root) {
@@ -3259,6 +3761,7 @@ public final class SheinExtension {
                     runningSheets.remove(root);
                     couponPanelKeepUntil =
                             System.currentTimeMillis() + 6000;
+                    closeHiddenCouponSheet();
                 }
             }
         }).start();

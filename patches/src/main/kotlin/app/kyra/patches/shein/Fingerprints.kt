@@ -69,3 +69,33 @@ object ApplicationOnCreateFingerprint : Fingerprint(
     returnType = "V",
     parameters = emptyList(),
 )
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes5.dex:
+// SUIShareDialog.G8 is the single product-copy site; it builds
+// title + description + shareUrl and writes it to the clipboard.
+object ShareCopyFingerprint : Fingerprint(
+    definingClass = "Lcom/zzkko/bussiness/share/SUIShareDialog;",
+    name = "G8",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters =
+        listOf(
+            "Lcom/zzkko/bussiness/share/domain/ShareServiceInfo;",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+        ),
+)
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
+// the generic copy util other screens use (coupons, orders).
+object CopyTxtToClipboardFingerprint : Fingerprint(
+    definingClass = "Lcom/zzkko/base/util/PhoneUtil;",
+    name = "copyTxtToClipboard",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    returnType = "Z",
+    parameters =
+        listOf(
+            "Landroid/content/Context;",
+            "Ljava/lang/String;",
+        ),
+)

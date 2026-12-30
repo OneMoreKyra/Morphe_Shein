@@ -88,9 +88,10 @@ val automaticCouponsPatch =
         name = "Automatic coupons",
         description =
             "When you open checkout, the available codes are tried " +
-                "for you, each one shown live in the coupon sheet " +
-                "with its result, and the one that saves you the " +
-                "most is kept. You can also add your own codes.",
+                "for you right there in the checkout, each one " +
+                "shown live with its result, and the one that " +
+                "saves you the most is kept. You can also add " +
+                "your own codes.",
         feature = FEATURE_COUPONS,
         category = SECTION_COUPONS,
     )
@@ -173,16 +174,62 @@ val noTelemetryPatch =
 
 @Suppress("unused")
 val linkCleanupPatch =
-    featurePatch(
+    patch(
         name = "Link cleanup",
         description =
             "Copies only the product link, without all the extra " +
                 "information, and the link is the general product " +
                 "link, not the shortened link SHEIN generates to " +
                 "track you.",
-        feature = FEATURE_LINK_CLEANUP,
-        category = SECTION_PRIVACY,
-    )
+        default = true,
+    ) {
+        category(SECTION_PRIVACY)
+
+        compatibleWith(COMPATIBILITY_SHEIN)
+
+        dependsOn(sheinExtensionPatch)
+
+        execute {
+            ApplicationOnCreateFingerprint.method.addInstructions(
+                0,
+                """
+                const/16 v0, $FEATURE_LINK_CLEANUP
+                invoke-static { v0 }, $EXTENSION_CLASS->enableFeature(I)V
+                """.trimIndent(),
+            )
+
+            // The patch owns the product copy from the start:
+            // when link cleanup is on, the extension writes the
+            // clean link once and SHEIN's own copy never runs, so
+            // the clipboard history never gets the promo text.
+            // Off, SHEIN copies exactly as before.
+            ShareCopyFingerprint.method.addInstructions(
+                0,
+                """
+                invoke-static { p1, p2, p3 }, $EXTENSION_CLASS->handleShareCopy(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
+                move-result v0
+                if-eqz v0, :morphe_continue
+                return-void
+                :morphe_continue
+                """.trimIndent(),
+            )
+
+            // Safety net for the generic copy util: only a
+            // product share text is taken over, everything else
+            // (coupons, orders) passes untouched.
+            CopyTxtToClipboardFingerprint.method.addInstructions(
+                0,
+                """
+                invoke-static { p0, p1 }, $EXTENSION_CLASS->handleClipboardCopy(Landroid/content/Context;Ljava/lang/String;)Z
+                move-result v0
+                if-eqz v0, :morphe_continue
+                const/4 v0, 0x1
+                return v0
+                :morphe_continue
+                """.trimIndent(),
+            )
+        }
+    }
 
 @Suppress("unused")
 val checkoutExitPatch =
