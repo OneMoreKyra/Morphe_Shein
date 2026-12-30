@@ -208,21 +208,12 @@ val shippingInsuranceOffPatch =
         category = SECTION_CART,
     )
 
-@Suppress("unused")
-val cartPriceHistoryPatch =
-    featurePatch(
-        name = "Cart price history",
-        description =
-            "Adds a price-history section to your cart: a chart " +
-                "and statistics for each item, stored only on " +
-                "your phone from the day you install it.",
-        feature = FEATURE_CART_PRICE_HISTORY,
-        category = SECTION_CART,
-    )
-
-// Internal patch, not shown in the patch list: declares the mod settings
-// screen in the app manifest so it opens as its own window.
-internal val settingsActivityPatch =
+// Internal patch, not shown in the patch list: declares the mod
+// components in the app manifest (settings screen, scheduled price
+// tracking job/receiver). It is a dependency of every patch that
+// needs those components, so unchecking in-app settings alone can
+// no longer leave price tracking with no manifest entries.
+internal val manifestPatch =
     patch {
         compatibleWith(COMPATIBILITY_SHEIN)
 
@@ -363,6 +354,36 @@ internal val settingsActivityPatch =
     }
 
 @Suppress("unused")
+val cartPriceHistoryPatch =
+    patch(
+        name = "Cart price history",
+        description =
+            "Adds a price-history section to your cart: a chart " +
+                "and statistics for each item, stored only on " +
+                "your phone from the day you install it.",
+        default = true,
+    ) {
+        category(SECTION_CART)
+
+        compatibleWith(COMPATIBILITY_SHEIN)
+
+        // The scheduled background check needs its job service
+        // and receiver declared, even if in-app settings is
+        // unchecked.
+        dependsOn(sheinExtensionPatch, manifestPatch)
+
+        execute {
+            ApplicationOnCreateFingerprint.method.addInstructions(
+                0,
+                """
+                const/16 v0, $FEATURE_CART_PRICE_HISTORY
+                invoke-static { v0 }, $EXTENSION_CLASS->enableFeature(I)V
+                """.trimIndent(),
+            )
+        }
+    }
+
+@Suppress("unused")
 val inAppSettingsPatch =
     patch(
         name = "In-app settings",
@@ -375,7 +396,7 @@ val inAppSettingsPatch =
 
         compatibleWith(COMPATIBILITY_SHEIN)
 
-        dependsOn(sheinExtensionPatch, settingsActivityPatch)
+        dependsOn(sheinExtensionPatch, manifestPatch)
 
         execute {
             ApplicationOnCreateFingerprint.method.addInstructions(
