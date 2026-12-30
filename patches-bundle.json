@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T05:26:36",
-  "description": "## [1.7.0-dev.29](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.28...v1.7.0-dev.29) (2026-12-30)\n\n### Bug Fixes\n\n* fixed a bug in the background price check that kept it from running ([68bb4ce](https://github.com/OneMoreKyra/Morphe_Shein/commit/68bb4ce3fc0d127dd37ee6894bba2087b90397c2))\n* minor interface fixes ([707f973](https://github.com/OneMoreKyra/Morphe_Shein/commit/707f9732b4d8419368820a995a66ec7563a54b42))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.29/patches-1.7.0-dev.29.mpp",
+  "created_at": "2026-12-30T06:19:49",
+  "description": "## [1.7.0-dev.30](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.29...v1.7.0-dev.30) (2026-12-30)\n\n### Features\n\n* automatic coupons are now tried directly at checkout, without you having to open the coupon page yourself ([9a1fa81](https://github.com/OneMoreKyra/Morphe_Shein/commit/9a1fa816757e3bc61154916718822962ee928c17))\n* Link cleanup: copying a product copies only the general product link, without the title, without the promotional text and without the shortened tracking link ([a8bffc6](https://github.com/OneMoreKyra/Morphe_Shein/commit/a8bffc6d1136689658dc8ad3a4afa38f6e7bed26))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.30/patches-1.7.0-dev.30.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.29"
+  "version": "1.7.0-dev.30"
 }
