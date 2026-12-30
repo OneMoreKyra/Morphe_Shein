@@ -2808,7 +2808,11 @@ public final class SheinExtension {
                     && cleanProductUrl(shareUrl) == null) {
                 return false;
             }
-            return writeCleanProductLink(title, shareUrl.trim());
+            // Id straight from the share object when it carries
+            // one: instant general link, no network wait.
+            String known = generalFromShareObject(info);
+            return writeCleanProductLink(title, shareUrl.trim(),
+                    known);
         } catch (Throwable ignored) {
             return false;
         }
@@ -2837,14 +2841,61 @@ public final class SheinExtension {
         }
     }
 
-    /** Write only the clean link, once. */
+    /** General link from the share object's own fields, or null. */
+    private static String generalFromShareObject(Object info) {
+        if (info == null) return null;
+        try {
+            List<String> texts = new ArrayList<>();
+            java.util.Set<Object> seen =
+                    Collections.newSetFromMap(
+                            new java.util.IdentityHashMap<
+                                    Object, Boolean>());
+            collectObjectStrings(info, texts, 0, seen);
+            String goodsId = null;
+            String catId = null;
+            for (String text : texts) {
+                String url = cleanProductUrl(text);
+                if (url != null) return url;
+                Matcher gm = Pattern.compile(
+                        "(?:goods_id|goodsId|goods_sn|goodsSn"
+                                + "|product_id|productId)"
+                                + "[\"'=: ]+(\\d{5,})")
+                        .matcher(text);
+                if (goodsId == null && gm.find()) {
+                    goodsId = gm.group(1);
+                }
+                Matcher cm = Pattern.compile(
+                        "(?:cat_id|catId|category_id)"
+                                + "[\"'=: ]+(\\d{2,})")
+                        .matcher(text);
+                if (catId == null && cm.find()) {
+                    catId = cm.group(1);
+                }
+            }
+            if (goodsId != null) {
+                return "https://www.shein.com.mx/-p-" + goodsId
+                        + (catId != null ? "-cat-" + catId : "")
+                        + ".html";
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     private static boolean writeCleanProductLink(String title,
             String link) {
+        return writeCleanProductLink(title, link, null);
+    }
+
+    /** Write only the clean link, once. */
+    private static boolean writeCleanProductLink(String title,
+            String link, String knownGeneral) {
         try {
             ClipboardManager cm = (ClipboardManager)
                     ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm == null) return false;
-            String general = cleanProductUrl(link);
+            String general = knownGeneral != null
+                    ? knownGeneral : cleanProductUrl(link);
             if (general == null) {
                 String known = lastProductUrl;
                 long knownAt = lastProductUrlAt;
@@ -2874,16 +2925,12 @@ public final class SheinExtension {
                         "enlace general copiado");
                 return true;
             }
-            // No id captured: bare link now (never the promo
-            // text), resolved to the general link in the
-            // background and swapped in if still current.
-            int q = link.indexOf('?');
-            String bare = q >= 0 ? link.substring(0, q) : link;
-            lastCleanedClip = bare;
-            cm.setPrimaryClip(ClipData.newPlainText("", bare));
-            ErrorLog.log("privacidad",
-                    "solo enlace, sin publicidad");
-            resolveOnelink(link, bare,
+            // No id captured: hold the single write until the
+            // shortened link resolves (short timeout), so the
+            // clipboard history gets ONE entry, the general
+            // link, never bare-then-general. On timeout only
+            // the bare link is written, never the promo text.
+            scheduleSingleCleanWrite(link,
                     title == null ? "" : title);
             return true;
         } catch (Throwable ignored) {
@@ -2939,15 +2986,7 @@ public final class SheinExtension {
                 Matcher om = ONELINK_URL.matcher(text);
                 String shortLink = om.find() ? om.group() : null;
                 if (shortLink != null) {
-                    int q = shortLink.indexOf('?');
-                    String bare = q >= 0
-                            ? shortLink.substring(0, q) : shortLink;
-                    lastCleanedClip = bare;
-                    cm.setPrimaryClip(
-                            ClipData.newPlainText("", bare));
-                    ErrorLog.log("privacidad",
-                            "solo enlace, sin publicidad");
-                    resolveOnelink(shortLink, bare, text);
+                    scheduleSingleCleanWrite(shortLink, text);
                     return;
                 }
             }
@@ -2961,80 +3000,31 @@ public final class SheinExtension {
     }
 
     /**
-     * Follow the shortened link's redirects (no cookies, no
-     * session, only the link the user just copied) until the
-     * general product URL, then swap it into the clipboard if
-     * it still holds our bare-link placeholder.
+     * Resolve first, write once: the clipboard history must
+     * receive a single entry. Waits up to ~2.5 s in the
+     * background; general link if it resolves, bare link if
+     * not, never title or promo text.
      */
-    private static void resolveOnelink(final String shortLink,
-            final String bare, final String clipText) {
+    private static void scheduleSingleCleanWrite(
+            final String shortLink, final String clipText) {
         new Thread(new Runnable() {
             public void run() {
-                String current = shortLink;
-                String general = null;
-                try {
-                    for (int hop = 0; hop < 8 && general == null;
-                            hop++) {
-                        java.net.HttpURLConnection conn =
-                                (java.net.HttpURLConnection)
-                                        new java.net.URL(current)
-                                                .openConnection();
-                        conn.setInstanceFollowRedirects(false);
-                        conn.setConnectTimeout(6000);
-                        conn.setReadTimeout(6000);
-                        conn.setRequestProperty("User-Agent",
-                                "Mozilla/5.0 (Linux; Android) "
-                                        + "AppleWebKit/537.36");
-                        int code = conn.getResponseCode();
-                        String location =
-                                conn.getHeaderField("Location");
-                        // The onelink answer is a 200 HTML page
-                        // with a script, not an HTTP redirect:
-                        // the product id lives in the body
-                        // (goods_id in the deeplink, shareId and
-                        // catId in the appjump page). Read it.
-                        String body = readBodyCapped(conn);
-                        conn.disconnect();
-                        general = generalFromText(current);
-                        if (general == null && body != null) {
-                            general = generalFromText(body);
-                        }
-                        if (general != null) break;
-                        if (location == null || location.isEmpty()) {
-                            // Script jump target inside the page.
-                            String jump = firstMatch(body,
-                                    "https://api-shein\\.shein\\.com"
-                                            + "/h5/sharejump/appjump"
-                                            + "[^\"'<> ]*");
-                            if (jump == null) break;
-                            location = jump.replace("&amp;", "&");
-                        }
-                        current = new java.net.URL(
-                                new java.net.URL(current), location)
-                                .toString();
-                        if (code < 300 || code >= 400
-                                && location == null) {
-                            break;
-                        }
-                    }
-                } catch (Throwable ignored) {
-                    // Bare link stays: no title, no promo text.
-                }
-                if (general == null) {
-                    ErrorLog.log("privacidad",
-                            "no se pudo resolver: sin id en la "
-                                    + "respuesta, queda solo el "
-                                    + "enlace");
-                    return;
-                }
-                if (general.contains("/-p-")) {
+                String general =
+                        resolveOnelinkSync(shortLink);
+                if (general != null
+                        && general.contains("/-p-")) {
                     String slug = slugFromTitle(clipText);
                     if (!slug.isEmpty()) {
                         general = general.replace("/-p-",
                                 "/" + slug + "-p-");
                     }
                 }
-                final String resolved = general;
+                int q = shortLink.indexOf('?');
+                final String bare = q >= 0
+                        ? shortLink.substring(0, q) : shortLink;
+                final String toWrite = general != null
+                        ? general : bare;
+                final boolean resolved = general != null;
                 main.post(new Runnable() {
                     public void run() {
                         try {
@@ -3042,30 +3032,80 @@ public final class SheinExtension {
                                     (ClipboardManager) ctx
                                     .getSystemService(Context
                                     .CLIPBOARD_SERVICE);
-                            if (cm == null
-                                    || !cm.hasPrimaryClip()) {
-                                return;
-                            }
-                            CharSequence now = cm
-                                    .getPrimaryClip()
-                                    .getItemAt(0)
-                                    .coerceToText(ctx);
-                            if (now != null && bare.equals(
-                                    now.toString().trim())) {
-                                lastCleanedClip = resolved;
-                                cm.setPrimaryClip(ClipData
-                                        .newPlainText("",
-                                                resolved));
-                                ErrorLog.log("privacidad",
-                                        "enlace general "
-                                                + "resuelto");
-                            }
+                            if (cm == null) return;
+                            lastCleanedClip = toWrite;
+                            cm.setPrimaryClip(ClipData
+                                    .newPlainText("", toWrite));
+                            ErrorLog.log("privacidad", resolved
+                                    ? "enlace general resuelto"
+                                    : "solo enlace, sin "
+                                            + "publicidad");
                         } catch (Throwable ignored) {
                         }
                     }
                 });
             }
         }).start();
+    }
+
+    /**
+     * Follow the shortened link (no cookies, no session, only
+     * the link the user just copied) until the general
+     * product URL, within a short deadline.
+     */
+    private static String resolveOnelinkSync(String shortLink) {
+        String current = shortLink;
+        long deadline = System.currentTimeMillis() + 2500;
+        try {
+            for (int hop = 0; hop < 8; hop++) {
+                if (System.currentTimeMillis() > deadline) {
+                    return null;
+                }
+                java.net.HttpURLConnection conn =
+                        (java.net.HttpURLConnection)
+                                new java.net.URL(current)
+                                        .openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setConnectTimeout(1200);
+                conn.setReadTimeout(1200);
+                conn.setRequestProperty("User-Agent",
+                        "Mozilla/5.0 (Linux; Android) "
+                                + "AppleWebKit/537.36");
+                int code = conn.getResponseCode();
+                String location =
+                        conn.getHeaderField("Location");
+                // The onelink answer is a 200 HTML page with
+                // a script, not an HTTP redirect: the product
+                // id lives in the body (goods_id in the
+                // deeplink, shareId and catId in the appjump
+                // page). Read it.
+                String body = readBodyCapped(conn);
+                conn.disconnect();
+                String general = generalFromText(current);
+                if (general == null && body != null) {
+                    general = generalFromText(body);
+                }
+                if (general != null) return general;
+                if (location == null || location.isEmpty()) {
+                    String jump = firstMatch(body,
+                            "https://api-shein\\.shein\\.com"
+                                    + "/h5/sharejump/appjump"
+                                    + "[^\"'<> ]*");
+                    if (jump == null) return null;
+                    location = jump.replace("&amp;", "&");
+                }
+                current = new java.net.URL(
+                        new java.net.URL(current), location)
+                        .toString();
+                if (code < 300 || code >= 400
+                        && location == null) {
+                    return null;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Bare link will be written: no title, no promo.
+        }
+        return null;
     }
 
     private static String readBodyCapped(
