@@ -1,3 +1,10 @@
+## [1.7.0-dev.35](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.34...v1.7.0-dev.35) (2026-12-30)
+
+### Bug Fixes
+
+* copying a product leaving two links in the clipboard history, now only the general link stays ([a7439bf](https://github.com/OneMoreKyra/Morphe_Shein/commit/a7439bf583d0e10fd4f4cf847f27acaaed791940))
+* the coupon tester not showing live status in the checkout, now each code, its state and the final result are visible ([b283164](https://github.com/OneMoreKyra/Morphe_Shein/commit/b283164056ed54cf90ed9a635347b1bb9595aa70))
+
 ## [1.7.0-dev.34](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.33...v1.7.0-dev.34) (2026-12-30)
 
 ### Features
