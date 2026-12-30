@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. Regenerate with ./gradlew generatePatchesList on every release.",
-  "version": "1.7.0-dev.32",
+  "version": "1.7.0-dev.33",
   "patches": [
     {
       "name": "Automatic coupons",
-      "description": "When you open checkout, the available codes are tried for you, each one shown live in the coupon sheet with its result, and the one that saves you the most is kept. You can also add your own codes.",
+      "description": "When you open checkout, the available codes are tried for you right there in the checkout, each one shown live with its result, and the one that saves you the most is kept. You can also add your own codes.",
       "default": true,
       "category": "02 · Coupons and rewards",
       "compatiblePackages": [

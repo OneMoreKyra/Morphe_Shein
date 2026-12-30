@@ -1,3 +1,14 @@
+## [1.7.0-dev.33](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.32...v1.7.0-dev.33) (2026-12-30)
+
+### Features
+
+* coupons are now tried directly in the checkout, without opening the coupon sheet: you see the state of each code right there while it is tried ([49cf5b0](https://github.com/OneMoreKyra/Morphe_Shein/commit/49cf5b0c28f094267af0f96ac1c8cba96c481835))
+
+### Bug Fixes
+
+* customer service no longer opens once when entering checkout while turning off shipping protection ([b905f63](https://github.com/OneMoreKyra/Morphe_Shein/commit/b905f638e3756910025c63e423f81885cfc3dbcb))
+* the double link that was copied to your clipboard when you had the link cleanup feature on ([db9c4eb](https://github.com/OneMoreKyra/Morphe_Shein/commit/db9c4eb4d1e10b36bdddf9899e595c5ceab66591))
+
 ## [1.7.0-dev.32](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.31...v1.7.0-dev.32) (2026-12-30)
 
 ### Features
