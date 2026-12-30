@@ -14,6 +14,7 @@ public final class PriceTrackReceiver extends BroadcastReceiver {
 
     public void onReceive(Context context, Intent intent) {
         try {
+            SheinExtension.markBackgroundEntry();
             SheinExtension.init(context);
             String action = intent == null ? "" : intent.getAction();
             if ("android.intent.action.BOOT_COMPLETED".equals(action)

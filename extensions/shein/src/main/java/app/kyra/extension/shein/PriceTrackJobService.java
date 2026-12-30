@@ -16,6 +16,7 @@ public final class PriceTrackJobService extends JobService {
     private volatile Thread worker;
 
     public boolean onStartJob(final JobParameters params) {
+        SheinExtension.markBackgroundEntry();
         SheinExtension.init(getApplicationContext());
         if (!SheinExtension.pref("priceTrackBg", false)) {
             return false;

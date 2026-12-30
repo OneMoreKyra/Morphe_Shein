@@ -129,6 +129,8 @@ public final class SheinExtension {
     private static volatile int couponCheckoutMissing;
     private static volatile int couponAutoOpenAttempts;
     private static volatile boolean couponAutoOpenDone;
+    private static volatile boolean couponAutoOpenLogged;
+    private static volatile boolean backgroundEntry;
 
     private SheinExtension() {
     }
@@ -149,7 +151,7 @@ public final class SheinExtension {
                     + ErrorLog.appVersion() + ", funciones " + features);
             applyNoTelemetrySoon();
             registerLinkCleanup();
-            if (pref("priceTrackBg", false)) {
+            if (pref("priceTrackBg", false) && !backgroundEntry) {
                 schedulePriceTracking();
             }
             if (DOG_DISABLED) {
@@ -517,8 +519,8 @@ public final class SheinExtension {
             AlarmManager am = (AlarmManager) c.getSystemService(
                     Context.ALARM_SERVICE);
             if (am != null) am.cancel(dogAlarmIntent(c));
-            ErrorLog.log("guarderia",
-                    "segundo plano: desactivado");
+            // No log line: this runs on every start while the dog
+            // nursery is fully disabled and only confused the log.
         } catch (Throwable ignored) {
         }
     }
@@ -655,6 +657,11 @@ public final class SheinExtension {
      * is the backup, and an overdue check runs at once, still
      * with no UI and nothing to tap.
      */
+    /** Job/receiver entry: init must not reschedule its own run. */
+    static void markBackgroundEntry() {
+        backgroundEntry = true;
+    }
+
     static void schedulePriceTracking() {
         Context c = ctx;
         if (c == null || !pref("priceTrackBg", false)) return;
@@ -666,7 +673,7 @@ public final class SheinExtension {
         if (next <= 0) {
             next = now + interval;
             if (p != null) {
-                p.edit().putLong("priceTrackNextAt", next).apply();
+                p.edit().putLong("priceTrackNextAt", next).commit();
             }
         }
         schedulePeriodicPriceJob(c);
@@ -684,12 +691,11 @@ public final class SheinExtension {
                     + t.getClass().getSimpleName() + ")");
         }
         if (overdue) {
+            // Do not advance the next check time here: it only
+            // moves once a check actually finishes, so a process
+            // death cannot skip the run silently.
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "revision vencida, se revisa ahora");
-            if (p != null) {
-                p.edit().putLong("priceTrackNextAt", now + interval)
-                        .apply();
-            }
             enqueuePriceCheckJob(c);
         } else {
             long mins = Math.max(1, (next - now) / 60000L);
@@ -774,10 +780,9 @@ public final class SheinExtension {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
         if (!pref("priceTrackBg", false)) return;
-        long now = System.currentTimeMillis();
-        prefs.edit().putLong("priceTrackNextAt",
-                now + priceTrackHours() * 3600000L).apply();
-        schedulePriceTracking();
+        // The next check time advances in onPriceCheckFinished,
+        // after the check really ran.
+        schedulePeriodicPriceJob(c);
         enqueuePriceCheckJob(c);
     }
 
@@ -792,10 +797,35 @@ public final class SheinExtension {
                     (android.app.job.JobScheduler) c.getSystemService(
                             Context.JOB_SCHEDULER_SERVICE);
             if (scheduler == null) throw new IllegalStateException();
+            if (scheduler.getPendingJob(7712414) != null) return;
+            android.content.ComponentName service =
+                    new android.content.ComponentName(c,
+                            PriceTrackJobService.class);
+            // Expedited first so a due check is not deferred for
+            // hours with the app closed; Android quotas it, so a
+            // normal job is the fallback when it is rejected.
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.app.job.JobInfo expedited =
+                        new android.app.job.JobInfo.Builder(7712414,
+                                service)
+                                .setRequiredNetworkType(
+                                        android.app.job.JobInfo
+                                                .NETWORK_TYPE_ANY)
+                                .setExpedited(true)
+                                .build();
+                if (scheduler.schedule(expedited)
+                        == android.app.job.JobScheduler
+                                .RESULT_SUCCESS) {
+                    ErrorLog.log("carrito",
+                            "rastreo en segundo plano: "
+                                    + "revision en segundo plano "
+                                    + "programada");
+                    return;
+                }
+            }
             android.app.job.JobInfo job =
                     new android.app.job.JobInfo.Builder(7712414,
-                            new android.content.ComponentName(c,
-                                    PriceTrackJobService.class))
+                            service)
                             .setRequiredNetworkType(
                                     android.app.job.JobInfo
                                             .NETWORK_TYPE_ANY)
@@ -829,17 +859,26 @@ public final class SheinExtension {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
         if (fresh) {
+            long now = System.currentTimeMillis();
             prefs.edit().putInt("priceTrackRetries", 0)
-                    .putLong("priceTrackLastAt",
-                            System.currentTimeMillis()).apply();
+                    .putLong("priceTrackLastAt", now)
+                    .putLong("priceTrackNextAt",
+                            now + priceTrackHours() * 3600000L)
+                    .commit();
+            schedulePriceTracking();
             return;
         }
         if (!pref("priceTrackBg", false)) return;
         int retries = prefs.getInt("priceTrackRetries", 0);
         if (retries >= 3) {
-            prefs.edit().putInt("priceTrackRetries", 0).apply();
+            prefs.edit().putInt("priceTrackRetries", 0)
+                    .putLong("priceTrackNextAt",
+                            System.currentTimeMillis()
+                                    + priceTrackHours() * 3600000L)
+                    .commit();
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "se espera a la proxima revision");
+            schedulePriceTracking();
             return;
         }
         prefs.edit().putInt("priceTrackRetries", retries + 1).apply();
@@ -2198,6 +2237,34 @@ public final class SheinExtension {
                 || t.contains("pedido") || t.contains("order"));
     }
 
+    /**
+     * A real extra window (dialog/sheet) over the checkout, as
+     * opposed to the decor of activities underneath it. Activity
+     * decors fill the screen; dialogs and sheets do not, and a
+     * focused extra root that is not this decor also counts.
+     */
+    private static boolean extraWindowUp(View decor) {
+        try {
+            int dw = decor == null ? 0 : decor.getWidth();
+            int dh = decor == null ? 0 : decor.getHeight();
+            for (View root : allWindowRoots()) {
+                if (root == decor || !root.isShown()) continue;
+                int w = root.getWidth();
+                int h = root.getHeight();
+                if (w <= 0 || h <= 0) continue;
+                boolean fillsScreen = dw > 0 && dh > 0
+                        && w >= dw * 0.98 && h >= dh * 0.98;
+                if (!fillsScreen) return true;
+                if (root.hasWindowFocus()
+                        && decor != null && !decor.hasWindowFocus()) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     private static void maybeAutoOpenCoupons(Activity a, View decor,
             String decorText, boolean couponSheetOpen) {
         try {
@@ -2209,6 +2276,7 @@ public final class SheinExtension {
                     couponCheckoutScans = 0;
                     couponAutoOpenAttempts = 0;
                     couponAutoOpenDone = false;
+                    couponAutoOpenLogged = false;
                 }
                 return;
             }
@@ -2219,6 +2287,7 @@ public final class SheinExtension {
                 couponCheckoutScans = 0;
                 couponAutoOpenAttempts = 0;
                 couponAutoOpenDone = false;
+                couponAutoOpenLogged = false;
             }
             couponCheckoutScans++;
             if (couponSheetOpen) {
@@ -2226,14 +2295,23 @@ public final class SheinExtension {
                 return;
             }
             if (couponAutoOpenDone || couponCheckoutScans < 2) return;
-            if (couponCheckoutScans > 25) {
-                couponAutoOpenDone = true;
-                return;
-            }
             // Another sheet/dialog is up (address, payment, a promo
             // being handled): wait, never stack the coupon sheet
-            // over something the user is using.
-            if (allWindowRoots().size() > 1) return;
+            // over something the user is using. Only real extra
+            // windows count: checkout always opens over the main
+            // activity, so counting every window root blocked
+            // this forever.
+            if (extraWindowUp(decor)) {
+                if (couponCheckoutScans == 25
+                        && !couponAutoOpenLogged) {
+                    couponAutoOpenLogged = true;
+                    ErrorLog.log("cupones",
+                            "hoja de cupones no abierta al entrar "
+                                    + "al checkout: otra ventana "
+                                    + "encima");
+                }
+                return;
+            }
             SharedPreferences p = prefs;
             if (p != null) {
                 long cooldownMs = couponCooldownMinutes() * 60L * 1000L;
@@ -2249,12 +2327,25 @@ public final class SheinExtension {
                 }
             }
             View entry = findCouponEntry(decor);
-            if (entry == null) return;
+            if (entry == null) {
+                if (couponCheckoutScans == 25
+                        && !couponAutoOpenLogged) {
+                    couponAutoOpenLogged = true;
+                    ErrorLog.log("cupones",
+                            "hoja de cupones no abierta al entrar "
+                                    + "al checkout: fila de cupones "
+                                    + "no encontrada");
+                }
+                return;
+            }
             couponAutoOpenAttempts++;
             boolean clicked = false;
             try {
                 clicked = entry.performClick();
             } catch (Throwable ignored) {
+            }
+            if (!clicked) {
+                clicked = CartCheckout.tapViewCentre(decor, entry);
             }
             if (clicked) {
                 couponAutoOpenDone = true;
@@ -2289,7 +2380,7 @@ public final class SheinExtension {
             if (t.isEmpty()) {
                 t = norm(String.valueOf(x.getContentDescription()));
             }
-            if (t.isEmpty() || t.length() > 40) continue;
+            if (t.isEmpty() || t.length() > 80) continue;
             if (t.contains("aplicar") || t.contains("apply")
                     || t.contains("recomendado")
                     || t.contains("pagar") || t.contains("pay")
@@ -2302,15 +2393,20 @@ public final class SheinExtension {
                     || t.contains("coupon");
             if (!isExact && !mentions) continue;
             View cur = x;
-            for (int i = 0; i < 6 && cur != null; i++) {
+            boolean foundClickable = false;
+            for (int i = 0; i < 10 && cur != null; i++) {
                 if (cur.isClickable() && cur.isEnabled()) {
                     if (isExact) return cur;
                     if (fallback == null) fallback = cur;
+                    foundClickable = true;
                     break;
                 }
                 cur = cur.getParent() instanceof View
                         ? (View) cur.getParent() : null;
             }
+            // No clickable ancestor: the row text itself can
+            // still receive the centre tap.
+            if (!foundClickable && fallback == null) fallback = x;
         }
         return fallback;
     }
@@ -2393,20 +2489,28 @@ public final class SheinExtension {
                     || t.contains("articulos seleccionados");
             if (!detail || excluded) return;
             lastProductCaptureAt = now;
-            Intent intent = a.getIntent();
-            if (intent == null) return;
             List<String> texts = new ArrayList<>();
-            if (intent.getData() != null) {
-                texts.add(String.valueOf(intent.getData()));
+            Intent intent = a.getIntent();
+            if (intent != null) {
+                if (intent.getData() != null) {
+                    texts.add(String.valueOf(intent.getData()));
+                }
+                collectBundleStrings(intent.getExtras(), texts, 0);
             }
-            collectBundleStrings(intent.getExtras(), texts, 0);
+            // SHEIN passes the product model between screens as
+            // Parcelable/Map/list objects, not plain strings:
+            // walk the activity and its fragments' fields too,
+            // bounded, product-id shaped fields only.
+            java.util.Set<Object> seen = Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<Object, Boolean>());
+            collectObjectStrings(a, texts, 0, seen);
+            collectFragmentStrings(a, texts, seen);
             String goodsId = null;
             String catId = null;
             for (String text : texts) {
                 String url = cleanProductUrl(text);
                 if (url != null) {
-                    lastProductUrl = url;
-                    lastProductUrlAt = now;
+                    rememberProductUrl(url, now);
                     return;
                 }
                 Matcher gm = Pattern.compile(
@@ -2419,13 +2523,23 @@ public final class SheinExtension {
                 if (catId == null && cm.find()) catId = cm.group(1);
             }
             if (goodsId != null) {
-                lastProductUrl = "https://www.shein.com.mx/-p-"
+                rememberProductUrl("https://www.shein.com.mx/-p-"
                         + goodsId
                         + (catId != null ? "-cat-" + catId : "")
-                        + ".html";
-                lastProductUrlAt = now;
+                        + ".html", now);
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Persist the captured general link across process death. */
+    private static void rememberProductUrl(String url, long now) {
+        lastProductUrl = url;
+        lastProductUrlAt = now;
+        SharedPreferences p = prefs;
+        if (p != null) {
+            p.edit().putString("lastProductUrl", url)
+                    .putLong("lastProductUrlAt", now).apply();
         }
     }
 
@@ -2433,15 +2547,150 @@ public final class SheinExtension {
             List<String> out, int depth) {
         if (bundle == null || depth > 3 || out.size() > 200) return;
         try {
+            java.util.Set<Object> seen = Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<Object, Boolean>());
             for (String key : bundle.keySet()) {
                 Object value = bundle.get(key);
-                if (value instanceof String) {
-                    out.add(key + "=" + value);
-                } else if (value instanceof Number) {
+                if (value instanceof String
+                        || value instanceof Number) {
                     out.add(key + "=" + value);
                 } else if (value instanceof Bundle) {
-                    collectBundleStrings((Bundle) value, out, depth + 1);
+                    collectBundleStrings((Bundle) value, out,
+                            depth + 1);
+                } else if (value != null) {
+                    collectObjectStrings(value, out, depth + 1, seen);
                 }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean productFieldName(String name) {
+        String n = name.toLowerCase(Locale.US);
+        return n.contains("goods") || n.contains("product")
+                || n.contains("catid") || n.contains("cat_id")
+                || n.contains("category") || n.contains("url")
+                || n.contains("link") || n.contains("share");
+    }
+
+    /**
+     * Bounded walk of an app object (model, Parcelable, Map,
+     * list) collecting only product-id shaped fields. No session
+     * data: field names must look like product/link fields.
+     */
+    private static void collectObjectStrings(Object obj,
+            List<String> out, int depth,
+            java.util.Set<Object> seen) {
+        if (obj == null || depth > 4 || out.size() > 200) return;
+        if (obj instanceof String || obj instanceof Number) return;
+        if (!seen.add(obj)) return;
+        try {
+            if (obj instanceof Map) {
+                for (Map.Entry<?, ?> e
+                        : ((Map<?, ?>) obj).entrySet()) {
+                    String key = String.valueOf(e.getKey());
+                    Object value = e.getValue();
+                    if ((value instanceof String
+                            || value instanceof Number)
+                            && productFieldName(key)) {
+                        out.add(key + "=" + value);
+                    } else {
+                        collectObjectStrings(value, out, depth + 1,
+                                seen);
+                    }
+                }
+                return;
+            }
+            if (obj instanceof Iterable) {
+                int n = 0;
+                for (Object item : (Iterable<?>) obj) {
+                    if (++n > 20) break;
+                    collectObjectStrings(item, out, depth + 1, seen);
+                }
+                return;
+            }
+            Class<?> cls = obj.getClass();
+            if (cls.isArray()) {
+                int len = Math.min(
+                        java.lang.reflect.Array.getLength(obj), 20);
+                for (int i = 0; i < len; i++) {
+                    collectObjectStrings(
+                            java.lang.reflect.Array.get(obj, i),
+                            out, depth + 1, seen);
+                }
+                return;
+            }
+            String className = cls.getName();
+            if (className.startsWith("java.")
+                    || className.startsWith("android.")
+                    || className.startsWith("androidx.")) {
+                return;
+            }
+            for (Class<?> c = cls; c != null
+                    && !c.getName().startsWith("java.")
+                    && !c.getName().startsWith("android.")
+                    && !c.getName().startsWith("androidx.");
+                    c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(
+                            f.getModifiers())) {
+                        continue;
+                    }
+                    boolean wanted = productFieldName(f.getName());
+                    if (!wanted && depth >= 2) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object value = f.get(obj);
+                        if (value == null) continue;
+                        if (value instanceof String
+                                || value instanceof Number) {
+                            if (wanted) {
+                                out.add(f.getName() + "=" + value);
+                            }
+                        } else if (value instanceof Bundle) {
+                            collectBundleStrings((Bundle) value,
+                                    out, depth + 1);
+                        } else {
+                            collectObjectStrings(value, out,
+                                    depth + 1, seen);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    if (out.size() > 200) return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Fragments of the product screen: arguments and fields. */
+    private static void collectFragmentStrings(Activity a,
+            List<String> out, java.util.Set<Object> seen) {
+        try {
+            Object fm = null;
+            try {
+                fm = a.getClass()
+                        .getMethod("getSupportFragmentManager")
+                        .invoke(a);
+            } catch (Throwable ignored) {
+            }
+            if (fm == null) return;
+            Object fragments = fm.getClass()
+                    .getMethod("getFragments").invoke(fm);
+            if (!(fragments instanceof List)) return;
+            for (Object fragment : (List<?>) fragments) {
+                if (fragment == null) continue;
+                try {
+                    Object args = fragment.getClass()
+                            .getMethod("getArguments")
+                            .invoke(fragment);
+                    if (args instanceof Bundle) {
+                        collectBundleStrings((Bundle) args, out, 0);
+                    }
+                } catch (Throwable ignored) {
+                }
+                collectObjectStrings(fragment, out, 1, seen);
+                if (out.size() > 200) return;
             }
         } catch (Throwable ignored) {
         }
@@ -2479,29 +2728,39 @@ public final class SheinExtension {
             boolean shareText = hasOnelink
                     || (general != null && !text.trim().equals(general));
             if (!shareText) return;
-            if (general == null && lastProductUrl != null
-                    && System.currentTimeMillis() - lastProductUrlAt
-                            < 10 * 60 * 1000L) {
-                general = lastProductUrl;
+            if (general == null) {
+                String known = lastProductUrl;
+                long knownAt = lastProductUrlAt;
+                SharedPreferences p = prefs;
+                if (known == null && p != null) {
+                    known = p.getString("lastProductUrl", null);
+                    knownAt = p.getLong("lastProductUrlAt", 0);
+                }
+                if (known != null
+                        && System.currentTimeMillis() - knownAt
+                                < 10 * 60 * 1000L) {
+                    general = known;
+                }
+            }
+            if (general != null && general.contains("/-p-")) {
                 String slug = slugFromTitle(text);
                 if (!slug.isEmpty() && general.contains("/-p-")) {
                     general = general.replace("/-p-", "/" + slug + "-p-");
                 }
             }
             if (general == null) {
-                // No general link known for this product: leave
-                // only the shortened link, without the title,
-                // promo text or tracking parameters.
-                Matcher m = ONELINK_URL.matcher(text);
-                if (!m.find()) return;
-                String found = m.group();
-                int q = found.indexOf('?');
-                general = q >= 0 ? found.substring(0, q) : found;
+                // No general link known: never leave the
+                // shortened tracking link as a fallback. The
+                // clipboard stays exactly as SHEIN copied it.
+                ErrorLog.log("privacidad",
+                        "sin id de producto, no se toco el "
+                                + "portapapeles");
+                return;
             }
             lastCleanedClip = general;
             cm.setPrimaryClip(ClipData.newPlainText("", general));
             ErrorLog.log("privacidad",
-                    "enlace de producto copiado limpio");
+                    "enlace general copiado");
         } catch (Throwable ignored) {
         }
     }

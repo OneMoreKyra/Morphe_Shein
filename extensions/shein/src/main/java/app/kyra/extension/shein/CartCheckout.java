@@ -401,7 +401,7 @@ final class CartCheckout {
         }, 900);
     }
 
-    private static boolean tapViewCentre(View decor, View target) {
+    static boolean tapViewCentre(View decor, View target) {
         try {
             int[] loc = new int[2];
             int[] dloc = new int[2];
@@ -705,7 +705,8 @@ final class CartCheckout {
                         + "sin datos frescos, se pospone");
                 return false;
             }
-            long deadline = System.currentTimeMillis() + 45000;
+            long started = System.currentTimeMillis();
+            long deadline = started + 45000;
             while (System.currentTimeMillis() < deadline) {
                 try {
                     Thread.sleep(2000);
@@ -719,11 +720,23 @@ final class CartCheckout {
                 if (items.isEmpty()) continue;
                 boolean fresh = now != before
                         || !itemsFingerprint(items).equals(beforePrint);
-                if (!fresh) continue;
+                if (!fresh
+                        && System.currentTimeMillis() - started
+                                < 15000) {
+                    continue;
+                }
+                // The internal request was invoked and the cart
+                // model reads back: identical prices are a valid
+                // check with no changes, not missing data. Only
+                // no readable cart at all is "sin datos frescos".
                 recordCartItems(items, true, true);
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
-                        + "precios revisados sin abrir la app, "
-                        + "productos: " + items.size());
+                        + (fresh
+                                ? "precios revisados sin abrir la "
+                                        + "app, productos: "
+                                : "precios revisados, sin cambios, "
+                                        + "productos: ")
+                        + items.size());
                 return true;
             }
             ErrorLog.log("carrito", "rastreo en segundo plano: "
