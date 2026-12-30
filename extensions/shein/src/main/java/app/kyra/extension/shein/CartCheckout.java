@@ -107,12 +107,19 @@ final class CartCheckout {
                         "shippingInsuranceOff")) {
                     handleShippingInsurance(a, decor);
                 }
-            } else if (++checkoutMissingScans >= 2) {
-                // Left checkout (back to cart, home, ...): the next
-                // entry must uncheck again. Two scans (~2 s) is
-                // enough; waiting longer kept the done-flag across
-                // a quick back-and-re-enter.
+            } else if (++checkoutMissingScans >= 2
+                    && (decorText.contains("ofertas del carrito")
+                            || decorText.contains(
+                                    "articulos seleccionados")
+                            || decorText.contains("mi perfil")
+                            || decorText.contains("envio nacional"))) {
+                // Really left checkout (cart/home anchors visible):
+                // the next entry must uncheck again. A sheet
+                // covering the checkout (explanation, customer
+                // service) must NOT reset: that restarted the
+                // whole tap loop every time it was closed.
                 resetInsuranceState();
+                lastCheckoutActivity = 0;
             }
             boolean historyOn = SheinExtension.featureOn(
                     SheinExtension.FEATURE_CART_PRICE_HISTORY, "cartPriceHistory");
@@ -270,7 +277,7 @@ final class CartCheckout {
             // back on by hand (respect that).
             long sinceClick = System.currentTimeMillis()
                     - insuranceLastClickAt;
-            if (sinceClick > 20000 || insuranceAttempts >= 4) {
+            if (sinceClick > 20000 || insuranceAttempts >= 2) {
                 insuranceMotivo("responsabilidad de envio marcada "
                         + "de nuevo, se respeta la eleccion manual");
                 insuranceDoneThisCheckout = true;
@@ -302,7 +309,7 @@ final class CartCheckout {
             // again; a second tap could turn it back on.
             return;
         }
-        if (insuranceAttempts >= 6) {
+        if (insuranceAttempts >= 2) {
             insuranceMotivo("responsabilidad de envio no se pudo "
                     + "desactivar tras varios intentos");
             insuranceDoneThisCheckout = true;
@@ -351,6 +358,7 @@ final class CartCheckout {
         decor.postDelayed(new Runnable() {
             public void run() {
                 try {
+                    if (insuranceDoneThisCheckout) return;
                     if (closeInsuranceExplanation(decor)) {
                         insuranceMotivo("responsabilidad de envio: "
                                 + "se abrio la explicacion, "
@@ -390,6 +398,14 @@ final class CartCheckout {
                         ErrorLog.log("checkout",
                                 "total bajo tras desactivar la "
                                         + "responsabilidad");
+                    } else if (insuranceAttempts >= 2) {
+                        // Total did not prove it and state is not
+                        // exposed: stop instead of tapping other
+                        // row icons (info/customer service) forever.
+                        insuranceDoneThisCheckout = true;
+                        insuranceMotivo("responsabilidad de envio: "
+                                + "sin verificacion tras 2 toques, "
+                                + "no se toca mas");
                     } else {
                         insuranceMotivo("responsabilidad desactivada, "
                                 + "estado no verificable; se revisa "
