@@ -40,21 +40,74 @@ internal val sheinExtensionPatch =
                 "invoke-static { p0 }, $EXTENSION_CLASS->init(Landroid/content/Context;)V",
             )
 
-            // Network route: every request SHEIN builds passes
-            // through here before it is sent, so checkout and
-            // coupon parameters can be read/rewritten without
-            // touching the screen. Route and parameter names
-            // only are logged; session values never are.
-            val networkHook =
-                "invoke-static { p0, p1, p2 }, " +
-                    "Lapp/kyra/extension/shein/NetworkHook;" +
-                    "->onRequest(Ljava/lang/Object;" +
-                    "Ljava/lang/Object;Ljava/lang/Object;)V"
-            RequestSendClassFingerprint.method.addInstructions(
-                0, networkHook,
-            )
+            // Two network stacks, verified in 15.0.1. Old stack
+            // (RequestBuilder): route log plus cutting the home
+            // popup through the handler's own error path, so it
+            // is never requested. h only observes (it returns an
+            // Observable); g can return early.
+            val hook = "Lapp/kyra/extension/shein/NetworkHook;"
             RequestSendTypeFingerprint.method.addInstructions(
-                0, networkHook,
+                0,
+                """
+                invoke-static { p0, p1, p2 }, $hook->onOldRequest(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
+                move-result v0
+                if-eqz v0, :morphe_continue
+                return-void
+                :morphe_continue
+                """.trimIndent(),
+            )
+            RequestSendClassFingerprint.method.addInstructions(
+                0,
+                "invoke-static { p0, p1, p2 }, " +
+                    "$hook->onOldRequestObserve(" +
+                    "Ljava/lang/Object;Ljava/lang/Object;" +
+                    "Ljava/lang/Object;)V",
+            )
+
+            // New stack (com.shein.http + UniversalCheckoutApi):
+            // the checkout calculation is one JSON request to
+            // /order/order/checkout. Capture the app's own
+            // calculation function and its response so coupons
+            // are tried by calling it and reading the answer,
+            // log new-stack routes by name only, and rewrite
+            // use_insurance in the body before it is sent.
+            // Order creation (/order/add_order) never matches.
+            CheckoutCalcFingerprint.method.addInstructions(
+                0,
+                "invoke-static { p0, p1, p2 }, " +
+                    "$hook->onCheckoutCalc(Ljava/lang/Object;" +
+                    "Ljava/lang/String;Ljava/lang/Object;)V",
+            )
+            CheckoutResponseFingerprint.method.addInstructions(
+                0,
+                "invoke-static { p0, p1 }, " +
+                    "$hook->onCheckoutResponse(" +
+                    "Ljava/lang/Object;Ljava/lang/Object;)V",
+            )
+            val pathHook =
+                "invoke-static { p0 }, " +
+                    "$hook->onNewStackPath(Ljava/lang/String;)V"
+            HttpNoBodyPathFingerprint.method.addInstructions(
+                0, pathHook,
+            )
+            HttpBodyPathFingerprint.method.addInstructions(
+                0, pathHook,
+            )
+            HttpBodyPath2Fingerprint.method.addInstructions(
+                0, pathHook,
+            )
+            HttpFormPathFingerprint.method.addInstructions(
+                0, pathHook,
+            )
+            HttpJsonPathFingerprint.method.addInstructions(
+                0, pathHook,
+            )
+            BodyParamSetFingerprint.method.addInstructions(
+                0,
+                """
+                invoke-static { p1 }, $hook->rewriteCheckoutBody(Ljava/lang/String;)Ljava/lang/String;
+                move-result-object p1
+                """.trimIndent(),
             )
         }
     }

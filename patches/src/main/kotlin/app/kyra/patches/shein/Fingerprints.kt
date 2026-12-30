@@ -101,10 +101,11 @@ object CopyTxtToClipboardFingerprint : Fingerprint(
 )
 
 // Verified against SHEIN 15.0.1 (2851) classes3.dex:
-// RequestBuilder.h/g are the send entry points every request
-// built by the app goes through (f delegates to g). Hooking
-// here sees the route and parameters before the app sends,
-// like rewriting request data at the setter in other bundles.
+// RequestBuilder.h/g are the OLD stack's send entry points
+// (f delegates to g). The new checkout does not go through
+// here at all; this hook only logs old-stack routes and cuts
+// /user/setting/home_popup through the handler's own error
+// path (b(RequestError)) without sending it.
 object RequestSendClassFingerprint : Fingerprint(
     definingClass = "Lcom/zzkko/base/network/base/RequestBuilder;",
     name = "h",
@@ -127,4 +128,129 @@ object RequestSendTypeFingerprint : Fingerprint(
             "Ljava/lang/reflect/Type;",
             "Lcom/zzkko/base/network/api/NetworkResultHandler;",
         ),
+)
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
+// the NEW checkout stack. UniversalCheckoutApi.c(trigger, params)
+// is the app's own checkout-calculation function; it posts a JSON
+// body to /order/order/checkout through com.shein.http. Applying
+// a coupon repeats this same call ("ChooseCoupon" + coupon_list),
+// and order creation is the separate UniversalAddOrderApi.d,
+// which is never hooked.
+object CheckoutCalcFingerprint : Fingerprint(
+    definingClass =
+        "Lcom/zzkko/business/new_checkout/request/UniversalCheckoutApi;",
+    name = "c",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.FINAL,
+            AccessFlags.VARARGS,
+        ),
+    returnType = "V",
+    parameters =
+        listOf(
+            "Ljava/lang/String;",
+            "[Lcom/zzkko/business/new_checkout/arch/core/CheckoutRequestParams;",
+        ),
+)
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes3.dex:
+// request/a.invoke is the response consumer of the checkout
+// calculation (result bean on success, Throwable on error), so
+// a tried coupon's saving is read from the response itself.
+object CheckoutResponseFingerprint : Fingerprint(
+    definingClass =
+        "Lcom/zzkko/business/new_checkout/request/a;",
+    name = "invoke",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+)
+
+// Verified against SHEIN 15.0.1 (2851) base.apk, classes2.dex:
+// Http$Companion c/d/e/f/g create every new-stack request from
+// its route; BodyParam.o(json, mediaType) then sets the JSON
+// body before the app signs/sends it. Hooking both lets the
+// checkout body be rewritten (use_insurance) and routes logged
+// by name only. The route of /order/add_order never matches the
+// checkout calculation, so order creation stays untouched.
+object HttpNoBodyPathFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/http/application/Http\$Companion;",
+    name = "c",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.STATIC,
+            AccessFlags.VARARGS,
+        ),
+    returnType =
+        "Lcom/shein/http/application/wrapper/HttpNoBodyParam;",
+    parameters = listOf("Ljava/lang/String;", "[Ljava/lang/Object;"),
+)
+
+object HttpBodyPathFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/http/application/Http\$Companion;",
+    name = "d",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.STATIC,
+            AccessFlags.VARARGS,
+        ),
+    returnType =
+        "Lcom/shein/http/application/wrapper/HttpBodyParam;",
+    parameters = listOf("Ljava/lang/String;", "[Ljava/lang/Object;"),
+)
+
+object HttpBodyPath2Fingerprint : Fingerprint(
+    definingClass = "Lcom/shein/http/application/Http\$Companion;",
+    name = "e",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.STATIC,
+            AccessFlags.VARARGS,
+        ),
+    returnType =
+        "Lcom/shein/http/application/wrapper/HttpBodyParam;",
+    parameters = listOf("Ljava/lang/String;", "[Ljava/lang/Object;"),
+)
+
+object HttpFormPathFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/http/application/Http\$Companion;",
+    name = "f",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.STATIC,
+            AccessFlags.VARARGS,
+        ),
+    returnType =
+        "Lcom/shein/http/application/wrapper/HttpFormParam;",
+    parameters = listOf("Ljava/lang/String;", "[Ljava/lang/Object;"),
+)
+
+object HttpJsonPathFingerprint : Fingerprint(
+    definingClass = "Lcom/shein/http/application/Http\$Companion;",
+    name = "g",
+    accessFlags =
+        listOf(
+            AccessFlags.PUBLIC,
+            AccessFlags.STATIC,
+            AccessFlags.VARARGS,
+        ),
+    returnType =
+        "Lcom/shein/http/application/wrapper/HttpJsonParam;",
+    parameters = listOf("Ljava/lang/String;", "[Ljava/lang/Object;"),
+)
+
+object BodyParamSetFingerprint : Fingerprint(
+    definingClass =
+        "Lcom/shein/http/application/wrapper/param/protocol/BodyParam;",
+    name = "o",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.FINAL),
+    returnType = "V",
+    parameters =
+        listOf("Ljava/lang/String;", "Lokhttp3/MediaType;"),
 )
