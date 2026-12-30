@@ -1,3 +1,10 @@
+## [1.7.0-dev.31](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.30...v1.7.0-dev.31) (2026-12-30)
+
+### Bug Fixes
+
+* automatic coupons were not tried on their own when entering checkout ([e27bcd4](https://github.com/OneMoreKyra/Morphe_Shein/commit/e27bcd44efdd6e475dd4f1bc20c827e750d8ee55))
+* link cleanup now copies the general product link, no longer the shortened link ([0a26a14](https://github.com/OneMoreKyra/Morphe_Shein/commit/0a26a142c7d14504b119a52cad4fe1e4cb4af6a0))
+
 ## [1.7.0-dev.30](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.29...v1.7.0-dev.30) (2026-12-30)
 
 ### Features
