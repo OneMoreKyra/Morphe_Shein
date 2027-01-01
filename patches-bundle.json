@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-30T17:44:40",
-  "description": "## [1.7.0-dev.37](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.36...v1.7.0-dev.37) (2026-12-30)\n\n### Features\n\n* the home popup is cut off before it is requested, without loading ([50e2100](https://github.com/OneMoreKyra/Morphe_Shein/commit/50e2100274a462cfb3217c58d49dd66280d7504e))\n\n### Bug Fixes\n\n* customer service opening when turning off shipping protection, now it is turned off in the request itself without touching the screen ([6aa8f36](https://github.com/OneMoreKyra/Morphe_Shein/commit/6aa8f36ce30a3855f1219e15919c02bcd64382ea))",
-  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.37/patches-1.7.0-dev.37.mpp",
+  "created_at": "2027-01-01T16:40:26",
+  "description": "## [1.7.0-dev.38](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.37...v1.7.0-dev.38) (2027-01-01)\n\n### Bug Fixes\n\n* run background price checks reliably without opening the app ([608c81a](https://github.com/OneMoreKyra/Morphe_Shein/commit/608c81aaeac0175c0bbb62df3192d4afb3d6bd86))",
+  "download_url": "https://github.com/OneMoreKyra/Morphe_Shein/releases/download/v1.7.0-dev.38/patches-1.7.0-dev.38.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.37"
+  "version": "1.7.0-dev.38"
 }
