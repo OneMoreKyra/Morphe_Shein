@@ -1,3 +1,9 @@
+## [1.7.0-dev.38](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.37...v1.7.0-dev.38) (2027-01-01)
+
+### Bug Fixes
+
+* run background price checks reliably without opening the app ([608c81a](https://github.com/OneMoreKyra/Morphe_Shein/commit/608c81aaeac0175c0bbb62df3192d4afb3d6bd86))
+
 ## [1.7.0-dev.37](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.36...v1.7.0-dev.37) (2026-12-30)
 
 ### Features
