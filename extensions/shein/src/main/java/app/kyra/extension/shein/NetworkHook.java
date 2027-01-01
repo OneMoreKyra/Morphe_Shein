@@ -66,6 +66,18 @@ public final class NetworkHook {
     // and that choice is respected.
     private static volatile boolean insuranceRewriteArmed = true;
     private static volatile boolean homePopupCutLogged;
+    private static volatile long lastCartRequestAt;
+
+    static long lastCartRequestAt() {
+        return lastCartRequestAt;
+    }
+
+    private static void noteCartRoute(String path) {
+        if (path != null && (path.contains("/cart")
+                || path.contains("/shoppingbag"))) {
+            lastCartRequestAt = System.currentTimeMillis();
+        }
+    }
 
     // New-stack path of the request being built on this thread:
     // Http$Companion.x(path, ...) creates it and BodyParam.o(json)
@@ -102,6 +114,7 @@ public final class NetworkHook {
             noteAlive();
             String path = pathOf(builder);
             if (path == null) return false;
+            noteCartRoute(path);
             if (isInteresting(path)) {
                 logRoute(path, paramNamesOf(builder));
             }
@@ -134,6 +147,7 @@ public final class NetworkHook {
             if (builder == null) return;
             noteAlive();
             String path = pathOf(builder);
+            noteCartRoute(path);
             if (path != null && isInteresting(path)) {
                 logRoute(path, paramNamesOf(builder));
             }
@@ -193,6 +207,7 @@ public final class NetworkHook {
             noteAlive();
             String clean = normalisePath(path);
             if (clean == null) return;
+            noteCartRoute(clean);
             pendingPath.set(clean);
             pendingPathAt.set(System.currentTimeMillis());
             if (isInteresting(clean)) {

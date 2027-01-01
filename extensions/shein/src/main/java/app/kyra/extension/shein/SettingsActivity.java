@@ -1220,11 +1220,64 @@ public final class SettingsActivity extends Activity {
                 "La notificaci\u00f3n dice el producto y el precio anterior \u2192 nuevo con su porcentaje.",
                 "The notification names the product and the old \u2192 new price with its percentage.")));
 
+        LinearLayout statusCard = card(mainSection, SheinExtension.t(
+                "Estado", "Status"));
+        final TextView statusView = note(priceTrackStatusText());
+        statusCard.addView(statusView);
+
+        final TextView testBtn = new TextView(this);
+        testBtn.setText(SheinExtension.t(
+                "Probar revisi\u00f3n ahora", "Test check now"));
+        testBtn.setTextColor(PINK);
+        testBtn.setTextSize(14);
+        testBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        testBtn.setGravity(Gravity.CENTER);
+        testBtn.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable testBg = new GradientDrawable();
+        testBg.setColor(0xFFFFF0F5);
+        testBg.setCornerRadius(dp(20));
+        testBg.setStroke(dp(1), PINK);
+        testBtn.setBackground(testBg);
+        LinearLayout.LayoutParams testLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        testLp.setMargins(dp(16), 0, dp(16), dp(12));
+        testBtn.setLayoutParams(testLp);
+        testBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (CartCheckout.isBgCheckRunning()) return;
+                testBtn.setEnabled(false);
+                testBtn.setText(SheinExtension.t(
+                        "Revisando\u2026", "Checking\u2026"));
+                final android.content.Context appCtx =
+                        getApplicationContext();
+                new Thread(new Runnable() {
+                    public void run() {
+                        final boolean fresh =
+                                CartCheckout.runBackgroundPriceCheck(
+                                        appCtx, 25000L);
+                        SheinExtension.onPriceCheckFinished(fresh);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                if (isFinishing() || isDestroyed()) return;
+                                testBtn.setEnabled(true);
+                                testBtn.setText(SheinExtension.t(
+                                        "Probar revisi\u00f3n ahora",
+                                        "Test check now"));
+                                statusView.setText(priceTrackStatusText());
+                            }
+                        });
+                    }
+                }, "morphe-price-test").start();
+            }
+        });
+        statusCard.addView(testBtn);
+
         LinearLayout permCard = card(mainSection, SheinExtension.t(
                 "Permisos", "Permissions"));
         TextView perm = note(SheinExtension.t(
-                "La revisi\u00f3n se hace en segundo plano sin abrir la app ni el carrito, y solo te avisa si un precio cambia, seg\u00fan lo que elegiste arriba. Toca aqu\u00ed para conceder las notificaciones de cambio de precio. Tu tel\u00e9fono puede retrasar la revisi\u00f3n si SHEIN est\u00e1 restringida en bater\u00eda; revisa los ajustes de bater\u00eda de tu tel\u00e9fono si pasa.",
-                "Checks run in the background without opening the app or your cart, and you are only notified when a price changes, as chosen above. Tap here to allow price-change notifications. Your phone may delay checks if SHEIN is restricted in your battery settings; check your phone battery settings if that happens."));
+                "La revisi\u00f3n se hace en segundo plano sin abrir la app ni el carrito, y solo te avisa si un precio cambia, seg\u00fan lo que elegiste arriba. Toca aqu\u00ed para conceder las notificaciones de cambio de precio.",
+                "Checks run in the background without opening the app or your cart, and you are only notified when a price changes, as chosen above. Tap here to allow price-change notifications."));
         perm.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
@@ -1243,7 +1296,100 @@ public final class SettingsActivity extends Activity {
             }
         });
         permCard.addView(perm);
+
+        boolean ignoringBattery = true;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                android.os.PowerManager pm = (android.os.PowerManager)
+                        getSystemService(POWER_SERVICE);
+                if (pm != null) {
+                    ignoringBattery = pm.isIgnoringBatteryOptimizations(
+                            getPackageName());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!ignoringBattery) {
+            permCard.addView(warning(SheinExtension.t(
+                    "\u26a0 Android tiene SHEIN con ahorro de bater\u00eda. "
+                            + "Eso retrasa las revisiones hasta que abres la "
+                            + "app. Pon Bater\u00eda en \u00abSin restricciones\u00bb "
+                            + "en los ajustes de SHEIN.",
+                    "\u26a0 Android has battery optimization enabled for "
+                            + "SHEIN. That delays checks until you open the "
+                            + "app. Set Battery to \"Unrestricted\" in "
+                            + "SHEIN's app settings.")));
+            TextView batteryBtn = new TextView(this);
+            batteryBtn.setText(SheinExtension.t(
+                    "Abrir ajustes de bater\u00eda de SHEIN",
+                    "Open SHEIN battery settings"));
+            batteryBtn.setTextColor(Color.WHITE);
+            batteryBtn.setTextSize(14);
+            batteryBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            batteryBtn.setGravity(Gravity.CENTER);
+            batteryBtn.setPadding(dp(16), dp(10), dp(16), dp(10));
+            GradientDrawable batteryBg = new GradientDrawable();
+            batteryBg.setColor(PINK);
+            batteryBg.setCornerRadius(dp(20));
+            batteryBtn.setBackground(batteryBg);
+            LinearLayout.LayoutParams batLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            batLp.setMargins(dp(16), dp(4), dp(16), dp(12));
+            batteryBtn.setLayoutParams(batLp);
+            batteryBtn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        Intent i = new Intent(android.provider.Settings
+                                .ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(android.net.Uri.fromParts(
+                                "package", getPackageName(), null));
+                        startActivity(i);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            permCard.addView(batteryBtn);
+        }
         setContentView(root);
+    }
+
+    private String priceTrackStatusText() {
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
+                "d MMM HH:mm", java.util.Locale.getDefault());
+        long lastAt = SheinExtension.priceTrackLastAt();
+        long nextAt = SheinExtension.priceTrackNextAt();
+        String status = SheinExtension.priceTrackLastStatus();
+        String lastStr = lastAt > 0
+                ? fmt.format(new java.util.Date(lastAt))
+                : SheinExtension.t("nunca", "never");
+        String nextStr = nextAt > 0
+                ? fmt.format(new java.util.Date(nextAt))
+                : SheinExtension.t("no programada", "not scheduled");
+        StringBuilder sb = new StringBuilder();
+        sb.append(SheinExtension.t("\u00daltima revisi\u00f3n: ",
+                "Last check: ")).append(lastStr);
+        if (!status.isEmpty()) {
+            String label;
+            if ("ok".equals(status)) {
+                label = SheinExtension.t("precios actualizados", "prices updated");
+            } else if ("ok_no_change".equals(status)) {
+                label = SheinExtension.t("sin cambios", "no changes");
+            } else if ("no_fresh_data".equals(status)) {
+                label = SheinExtension.t("sin respuesta fresca", "no fresh response");
+            } else if ("no_cart_request".equals(status)) {
+                label = SheinExtension.t("no sali\u00f3 la petici\u00f3n", "request did not go out");
+            } else if ("method_missing".equals(status)) {
+                label = SheinExtension.t("m\u00e9todo del carrito no encontrado", "cart method not found");
+            } else {
+                label = status;
+            }
+            sb.append(" (").append(label).append(')');
+        }
+        sb.append('\n');
+        sb.append(SheinExtension.t("Pr\u00f3xima revisi\u00f3n: ",
+                "Next check: ")).append(nextStr);
+        return sb.toString();
     }
 
     private void paintChips(TextView[] chips, int[] hours) {

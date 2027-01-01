@@ -72,6 +72,16 @@ final class CartCheckout {
     private static java.lang.ref.WeakReference<Activity> listActivity;
     private static java.lang.ref.WeakReference<View> listDecor;
     private static volatile boolean bgCheckRunning;
+    private static volatile String lastBgCheckStatus = "";
+    private static final Object HISTORY_LOCK = new Object();
+
+    static boolean isBgCheckRunning() {
+        return bgCheckRunning;
+    }
+
+    static String lastBgCheckStatus() {
+        return lastBgCheckStatus;
+    }
 
     private CartCheckout() {
     }
@@ -328,42 +338,70 @@ final class CartCheckout {
      * @return true when fresh prices were recorded
      */
     static boolean runBackgroundPriceCheck(Context context) {
+        return runBackgroundPriceCheck(context, 45000L);
+    }
+
+    static boolean runBackgroundPriceCheck(Context context, long timeoutMs) {
         if (bgCheckRunning) return false;
         bgCheckRunning = true;
         try {
+            // Give a freshly cold-started process a moment to finish
+            // Application.onCreate() and HTTP/session setup.
+            long age = SheinExtension.processAgeMs();
+            if (age < 2500L && timeoutMs >= 15000L) {
+                try {
+                    Thread.sleep(Math.min(1800L, 2500L - age));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    lastBgCheckStatus = "interrupted";
+                    return false;
+                }
+            }
             Object before = cachedCartInfo();
             String beforePrint = itemsFingerprint(
                     itemsFromCartInfo(before));
-            if (!invokeInternalCartRequest(context)) {
+            long requestStartedAt = System.currentTimeMillis();
+            if (!invokeInternalCartRequestOnMain(context)) {
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
                         + "sin datos frescos, se pospone");
                 return false;
             }
             long started = System.currentTimeMillis();
-            long deadline = started + 45000;
+            long deadline = started + Math.max(3000L, timeoutMs);
+            long pollMs = timeoutMs <= 10000L ? 500L : 1500L;
+            boolean retried = false;
             while (System.currentTimeMillis() < deadline) {
                 try {
-                    Thread.sleep(2000);
+                    Thread.sleep(pollMs);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                    lastBgCheckStatus = "interrupted";
                     return false;
+                }
+                long elapsed = System.currentTimeMillis() - started;
+                boolean sawRequest = NetworkHook.lastCartRequestAt()
+                        >= requestStartedAt;
+                if (!retried && timeoutMs >= 20000L
+                        && elapsed >= 12000L && !sawRequest) {
+                    retried = true;
+                    invokeInternalCartRequestOnMain(context);
                 }
                 Object now = cachedCartInfo();
                 if (now == null) continue;
                 List<CartItem> items = itemsFromCartInfo(now);
                 if (items.isEmpty()) continue;
-                boolean fresh = now != before
-                        || !itemsFingerprint(items).equals(beforePrint);
-                if (!fresh
-                        && System.currentTimeMillis() - started
-                                < 15000) {
+                boolean changedObj = now != before;
+                boolean changedPrices = !itemsFingerprint(items)
+                        .equals(beforePrint);
+                boolean fresh = changedObj || changedPrices;
+                // Only accept an unchanged cache object when a real
+                // cart network request actually fired during this
+                // check (otherwise we would fake success on stale data).
+                if (!fresh && !(sawRequest && elapsed >= 5000L)) {
                     continue;
                 }
-                // The internal request was invoked and the cart
-                // model reads back: identical prices are a valid
-                // check with no changes, not missing data. Only
-                // no readable cart at all is "sin datos frescos".
                 recordCartItems(items, true, true);
+                lastBgCheckStatus = fresh ? "ok" : "ok_no_change";
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
                         + (fresh
                                 ? "precios revisados sin abrir la "
@@ -373,17 +411,68 @@ final class CartCheckout {
                         + items.size());
                 return true;
             }
+            boolean sawRequest = NetworkHook.lastCartRequestAt()
+                    >= requestStartedAt;
+            lastBgCheckStatus = sawRequest ? "no_fresh_data"
+                    : "no_cart_request";
             ErrorLog.log("carrito", "rastreo en segundo plano: "
-                    + "sin datos frescos, se pospone");
+                    + (sawRequest
+                            ? "sin respuesta fresca, se pospone"
+                            : "no salio la peticion del carrito, se pospone"));
             return false;
         } catch (Throwable t) {
+            Throwable cause = unwrapCause(t);
+            lastBgCheckStatus = "error:" + cause.getClass().getSimpleName();
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "sin datos frescos, se pospone ("
-                    + t.getClass().getSimpleName() + ")");
+                    + cause.getClass().getSimpleName() + ")");
             return false;
         } finally {
             bgCheckRunning = false;
         }
+    }
+
+    private static Throwable unwrapCause(Throwable t) {
+        if (t instanceof java.lang.reflect.InvocationTargetException
+                && t.getCause() != null) {
+            return t.getCause();
+        }
+        return t;
+    }
+
+    private static boolean invokeInternalCartRequestOnMain(
+            final Context context) {
+        if (android.os.Looper.myLooper()
+                == android.os.Looper.getMainLooper()) {
+            return invokeInternalCartRequest(context);
+        }
+        final boolean[] ok = {false};
+        final java.util.concurrent.CountDownLatch latch =
+                new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                new Runnable() {
+                    public void run() {
+                        try {
+                            ok[0] = invokeInternalCartRequest(context);
+                        } finally {
+                            latch.countDown();
+                        }
+                    }
+                });
+        try {
+            if (!latch.await(3500L,
+                    java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                lastBgCheckStatus = "main_timeout";
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "el hilo principal no respondio a tiempo");
+                return false;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            lastBgCheckStatus = "interrupted";
+            return false;
+        }
+        return ok[0];
     }
 
     private static String itemsFingerprint(List<CartItem> items) {
@@ -411,7 +500,6 @@ final class CartCheckout {
                     break;
                 }
             }
-            if (singleton == null) return null;
             Object best = null;
             for (java.lang.reflect.Field f
                     : utils.getDeclaredFields()) {
@@ -419,8 +507,11 @@ final class CartCheckout {
                         .equals("CartInfoBean")) {
                     continue;
                 }
+                boolean isStatic = java.lang.reflect.Modifier.isStatic(
+                        f.getModifiers());
+                if (!isStatic && singleton == null) continue;
                 f.setAccessible(true);
-                Object bean = f.get(singleton);
+                Object bean = f.get(isStatic ? null : singleton);
                 if (bean != null
                         && !itemsFromCartInfo(bean).isEmpty()) {
                     best = bean;
@@ -493,7 +584,12 @@ final class CartCheckout {
                     break;
                 }
             }
-            if (target == null) return false;
+            if (target == null) {
+                lastBgCheckStatus = "method_missing";
+                ErrorLog.log("carrito", "rastreo en segundo plano: "
+                        + "no se encontro el metodo del carrito");
+                return false;
+            }
             Class<?>[] params = target.getParameterTypes();
             Object proceed = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[]{params[1]},
@@ -509,7 +605,8 @@ final class CartCheckout {
                                 return System.identityHashCode(proxy);
                             }
                             if (name.equals("equals")) {
-                                return proxy == args[0];
+                                return proxy == (args != null && args.length > 0
+                                        ? args[0] : null);
                             }
                             return Boolean.TRUE;
                         }
@@ -518,17 +615,34 @@ final class CartCheckout {
                     params[2].getDeclaredConstructor();
             handlerCtor.setAccessible(true);
             Object handler = handlerCtor.newInstance();
-            java.lang.reflect.Constructor<?> requestCtor =
-                    requestClass.getDeclaredConstructor();
-            requestCtor.setAccessible(true);
-            Object request = requestCtor.newInstance();
+            Object request = null;
+            if (!java.lang.reflect.Modifier.isStatic(target.getModifiers())) {
+                try {
+                    java.lang.reflect.Constructor<?> requestCtor =
+                            requestClass.getDeclaredConstructor();
+                    requestCtor.setAccessible(true);
+                    request = requestCtor.newInstance();
+                } catch (Throwable ctorErr) {
+                    try {
+                        java.lang.reflect.Field inst =
+                                requestClass.getDeclaredField("INSTANCE");
+                        inst.setAccessible(true);
+                        request = inst.get(null);
+                    } catch (Throwable ignored) {
+                        throw ctorErr;
+                    }
+                }
+            }
             target.setAccessible(true);
             target.invoke(request, "", proceed, handler);
             return true;
         } catch (Throwable t) {
+            Throwable cause = unwrapCause(t);
+            lastBgCheckStatus = "request_failed:"
+                    + cause.getClass().getSimpleName();
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "no se pudo pedir el carrito ("
-                    + t.getClass().getSimpleName() + ")");
+                    + cause.getClass().getSimpleName() + ")");
             return false;
         }
     }
@@ -791,46 +905,50 @@ final class CartCheckout {
                                         boolean force,
                                         boolean notifyChanges) {
         if (items.isEmpty()) return;
-        Map<String, Product> history = loadHistory();
-        long now = System.currentTimeMillis();
-        boolean changed = false;
-        for (CartItem item : items) {
-            if (item.price <= 0) continue;
-            Product pr = findHistoryProduct(history, item);
-            if (pr == null) {
-                pr = new Product();
-                pr.id = productId(item);
-                pr.title = item.key();
-                history.put(pr.id, pr);
-            } else if (!item.key().equals(pr.title)
-                    && item.key().length() >= pr.title.length()) {
-                // Same product, fuller writing: keep the old id and
-                // every point, just refresh the stored label.
-                pr.title = item.key();
-                changed = true;
-            }
-            Point last = pr.points.isEmpty() ? null
-                    : pr.points.get(pr.points.size() - 1);
-            double prevMin = Double.MAX_VALUE;
-            for (Point pt : pr.points) prevMin = Math.min(prevMin, pt.price);
-            if (force || last == null
-                    || Math.abs(last.price - item.price) > 0.005
-                    || now - last.ts > 6L * 60 * 60 * 1000) {
-                Point pt = new Point();
-                pt.ts = now;
-                pt.price = item.price;
-                pr.points.add(pt);
-                changed = true;
-                if (notifyChanges && last != null
-                        && Math.abs(last.price - item.price) > 0.005) {
-                    maybeNotifyPriceChange(item, last.price, prevMin);
+        synchronized (HISTORY_LOCK) {
+            Map<String, Product> history = loadHistory();
+            long now = System.currentTimeMillis();
+            boolean changed = false;
+            for (CartItem item : items) {
+                if (item.price <= 0) continue;
+                Product pr = findHistoryProduct(history, item);
+                if (pr == null) {
+                    pr = new Product();
+                    pr.id = productId(item);
+                    pr.title = item.key();
+                    history.put(pr.id, pr);
+                } else if (!item.key().equals(pr.title)
+                        && item.key().length() >= pr.title.length()) {
+                    // Same product, fuller writing: keep the old id and
+                    // every point, just refresh the stored label.
+                    pr.title = item.key();
+                    changed = true;
+                }
+                Point last = pr.points.isEmpty() ? null
+                        : pr.points.get(pr.points.size() - 1);
+                double prevMin = Double.MAX_VALUE;
+                for (Point pt : pr.points) {
+                    prevMin = Math.min(prevMin, pt.price);
+                }
+                if (force || last == null
+                        || Math.abs(last.price - item.price) > 0.005
+                        || now - last.ts > 6L * 60 * 60 * 1000) {
+                    Point pt = new Point();
+                    pt.ts = now;
+                    pt.price = item.price;
+                    pr.points.add(pt);
+                    changed = true;
+                    if (notifyChanges && last != null
+                            && Math.abs(last.price - item.price) > 0.005) {
+                        maybeNotifyPriceChange(item, last.price, prevMin);
+                    }
                 }
             }
-        }
-        if (changed) {
-            saveHistory(history);
-            ErrorLog.log("carrito", "historial de precios actualizado, "
-                    + "productos: " + history.size());
+            if (changed) {
+                saveHistory(history);
+                ErrorLog.log("carrito", "historial de precios actualizado, "
+                        + "productos: " + history.size());
+            }
         }
     }
 

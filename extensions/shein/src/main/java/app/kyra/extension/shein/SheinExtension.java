@@ -134,6 +134,9 @@ public final class SheinExtension {
     private static volatile boolean couponAutoOpenDone;
     private static volatile boolean couponAutoOpenLogged;
     private static volatile boolean backgroundEntry;
+    private static volatile long initializedAt;
+    static final int PRICE_JOB_ONESHOT_ID = 7712414;
+    static final int PRICE_JOB_PERIODIC_ID = 7712415;
     // Coupons run in the checkout itself: the sheet is opened
     // by us, hidden (alpha 0, no dim, no touches) while the
     // tester drives it, and the panel lives on the checkout.
@@ -162,6 +165,7 @@ public final class SheinExtension {
     public static void init(Context context) {
         if (initialized || context == null) return;
         initialized = true;
+        initializedAt = System.currentTimeMillis();
         try {
             ctx = context.getApplicationContext();
             prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -169,9 +173,19 @@ public final class SheinExtension {
                     + ErrorLog.appVersion() + ", funciones " + features);
             applyNoTelemetrySoon();
             registerLinkCleanup();
-            if (pref("priceTrackBg", false) && !backgroundEntry) {
-                schedulePriceTracking();
-            }
+            // Defer scheduling slightly: Application.onCreate() runs
+            // before PriceTrackJobService.onStartJob() and
+            // PriceTrackReceiver.onReceive(), so markBackgroundEntry()
+            // has not executed yet at this point.
+            main.postDelayed(new Runnable() {
+                public void run() {
+                    if (pref("priceTrackBg", false)
+                            && !backgroundEntry
+                            && !CartCheckout.isBgCheckRunning()) {
+                        schedulePriceTracking();
+                    }
+                }
+            }, 2000L);
             if (DOG_DISABLED) {
                 prefs.edit().putBoolean("dogNursery", false)
                         .putBoolean("dogBackground", false).apply();
@@ -639,6 +653,26 @@ public final class SheinExtension {
     // retries quietly a few times and then waits for the next
     // scheduled run.
 
+    static long processAgeMs() {
+        return initializedAt > 0
+                ? System.currentTimeMillis() - initializedAt : Long.MAX_VALUE;
+    }
+
+    static long priceTrackLastAt() {
+        SharedPreferences p = prefs;
+        return p == null ? 0L : p.getLong("priceTrackLastAt", 0L);
+    }
+
+    static long priceTrackNextAt() {
+        SharedPreferences p = prefs;
+        return p == null ? 0L : p.getLong("priceTrackNextAt", 0L);
+    }
+
+    static String priceTrackLastStatus() {
+        SharedPreferences p = prefs;
+        return p == null ? "" : p.getString("priceTrackLastStatus", "");
+    }
+
     static int priceTrackHours() {
         SharedPreferences p = prefs;
         int h = p == null ? 6 : p.getInt("priceTrackHours", 6);
@@ -666,12 +700,52 @@ public final class SheinExtension {
         }
     }
 
+    static boolean isNetworkConnected(Context c) {
+        try {
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) c.getSystemService(
+                            Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            if (Build.VERSION.SDK_INT >= 23) {
+                android.net.Network net = cm.getActiveNetwork();
+                if (net == null) return false;
+                android.net.NetworkCapabilities caps =
+                        cm.getNetworkCapabilities(net);
+                return caps != null && caps.hasCapability(
+                        android.net.NetworkCapabilities
+                                .NET_CAPABILITY_INTERNET);
+            }
+            android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+            return info != null && info.isConnected();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private static PendingIntent priceAlarmIntent(Context c) {
         Intent intent = new Intent(c, PriceTrackReceiver.class);
         intent.setAction("app.kyra.shein.PRICE_ALARM");
         return PendingIntent.getBroadcast(c, 7712410, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void scheduleAlarmAt(Context c, long triggerAt) {
+        AlarmManager am = (AlarmManager) c.getSystemService(
+                Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = priceAlarmIntent(c);
+        try {
+            boolean canExact = Build.VERSION.SDK_INT < 31
+                    || am.canScheduleExactAlarms();
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
+                        triggerAt, pi);
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi);
     }
 
     /**
@@ -705,13 +779,7 @@ public final class SheinExtension {
         }
         schedulePeriodicPriceJob(c);
         try {
-            AlarmManager am = (AlarmManager) c.getSystemService(
-                    Context.ALARM_SERVICE);
-            if (am != null) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                        overdue ? now + 60000L : next,
-                        priceAlarmIntent(c));
-            }
+            scheduleAlarmAt(c, overdue ? now + 60000L : next);
         } catch (Throwable t) {
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "alarma no programada ("
@@ -723,7 +791,7 @@ public final class SheinExtension {
             // death cannot skip the run silently.
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "revision vencida, se revisa ahora");
-            enqueuePriceCheckJob(c);
+            enqueuePriceCheckJob(c, false);
         } else {
             long mins = Math.max(1, (next - now) / 60000L);
             ErrorLog.log("carrito", "rastreo en segundo plano: "
@@ -740,14 +808,14 @@ public final class SheinExtension {
                     (android.app.job.JobScheduler) c.getSystemService(
                             Context.JOB_SCHEDULER_SERVICE);
             if (scheduler == null) return;
-            boolean already = scheduler.getPendingJob(7712415) != null
+            boolean already = scheduler.getPendingJob(PRICE_JOB_PERIODIC_ID) != null
                     && p != null
                     && p.getInt("priceTrackJobHours", 0) == hours;
             if (already) return;
             long interval = hours * 3600000L;
             long flex = Math.min(interval / 4, 15 * 60 * 1000L);
             android.app.job.JobInfo job =
-                    new android.app.job.JobInfo.Builder(7712415,
+                    new android.app.job.JobInfo.Builder(PRICE_JOB_PERIODIC_ID,
                             new android.content.ComponentName(c,
                                     PriceTrackJobService.class))
                             .setRequiredNetworkType(
@@ -786,13 +854,14 @@ public final class SheinExtension {
                     (android.app.job.JobScheduler) c.getSystemService(
                             Context.JOB_SCHEDULER_SERVICE);
             if (scheduler != null) {
-                scheduler.cancel(7712414);
-                scheduler.cancel(7712415);
+                scheduler.cancel(PRICE_JOB_ONESHOT_ID);
+                scheduler.cancel(PRICE_JOB_PERIODIC_ID);
             }
             SharedPreferences p = prefs;
             if (p != null) {
                 p.edit().remove("priceTrackNextAt")
-                        .remove("priceTrackJobHours").apply();
+                        .remove("priceTrackJobHours")
+                        .remove("priceTrackRetries").apply();
             }
             ErrorLog.log("carrito",
                     "rastreo en segundo plano: desactivado");
@@ -800,17 +869,91 @@ public final class SheinExtension {
         }
     }
 
-    static void onPriceAlarm(Context context) {
-        Context c = context.getApplicationContext();
+    static void onPriceAlarm(Context context,
+            final android.content.BroadcastReceiver.PendingResult pending) {
+        final Context c = context.getApplicationContext();
         if (ctx == null) ctx = c;
         if (prefs == null) {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
-        if (!pref("priceTrackBg", false)) return;
-        // The next check time advances in onPriceCheckFinished,
-        // after the check really ran.
+        if (!pref("priceTrackBg", false)) {
+            if (pending != null) {
+                try {
+                    pending.finish();
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+        // Always arm a safety-net alarm right away so a killed process
+        // or deferred job can never break the background schedule.
+        // onPriceCheckFinished(true) pushes it to now + interval.
+        try {
+            scheduleAlarmAt(c, System.currentTimeMillis() + 30 * 60 * 1000L);
+        } catch (Throwable ignored) {
+        }
         schedulePeriodicPriceJob(c);
-        enqueuePriceCheckJob(c);
+
+        if (CartCheckout.isBgCheckRunning()) {
+            if (pending != null) {
+                try {
+                    pending.finish();
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+        if (!isNetworkConnected(c)) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "alarma sin conexion, queda pendiente para cuando vuelva");
+            enqueuePriceCheckJob(c, true);
+            if (pending != null) {
+                try {
+                    pending.finish();
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+        if (pending == null) {
+            enqueuePriceCheckJob(c, true);
+            return;
+        }
+        // Try a quick direct check inside the alarm's goAsync wake
+        // lock (up to 8s) so Doze/Standby deferral of JobScheduler
+        // does not wait until the user opens the app. If it does not
+        // finish in time, hand off to JobScheduler for a full 45s run.
+        final java.util.concurrent.atomic.AtomicBoolean finished =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Runnable release = new Runnable() {
+            public void run() {
+                if (finished.compareAndSet(false, true)) {
+                    try {
+                        pending.finish();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        };
+        main.postDelayed(release, 8500L);
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    boolean fresh = CartCheckout.runBackgroundPriceCheck(
+                            c, 7500L);
+                    if (fresh) {
+                        onPriceCheckFinished(true);
+                    } else {
+                        enqueuePriceCheckJob(c, true);
+                    }
+                } catch (Throwable ignored) {
+                    enqueuePriceCheckJob(c, true);
+                } finally {
+                    main.removeCallbacks(release);
+                    release.run();
+                }
+            }
+        }, "morphe-price-alarm").start();
     }
 
     /**
@@ -818,13 +961,18 @@ public final class SheinExtension {
      * UI). Android may delay it when the phone restricts the app
      * in battery settings; it never opens the app to compensate.
      */
-    private static void enqueuePriceCheckJob(Context c) {
+    private static void enqueuePriceCheckJob(Context c,
+            boolean replaceIfPending) {
         try {
             android.app.job.JobScheduler scheduler =
                     (android.app.job.JobScheduler) c.getSystemService(
                             Context.JOB_SCHEDULER_SERVICE);
             if (scheduler == null) throw new IllegalStateException();
-            if (scheduler.getPendingJob(7712414) != null) return;
+            if (!replaceIfPending
+                    && scheduler.getPendingJob(PRICE_JOB_ONESHOT_ID) != null) {
+                return;
+            }
+            if (CartCheckout.isBgCheckRunning()) return;
             android.content.ComponentName service =
                     new android.content.ComponentName(c,
                             PriceTrackJobService.class);
@@ -832,32 +980,35 @@ public final class SheinExtension {
             // hours with the app closed; Android quotas it, so a
             // normal job is the fallback when it is rejected.
             if (Build.VERSION.SDK_INT >= 31) {
-                android.app.job.JobInfo expedited =
-                        new android.app.job.JobInfo.Builder(7712414,
-                                service)
-                                .setRequiredNetworkType(
-                                        android.app.job.JobInfo
-                                                .NETWORK_TYPE_ANY)
-                                .setExpedited(true)
-                                .build();
-                if (scheduler.schedule(expedited)
-                        == android.app.job.JobScheduler
-                                .RESULT_SUCCESS) {
-                    ErrorLog.log("carrito",
-                            "rastreo en segundo plano: "
-                                    + "revision en segundo plano "
-                                    + "programada");
-                    return;
+                try {
+                    android.app.job.JobInfo expedited =
+                            new android.app.job.JobInfo.Builder(
+                                    PRICE_JOB_ONESHOT_ID, service)
+                                    .setRequiredNetworkType(
+                                            android.app.job.JobInfo
+                                                    .NETWORK_TYPE_ANY)
+                                    .setExpedited(true)
+                                    .build();
+                    if (scheduler.schedule(expedited)
+                            == android.app.job.JobScheduler
+                                    .RESULT_SUCCESS) {
+                        ErrorLog.log("carrito",
+                                "rastreo en segundo plano: "
+                                        + "revision en segundo plano "
+                                        + "programada");
+                        return;
+                    }
+                } catch (Throwable ignored) {
                 }
             }
             android.app.job.JobInfo job =
-                    new android.app.job.JobInfo.Builder(7712414,
+                    new android.app.job.JobInfo.Builder(PRICE_JOB_ONESHOT_ID,
                             service)
                             .setRequiredNetworkType(
                                     android.app.job.JobInfo
                                             .NETWORK_TYPE_ANY)
                             .setMinimumLatency(0)
-                            .setOverrideDeadline(10 * 60 * 1000L)
+                            .setOverrideDeadline(20 * 60 * 1000L)
                             .build();
             if (scheduler.schedule(job)
                     == android.app.job.JobScheduler.RESULT_SUCCESS) {
@@ -867,14 +1018,9 @@ public final class SheinExtension {
             }
             throw new IllegalStateException();
         } catch (Throwable t) {
-            // No job service: run on a plain background thread.
-            // Still no UI and no notification to tap.
-            new Thread(new Runnable() {
-                public void run() {
-                    onPriceCheckFinished(
-                            CartCheckout.runBackgroundPriceCheck(c));
-                }
-            }, "morphe-price-check").start();
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "no se pudo programar el trabajo ("
+                    + t.getClass().getSimpleName() + ")");
         }
     }
 
@@ -885,12 +1031,15 @@ public final class SheinExtension {
         if (prefs == null) {
             prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         }
+        String status = CartCheckout.lastBgCheckStatus();
+        long now = System.currentTimeMillis();
         if (fresh) {
-            long now = System.currentTimeMillis();
             prefs.edit().putInt("priceTrackRetries", 0)
                     .putLong("priceTrackLastAt", now)
                     .putLong("priceTrackNextAt",
                             now + priceTrackHours() * 3600000L)
+                    .putString("priceTrackLastStatus",
+                            status.isEmpty() ? "ok" : status)
                     .commit();
             schedulePriceTracking();
             return;
@@ -900,22 +1049,21 @@ public final class SheinExtension {
         if (retries >= 3) {
             prefs.edit().putInt("priceTrackRetries", 0)
                     .putLong("priceTrackNextAt",
-                            System.currentTimeMillis()
-                                    + priceTrackHours() * 3600000L)
+                            now + priceTrackHours() * 3600000L)
+                    .putString("priceTrackLastStatus",
+                            status.isEmpty() ? "sin datos" : status)
                     .commit();
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "se espera a la proxima revision");
             schedulePriceTracking();
             return;
         }
-        prefs.edit().putInt("priceTrackRetries", retries + 1).apply();
+        prefs.edit().putInt("priceTrackRetries", retries + 1)
+                .putString("priceTrackLastStatus",
+                        status.isEmpty() ? "reintento" : status)
+                .apply();
         try {
-            AlarmManager am = (AlarmManager) c.getSystemService(
-                    Context.ALARM_SERVICE);
-            if (am == null) return;
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 30 * 60 * 1000L,
-                    priceAlarmIntent(c));
+            scheduleAlarmAt(c, now + 30 * 60 * 1000L);
             ErrorLog.log("carrito", "rastreo en segundo plano: "
                     + "reintento en 30 min");
         } catch (Throwable ignored) {

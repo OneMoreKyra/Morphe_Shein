@@ -25,7 +25,12 @@ public final class PriceTrackReceiver extends BroadcastReceiver {
                 }
                 return;
             }
-            SheinExtension.onPriceAlarm(context);
+            PendingResult pending = null;
+            try {
+                pending = goAsync();
+            } catch (Throwable ignored) {
+            }
+            SheinExtension.onPriceAlarm(context, pending);
         } catch (Throwable ignored) {
         }
     }
