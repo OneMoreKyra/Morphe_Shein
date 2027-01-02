@@ -1,3 +1,9 @@
+## [1.7.0-dev.39](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.38...v1.7.0-dev.39) (2027-01-02)
+
+### Bug Fixes
+
+* subscribe reactive cart requests, replay captured cart index, and log CartRequest2 origin ([5ab1e48](https://github.com/OneMoreKyra/Morphe_Shein/commit/5ab1e4880ceb3840a94033b76a2b7680a7d8e31d))
+
 ## [1.7.0-dev.38](https://github.com/OneMoreKyra/Morphe_Shein/compare/v1.7.0-dev.37...v1.7.0-dev.38) (2027-01-01)
 
 ### Bug Fixes
