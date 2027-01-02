@@ -67,15 +67,128 @@ public final class NetworkHook {
     private static volatile boolean insuranceRewriteArmed = true;
     private static volatile boolean homePopupCutLogged;
     private static volatile long lastCartRequestAt;
+    private static volatile boolean cartOriginLogged;
+    private static volatile String capturedCartKind;
+    private static volatile WeakReference<Object> capturedCartBuilder;
+    private static volatile WeakReference<Object> capturedCartType;
+    private static volatile WeakReference<Object> capturedCartHandler;
 
     static long lastCartRequestAt() {
         return lastCartRequestAt;
+    }
+
+    static boolean hasCapturedCartRequest() {
+        return capturedCartBuilder != null
+                && capturedCartBuilder.get() != null
+                && capturedCartType != null
+                && capturedCartType.get() != null
+                && capturedCartHandler != null
+                && capturedCartHandler.get() != null;
     }
 
     private static void noteCartRoute(String path) {
         if (path != null && (path.contains("/cart")
                 || path.contains("/shoppingbag"))) {
             lastCartRequestAt = System.currentTimeMillis();
+        }
+    }
+
+    private static boolean isCartIndexPath(String path) {
+        return path != null && path.contains("/mall/cart/index");
+    }
+
+    private static void logCartOriginOnce(String kind) {
+        if (cartOriginLogged) return;
+        cartOriginLogged = true;
+        try {
+            StringBuilder sb = new StringBuilder();
+            int kept = 0;
+            for (StackTraceElement el
+                    : Thread.currentThread().getStackTrace()) {
+                String cls = el.getClassName();
+                if (cls.startsWith("app.kyra.")
+                        || cls.startsWith("java.")
+                        || cls.startsWith("android.")
+                        || cls.startsWith("dalvik.")
+                        || cls.startsWith("io.reactivex.")) {
+                    continue;
+                }
+                if (cls.contains("cart") || cls.contains("Cart")
+                        || cls.contains("RequestBuilder")
+                        || cls.contains("Http")
+                        || kept < 2) {
+                    if (sb.length() > 0) sb.append(" <- ");
+                    int dot = cls.lastIndexOf('.');
+                    sb.append(dot >= 0 ? cls.substring(dot + 1) : cls)
+                            .append('.').append(el.getMethodName());
+                    if (++kept >= 5) break;
+                }
+            }
+            ErrorLog.log("carrito", "origen carrito: " + kind
+                    + (sb.length() > 0 ? " <- " + sb : ""));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void captureCartRequest(String kind, Object builder,
+            Object parseType, Object handler) {
+        if (builder == null || parseType == null || handler == null) return;
+        // Prefer old-g (void send) over old-h if already captured.
+        if ("old-h".equals(kind) && "old-g".equals(capturedCartKind)
+                && hasCapturedCartRequest()) {
+            return;
+        }
+        capturedCartKind = kind;
+        capturedCartBuilder = new WeakReference<>(builder);
+        capturedCartType = new WeakReference<>(parseType);
+        capturedCartHandler = new WeakReference<>(handler);
+    }
+
+    /**
+     * Replays SHEIN's own last /order/mall/cart/index RequestBuilder
+     * call from memory (must be invoked on main thread). Zero tokens,
+     * cookies, or headers are read, stored, or logged.
+     */
+    static boolean replayCapturedCartRequest() {
+        try {
+            Object builder = capturedCartBuilder != null
+                    ? capturedCartBuilder.get() : null;
+            Object parseType = capturedCartType != null
+                    ? capturedCartType.get() : null;
+            Object handler = capturedCartHandler != null
+                    ? capturedCartHandler.get() : null;
+            String kind = capturedCartKind;
+            if (builder == null || parseType == null || handler == null
+                    || kind == null) {
+                return false;
+            }
+            Class<?> cls = builder.getClass();
+            String methodName = "old-g".equals(kind) ? "g" : "h";
+            Method target = null;
+            for (Method m : cls.getDeclaredMethods()) {
+                if (!m.getName().equals(methodName)) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 2
+                        && p[0].isAssignableFrom(parseType.getClass())
+                        && p[1].isAssignableFrom(handler.getClass())) {
+                    target = m;
+                    break;
+                }
+            }
+            if (target == null) return false;
+            target.setAccessible(true);
+            Object ret = target.invoke(builder, parseType, handler);
+            if (ret != null) {
+                CartCheckout.subscribeIfReactive(ret);
+            }
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "carrito reenviado (" + kind + ")");
+            return true;
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "rastreo en segundo plano: "
+                    + "reenvio fallo (" + t.getClass().getSimpleName()
+                    + ")");
+            return false;
         }
     }
 
@@ -115,6 +228,10 @@ public final class NetworkHook {
             String path = pathOf(builder);
             if (path == null) return false;
             noteCartRoute(path);
+            if (isCartIndexPath(path)) {
+                logCartOriginOnce("old-g");
+                captureCartRequest("old-g", builder, parseType, handler);
+            }
             if (isInteresting(path)) {
                 logRoute(path, paramNamesOf(builder));
             }
@@ -148,6 +265,10 @@ public final class NetworkHook {
             noteAlive();
             String path = pathOf(builder);
             noteCartRoute(path);
+            if (isCartIndexPath(path)) {
+                logCartOriginOnce("old-h");
+                captureCartRequest("old-h", builder, parseType, handler);
+            }
             if (path != null && isInteresting(path)) {
                 logRoute(path, paramNamesOf(builder));
             }
@@ -208,6 +329,9 @@ public final class NetworkHook {
             String clean = normalisePath(path);
             if (clean == null) return;
             noteCartRoute(clean);
+            if (isCartIndexPath(clean)) {
+                logCartOriginOnce("new");
+            }
             pendingPath.set(clean);
             pendingPathAt.set(System.currentTimeMillis());
             if (isInteresting(clean)) {

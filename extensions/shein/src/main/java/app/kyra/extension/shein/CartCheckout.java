@@ -361,7 +361,8 @@ final class CartCheckout {
             String beforePrint = itemsFingerprint(
                     itemsFromCartInfo(before));
             long requestStartedAt = System.currentTimeMillis();
-            if (!invokeInternalCartRequestOnMain(context)) {
+            boolean invoked = invokeInternalCartRequestOnMain(context);
+            if (!invoked && !NetworkHook.hasCapturedCartRequest()) {
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
                         + "sin datos frescos, se pospone");
                 return false;
@@ -369,7 +370,12 @@ final class CartCheckout {
             long started = System.currentTimeMillis();
             long deadline = started + Math.max(3000L, timeoutMs);
             long pollMs = timeoutMs <= 10000L ? 500L : 1500L;
+            long replayAfterMs = timeoutMs <= 10000L ? 1500L : 3000L;
             boolean retried = false;
+            boolean replayed = false;
+            if (!invoked && NetworkHook.hasCapturedCartRequest()) {
+                replayed = replayCapturedCartRequestOnMain();
+            }
             while (System.currentTimeMillis() < deadline) {
                 try {
                     Thread.sleep(pollMs);
@@ -378,9 +384,17 @@ final class CartCheckout {
                     lastBgCheckStatus = "interrupted";
                     return false;
                 }
-                long elapsed = System.currentTimeMillis() - started;
-                boolean sawRequest = NetworkHook.lastCartRequestAt()
-                        >= requestStartedAt;
+                long nowMs = System.currentTimeMillis();
+                long elapsed = nowMs - started;
+                long lastReq = NetworkHook.lastCartRequestAt();
+                boolean sawRequest = lastReq >= requestStartedAt;
+                if (!replayed && !sawRequest && elapsed >= replayAfterMs
+                        && NetworkHook.hasCapturedCartRequest()) {
+                    replayed = true;
+                    replayCapturedCartRequestOnMain();
+                    lastReq = NetworkHook.lastCartRequestAt();
+                    sawRequest = lastReq >= requestStartedAt;
+                }
                 if (!retried && timeoutMs >= 20000L
                         && elapsed >= 12000L && !sawRequest) {
                     retried = true;
@@ -396,8 +410,8 @@ final class CartCheckout {
                 boolean fresh = changedObj || changedPrices;
                 // Only accept an unchanged cache object when a real
                 // cart network request actually fired during this
-                // check (otherwise we would fake success on stale data).
-                if (!fresh && !(sawRequest && elapsed >= 5000L)) {
+                // check (giving it 2.5s to finish parsing).
+                if (!fresh && !(sawRequest && nowMs - lastReq >= 2500L)) {
                     continue;
                 }
                 recordCartItems(items, true, true);
@@ -413,6 +427,9 @@ final class CartCheckout {
             }
             boolean sawRequest = NetworkHook.lastCartRequestAt()
                     >= requestStartedAt;
+            if (!sawRequest) {
+                logCartRequestDiagnosticsOnce(context);
+            }
             lastBgCheckStatus = sawRequest ? "no_fresh_data"
                     : "no_cart_request";
             ErrorLog.log("carrito", "rastreo en segundo plano: "
@@ -432,12 +449,124 @@ final class CartCheckout {
         }
     }
 
+    private static volatile boolean cartReqDiagLogged;
+    private static volatile boolean cartReqMethodsLogged;
+
     private static Throwable unwrapCause(Throwable t) {
         if (t instanceof java.lang.reflect.InvocationTargetException
                 && t.getCause() != null) {
             return t.getCause();
         }
         return t;
+    }
+
+    /** Subscribes to an RxJava stream safely so it executes. */
+    static boolean subscribeIfReactive(Object ret) {
+        if (ret == null) return false;
+        String name = ret.getClass().getName();
+        if (!name.startsWith("io.reactivex.")) return false;
+        try {
+            ClassLoader loader = ret.getClass().getClassLoader();
+            Class<?> consumerClass = Class.forName(
+                    "io.reactivex.functions.Consumer", true, loader);
+            Object noop = java.lang.reflect.Proxy.newProxyInstance(
+                    loader, new Class<?>[]{consumerClass},
+                    new java.lang.reflect.InvocationHandler() {
+                        public Object invoke(Object proxy,
+                                java.lang.reflect.Method method,
+                                Object[] args) {
+                            String m = method.getName();
+                            if ("hashCode".equals(m)) {
+                                return System.identityHashCode(proxy);
+                            }
+                            if ("equals".equals(m)) {
+                                return proxy == (args != null && args.length > 0
+                                        ? args[0] : null);
+                            }
+                            if ("toString".equals(m)) {
+                                return "morpheRxNoop";
+                            }
+                            return null;
+                        }
+                    });
+            for (java.lang.reflect.Method m : ret.getClass().getMethods()) {
+                if (!"subscribe".equals(m.getName())) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 2
+                        && p[0].isAssignableFrom(consumerClass)
+                        && p[1].isAssignableFrom(consumerClass)) {
+                    m.invoke(ret, noop, noop);
+                    return true;
+                }
+            }
+            for (java.lang.reflect.Method m : ret.getClass().getMethods()) {
+                if (!"subscribe".equals(m.getName())) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 0) {
+                    m.invoke(ret);
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean replayCapturedCartRequestOnMain() {
+        if (android.os.Looper.myLooper()
+                == android.os.Looper.getMainLooper()) {
+            return NetworkHook.replayCapturedCartRequest();
+        }
+        final boolean[] ok = {false};
+        final java.util.concurrent.CountDownLatch latch =
+                new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                new Runnable() {
+                    public void run() {
+                        try {
+                            ok[0] = NetworkHook.replayCapturedCartRequest();
+                        } finally {
+                            latch.countDown();
+                        }
+                    }
+                });
+        try {
+            latch.await(3000L, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return ok[0];
+    }
+
+    private static void logCartRequestDiagnosticsOnce(Context context) {
+        if (cartReqMethodsLogged) return;
+        cartReqMethodsLogged = true;
+        try {
+            Class<?> requestClass = Class.forName(
+                    "com.shein.cart.shoppingbag2.request.CartRequest2",
+                    true, context.getClassLoader());
+            StringBuilder sb = new StringBuilder();
+            int count = 0;
+            for (java.lang.reflect.Method m
+                    : requestClass.getDeclaredMethods()) {
+                String n = m.getName();
+                if (n.contains("$")) continue;
+                if (sb.length() > 0) sb.append(", ");
+                sb.append(n).append('(');
+                Class<?>[] ps = m.getParameterTypes();
+                for (int i = 0; i < ps.length; i++) {
+                    if (i > 0) sb.append(',');
+                    sb.append(ps[i].getSimpleName());
+                }
+                sb.append(")->").append(m.getReturnType().getSimpleName());
+                if (++count >= 8) break;
+            }
+            ErrorLog.log("carrito", "CartRequest2 metodos: " + sb);
+        } catch (Throwable t) {
+            ErrorLog.log("carrito", "CartRequest2 diag fallo: "
+                    + t.getClass().getSimpleName());
+        }
     }
 
     private static boolean invokeInternalCartRequestOnMain(
@@ -570,6 +699,7 @@ final class CartCheckout {
                     "com.shein.cart.shoppingbag2.request.CartRequest2",
                     true, loader);
             java.lang.reflect.Method target = null;
+            int matches = 0;
             for (java.lang.reflect.Method m
                     : requestClass.getDeclaredMethods()) {
                 Class<?>[] params = m.getParameterTypes();
@@ -580,17 +710,27 @@ final class CartCheckout {
                                 .equals("Function1")
                         && params[2].getSimpleName()
                                 .equals("NetworkResultHandler")) {
-                    target = m;
-                    break;
+                    matches++;
+                    String mn = m.getName().toLowerCase(Locale.ROOT);
+                    boolean preferred = mn.contains("cart")
+                            || mn.contains("index")
+                            || mn.contains("list")
+                            || mn.contains("request");
+                    if (target == null || preferred) {
+                        target = m;
+                    }
                 }
             }
             if (target == null) {
                 lastBgCheckStatus = "method_missing";
                 ErrorLog.log("carrito", "rastreo en segundo plano: "
                         + "no se encontro el metodo del carrito");
+                logCartRequestDiagnosticsOnce(context);
                 return false;
             }
             Class<?>[] params = target.getParameterTypes();
+            final boolean[] proceedCalled = {false};
+            final String[] proceedArg = {""};
             Object proceed = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[]{params[1]},
                     new java.lang.reflect.InvocationHandler() {
@@ -607,6 +747,12 @@ final class CartCheckout {
                             if (name.equals("equals")) {
                                 return proxy == (args != null && args.length > 0
                                         ? args[0] : null);
+                            }
+                            proceedCalled[0] = true;
+                            if (args != null && args.length > 0
+                                    && args[0] != null) {
+                                proceedArg[0] = args[0].getClass()
+                                        .getSimpleName();
                             }
                             return Boolean.TRUE;
                         }
@@ -634,7 +780,21 @@ final class CartCheckout {
                 }
             }
             target.setAccessible(true);
-            target.invoke(request, "", proceed, handler);
+            Object ret = target.invoke(request, "", proceed, handler);
+            boolean subscribed = subscribeIfReactive(ret);
+            if (!cartReqDiagLogged) {
+                cartReqDiagLogged = true;
+                ErrorLog.log("carrito", "CartRequest2."
+                        + target.getName() + "->"
+                        + target.getReturnType().getSimpleName()
+                        + " matches=" + matches
+                        + " ret=" + (ret == null ? "null"
+                                : ret.getClass().getSimpleName())
+                        + " sub=" + subscribed
+                        + " proceed=" + proceedCalled[0]
+                        + (proceedArg[0].isEmpty() ? ""
+                                : "(" + proceedArg[0] + ")"));
+            }
             return true;
         } catch (Throwable t) {
             Throwable cause = unwrapCause(t);
